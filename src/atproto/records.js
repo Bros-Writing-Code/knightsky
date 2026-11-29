@@ -1,0 +1,236 @@
+// @ts-check
+/**
+ * records.js — writes the signed-in player's own app.knightsky.game and app.knightsky.reject
+ * records, plus pure helpers for invite links and game-end fields.
+ *
+ * Like watchGames.js, the network functions know nothing about chess: the UI computes `pgn` and
+ * `fen` with the engine and passes them in. A player can only write their own repo, so every
+ * function here changes the player's records, never the opponent's.
+ *
+ * Status: the shared interface from #119. The network functions are filled in by #73 (writes),
+ * #63 (createInvite) and #114 (acceptInvite); until then they reject with NotImplemented.
+ */
+import { GAME, codedError, parseAtUri } from './pds.js';
+
+/** The query parameter of an invite link that carries the game ID. */
+const INVITE_PARAM = 'game';
+
+/** Engine draw reasons (kebab-case) mapped to Lexicon termination values (camelCase). */
+const TERMINATION_BY_DRAW_REASON = {
+  stalemate: 'stalemate',
+  'insufficient-material': 'insufficientMaterial',
+  'threefold-repetition': 'threefoldRepetition',
+  'fivefold-repetition': 'fivefoldRepetition',
+  'fifty-move-rule': 'fiftyMoveRule',
+  'seventy-five-move-rule': 'seventyFiveMoveRule',
+  agreement: 'agreement',
+};
+
+/**
+ * @typedef {import('./pds.js').FetchedRecord} FetchedRecord
+ * @typedef {{ uri: string, cid: string }} WrittenRecord The new version of the record. Pass it
+ *   (with the value you wrote) as `myRecord` to the next update, or wait for watchGames to report
+ *   it as `myRecordUpdated`.
+ * @typedef {'white' | 'black'} PlayerColor
+ * @typedef {{ initialMs: number, incrementMs: number, remainingMs: number, movedAt?: string }} Clock
+ * @typedef {'win' | 'loss' | 'draw'} GameResult
+ * @typedef {{ status: 'ended', termination: string, result: GameResult }} GameEndFields
+ * @typedef {{
+ *   pgn?: string,
+ *   fen?: string,
+ *   status?: 'active' | 'drawOffered' | 'ended',
+ *   termination?: string,
+ *   result?: GameResult,
+ *   clock?: Clock,
+ * }} GameChanges Fields to change. `opponent`, `color` and `challenge` never change after the
+ *   record is created, so they are not accepted here.
+ * @typedef {'wrongTurn' | 'badPrev' | 'illegalMove' | 'badFEN' | 'noDrawOffer' | 'badClock'} RejectReason
+ * @typedef {import('@atproto/oauth-client-browser').OAuthSession} Session
+ */
+
+/**
+ * Creates the writer for the signed-in player's records.
+ *
+ * Every method returns a promise that rejects with a CodedError: NetworkError, RateLimited,
+ * HttpError, InvalidRecord (the write would not match the Lexicon, including `ended` without
+ * `termination` and `result`), or StaleRecord (`myRecord` is no longer the latest version, e.g.
+ * another tab wrote first; nothing was written).
+ *
+ * After createInvite() or acceptInvite(), call watchGames' add(uri) so the new game is watched.
+ *
+ * @param {Session} session from initAuth()
+ */
+export function createRecordWriter(session) {
+  const writer = {
+    /**
+     * #63: writes an invitation (a game record without `challenge`) to the player's repo.
+     *
+     * @param {{ opponent: string, color: PlayerColor, clock?: { initialMs: number, incrementMs: number } }} invite
+     *   `opponent` is a DID; getProfile(handle) returns it for a handle. `color` is the
+     *   challenger's own color.
+     * @returns {Promise<WrittenRecord & { link: string }>} `link` is inviteLink(uri).
+     */
+    async createInvite(invite) {
+      throw notImplemented('createInvite', '#63', session, invite);
+    },
+
+    /**
+     * #114: writes an acceptance of `invitation`: the other color, the same clock settings, and
+     * `challenge` set to the invitation's URI and CID. The game ID is `invitation.uri`.
+     *
+     * @param {FetchedRecord} invitation the challenger's record, e.g. read with
+     *   createPdsReader().getRecord(parseInviteLink(location.href))
+     * @returns {Promise<WrittenRecord>}
+     */
+    async acceptInvite(invitation) {
+      throw notImplemented('acceptInvite', '#114', session, invitation);
+    },
+
+    /**
+     * #73: replaces `myRecord` with its value plus `changes`. Only succeeds if `myRecord.cid` is
+     * still the latest version; otherwise rejects with StaleRecord.
+     *
+     * Prefer the shortcuts below; use this for anything they don't cover, e.g. ending the game
+     * with gameEndFields().
+     *
+     * @param {FetchedRecord} myRecord the latest known version of the player's own game record
+     * @param {GameChanges} changes
+     * @returns {Promise<WrittenRecord>}
+     */
+    async updateGame(myRecord, changes) {
+      throw notImplemented('updateGame', '#73', session, myRecord, changes);
+    },
+
+    /**
+     * #73: writes a reject record about one exact version of the opponent's game record. It does
+     * not end the game or change the player's own record.
+     *
+     * @param {FetchedRecord} opponentRecord the offending version
+     * @param {RejectReason} reason
+     * @param {string} [message] optional plain text for the opponent
+     * @returns {Promise<WrittenRecord>}
+     */
+    async reject(opponentRecord, reason, message) {
+      throw notImplemented('reject', '#73', session, opponentRecord, reason, message);
+    },
+
+    /**
+     * Records the player's move. Also sets `status: 'active'`, which withdraws any draw offer the
+     * player made; making a move is also how to decline the opponent's offer.
+     *
+     * @param {FetchedRecord} myRecord
+     * @param {{ pgn: string, fen: string, clock?: Clock }} move the new `pgn` and `fen` from the
+     *   engine's appendMove(), and the updated clock in timed games
+     */
+    postMove(myRecord, move) {
+      return writer.updateGame(myRecord, { ...move, status: 'active' });
+    },
+
+    /**
+     * #116: offers a draw. The opponent accepts with acceptDraw() or declines by moving.
+     *
+     * @param {FetchedRecord} myRecord
+     */
+    offerDraw(myRecord) {
+      return writer.updateGame(myRecord, { status: 'drawOffered' });
+    },
+
+    /**
+     * #116: accepts the opponent's draw offer. Only valid while the opponent's record has
+     * `status: 'drawOffered'`; otherwise the opponent rejects it with noDrawOffer.
+     *
+     * @param {FetchedRecord} myRecord
+     */
+    acceptDraw(myRecord) {
+      return writer.updateGame(myRecord, {
+        status: 'ended',
+        termination: 'agreement',
+        result: 'draw',
+      });
+    },
+
+    /**
+     * #117: resigns the game.
+     *
+     * @param {FetchedRecord} myRecord
+     */
+    resign(myRecord) {
+      return writer.updateGame(myRecord, {
+        status: 'ended',
+        termination: 'resignation',
+        result: 'loss',
+      });
+    },
+  };
+  return writer;
+}
+
+/**
+ * The link that opens a game's invitation, e.g. for the challenger to copy (#68).
+ *
+ * @param {string} gameUri the invitation's AT-URI (the game ID)
+ * @param {string} [siteUrl] the app's base URL; defaults to the current deployment
+ * @returns {string}
+ */
+export function inviteLink(gameUri, siteUrl = defaultSiteUrl()) {
+  if (parseAtUri(gameUri)?.collection !== GAME) {
+    throw new TypeError(`inviteLink: expected an AT-URI of a ${GAME} record`);
+  }
+  const url = new URL(siteUrl);
+  url.search = new URLSearchParams({ [INVITE_PARAM]: gameUri }).toString();
+  url.hash = '';
+  return url.href;
+}
+
+/**
+ * The game ID in an invite link (#115), or null if the URL is not a valid invite link. The link
+ * comes from another person, so the URI is checked and nothing else in it is used.
+ *
+ * @param {string} link
+ * @returns {string | null}
+ */
+export function parseInviteLink(link) {
+  let gameUri;
+  try {
+    gameUri = new URL(link).searchParams.get(INVITE_PARAM);
+  } catch {
+    return null;
+  }
+  return parseAtUri(gameUri)?.collection === GAME ? gameUri : null;
+}
+
+/**
+ * The fields that end the player's game record when the engine says the game is over (#118), or
+ * null while it is still active. Pass the result to updateGame().
+ *
+ * @param {import('../engine/types.js').GameState} state the engine's state after the last move
+ * @param {PlayerColor} myColor the record owner's color
+ * @returns {GameEndFields | null}
+ */
+export function gameEndFields(state, myColor) {
+  if (state.status === 'checkmate') {
+    const result = state.winner === myColor[0] ? 'win' : 'loss';
+    return { status: 'ended', termination: 'checkmate', result };
+  }
+  if (state.status === 'stalemate' || state.status === 'draw') {
+    const termination = state.drawReason && TERMINATION_BY_DRAW_REASON[state.drawReason];
+    if (!termination) {
+      throw new TypeError(`gameEndFields: unknown draw reason ${state.drawReason}`);
+    }
+    return { status: 'ended', termination, result: 'draw' };
+  }
+  return null;
+}
+
+function defaultSiteUrl() {
+  return new URL(import.meta.env.BASE_URL, location.origin).href;
+}
+
+/**
+ * @param {string} name
+ * @param {string} issue
+ * @param {...unknown} _args ignored; keeps the stubs' parameters in use for the linter
+ */
+function notImplemented(name, issue, ..._args) {
+  return codedError('NotImplemented', `records.${name} is not implemented yet (${issue})`);
+}

@@ -13,8 +13,9 @@
 
 import { fromSquare, rowOf, SQUARES, sqIndex, sqName, toSquare } from './0x88helper.js';
 import { createGame } from './game.js';
-import { applyMove, isInCheck } from './gameState.js';
+import { applyMove, isInCheck, nextState } from './gameState.js';
 import { moveGenerator } from './moveGeneration.js';
+import { UCItoMove } from './notation.js';
 
 /** @typedef {import('./types.js').GameState} GameState */
 /**
@@ -307,6 +308,31 @@ function tokenizePGN(pgn) {
 }
 
 /**
+ * The details nextState needs for a move that matchSAN already found among the
+ * legal moves, built the same way checkMove builds them (frozen move record).
+ *
+ * @param {GameState} state
+ * @param {string} uci - A legal move from matchSAN.
+ * @returns {import('./gameState.js').CheckedMove}
+ */
+function checkedMove(state, uci) {
+  const parsed = UCItoMove(uci);
+  const from = sqIndex(uci.slice(0, 2));
+  return {
+    move: Object.freeze({
+      ...parsed,
+      from: Object.freeze(parsed.from),
+      to: Object.freeze(parsed.to),
+    }),
+    from,
+    to: sqIndex(uci.slice(2, 4)),
+    piece: /** @type {import('./types.js').Piece} */ (state.board[from]),
+    // movesTo lists a pawn's last-rank moves only with a promotion letter.
+    promotes: uci.length === 5,
+  };
+}
+
+/**
  * Replays PGN text from the standard starting position.
  * Returns the final state, every move as SAN in canonical form, and the
  * result token if there is one ("1-0", "0-1", "1/2-1/2", "*" or null).
@@ -330,14 +356,15 @@ function parsePGN(pgn) {
   for (let i = 0; i < moves.length; i++) {
     const token = moves[i];
     const match = matchSAN(state, token);
-    const result = match.ok ? applyMove(state, match.value.uci) : match;
-    if (!result.ok) {
-      return { ok: false, error: `Move ${i + 1} (${token}): ${result.error}` };
+    if (!match.ok) {
+      return { ok: false, error: `Move ${i + 1} (${token}): ${match.error}` };
     }
+    // matchSAN only finds legal moves, so skip applyMove's second legality check (#99).
+    const next = nextState(state, checkedMove(state, match.value.uci));
     // Canonical SAN, whatever the input style: the matched body plus our own check mark.
-    sans.push(match.value.body + checkMark(result.value));
+    sans.push(match.value.body + checkMark(next));
     ucis.push(match.value.uci);
-    state = result.value;
+    state = next;
   }
   return { ok: true, value: { state, sans, ucis, result: gameResult } };
 }

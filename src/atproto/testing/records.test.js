@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGame, replayPGN } from '../../engine/index.js';
+import { appendMove, createGame, replayPGN } from '../../engine/index.js';
 import { createRecordWriter, gameEndFields, inviteLink, parseInviteLink } from '../records.js';
 import { ALICE, BOB, CID, GAME, REJECT, game, uri } from './fakes.js';
 
@@ -102,7 +102,6 @@ describe('createRecordWriter', () => {
   );
 
   it.each([
-    ['postMove', [{ pgn: '1. e4', fen: 'f' }], { pgn: '1. e4', fen: 'f', status: 'active' }],
     ['offerDraw', [], { status: 'drawOffered' }],
     ['acceptDraw', [], { status: 'ended', termination: 'agreement', result: 'draw' }],
     ['resign', [], { status: 'ended', termination: 'resignation', result: 'loss' }],
@@ -112,5 +111,45 @@ describe('createRecordWriter', () => {
     const updateGame = vi.spyOn(writer, 'updateGame').mockResolvedValue(written);
     await expect(writer[name](MY_RECORD, ...args)).resolves.toBe(written);
     expect(updateGame).toHaveBeenCalledWith(MY_RECORD, changes);
+  });
+
+  /**
+   * @param {string} pgn the game before the move
+   * @param {string} uci the move
+   * @param {any} [color] my color
+   * @param {any} [clock]
+   */
+  async function postMove(pgn, uci, color = 'white', clock = undefined) {
+    const writer = createRecordWriter(session);
+    const updateGame = vi.spyOn(writer, 'updateGame').mockResolvedValue({ uri: '', cid: '' });
+    const appended = appendMove(pgn, uci);
+    if (!appended.ok) {
+      throw new Error(appended.error);
+    }
+    const myRecord = { ...MY_RECORD, value: game({ color, pgn }) };
+    await writer.postMove(myRecord, { ...appended.value, clock });
+    return updateGame.mock.calls[0][1];
+  }
+
+  it('postMove writes the new PGN and FEN as an active game', async () => {
+    expect(await postMove('', 'e2e4')).toEqual({
+      pgn: '1. e4',
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+      status: 'active',
+    });
+  });
+
+  it('postMove ends the game in the same write when the move mates', async () => {
+    expect(await postMove('1. f3 e5 2. g4', 'd8h4', 'black')).toMatchObject({
+      pgn: '1. f3 e5 2. g4 Qh4#',
+      status: 'ended',
+      termination: 'checkmate',
+      result: 'win',
+    });
+  });
+
+  it('postMove passes the clock through in timed games', async () => {
+    const clock = { initialMs: 60000, incrementMs: 0, remainingMs: 59000, movedAt: 'now' };
+    expect(await postMove('', 'e2e4', 'white', clock)).toMatchObject({ clock });
   });
 });

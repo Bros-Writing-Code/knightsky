@@ -3,13 +3,14 @@
  * records.js — writes the signed-in player's own app.knightsky.game and app.knightsky.reject
  * records, plus pure helpers for invite links and game-end fields.
  *
- * Like watchGames.js, the network functions know nothing about chess: the UI computes `pgn` and
- * `fen` with the engine and passes them in. A player can only write their own repo, so every
- * function here changes the player's records, never the opponent's.
+ * Chess logic stays in the engine: postMove() and gameEndFields() only translate the engine's
+ * GameState into record fields. A player can only write their own repo, so every function here
+ * changes the player's records, never the opponent's.
  *
  * Status: the shared interface from #119. The network functions are filled in by #73 (writes),
  * #63 (createInvite) and #114 (acceptInvite); until then they reject with NotImplemented.
  */
+import { GameStatetoFEN } from '../engine/index.js';
 import { GAME, codedError, parseAtUri } from './pds.js';
 
 /** The query parameter of an invite link that carries the game ID. */
@@ -115,15 +116,19 @@ export function createRecordWriter(session) {
     },
 
     /**
-     * Records the player's move. Also sets `status: 'active'`, which withdraws any draw offer the
-     * player made; making a move is also how to decline the opponent's offer.
+     * Records the player's move in one write: `pgn`, the `fen` of `state`, and the status. If the
+     * move ends the game (checkmate, stalemate, a draw rule), the record is `ended` with its
+     * `termination` and `result` (see gameEndFields()). Otherwise it is `active`, which withdraws
+     * any draw offer the player made; moving is also how to decline the opponent's offer.
      *
      * @param {FetchedRecord} myRecord
-     * @param {{ pgn: string, fen: string, clock?: Clock }} move the new `pgn` and `fen` from the
-     *   engine's appendMove(), and the updated clock in timed games
+     * @param {{ pgn: string, state: import('../engine/types.js').GameState, clock?: Clock }} move
+     *   the value of the engine's appendMove(), plus the updated clock in timed games
      */
-    postMove(myRecord, move) {
-      return writer.updateGame(myRecord, { ...move, status: 'active' });
+    postMove(myRecord, { pgn, state, clock }) {
+      const status = gameEndFields(state, myRecord.value.color) ?? { status: 'active' };
+      const changes = { pgn, fen: GameStatetoFEN(state), ...status };
+      return writer.updateGame(myRecord, clock ? { ...changes, clock } : changes);
     },
 
     /**

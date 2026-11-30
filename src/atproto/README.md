@@ -18,7 +18,7 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 
 ## Writing Records
 
-[records.js](./records.js) writes the signed-in player's own records. Like `watchGames.js`, it knows nothing about chess: the UI computes `pgn` and `fen` with the engine and passes them in. The network functions are stubs that reject with `NotImplemented` until their issues land.
+[records.js](./records.js) writes the signed-in player's own records. Chess logic stays in the engine: `postMove` and `gameEndFields` only turn the engine's `GameState` into record fields. The network functions are stubs that reject with `NotImplemented` until their issues land.
 
 | Function | What it does | Issue |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 | `acceptInvite(invitation)` | Writes an acceptance of the challenger's record: other color, same clock, `challenge` set. | #114 |
 | `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
-| `postMove(myRecord, { pgn, fen, clock? })` | `updateGame` with `status: 'active'`, which also withdraws or declines a draw offer. | #62 |
+| `postMove(myRecord, { pgn, state, clock? })` | Takes `appendMove`'s value and writes `pgn`, the FEN of `state`, and the status in one update: `ended` with `gameEndFields` if the move ends the game, otherwise `active` (which also withdraws or declines a draw offer). | #62 |
 | `offerDraw(myRecord)` / `acceptDraw(myRecord)` | `drawOffered`, or `ended` / `agreement` / `draw`. | #116 |
 | `resign(myRecord)` | `ended` / `resignation` / `loss`. | #117 |
 | `inviteLink(gameUri)` / `parseInviteLink(url)` | Builds or reads `<site>/?game=<invitation AT-URI>`. | #68, #115 |

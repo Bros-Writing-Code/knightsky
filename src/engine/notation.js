@@ -165,9 +165,6 @@ export function UCItoMove(uci) {
 
 /* ─────────────────────────── FEN conversions ─────────────────────────── */
 
-
-
-
 /**
  * Serializes a 0x88 board into FEN piece placement.
  *
@@ -206,9 +203,7 @@ function serializePlacement(board) {
         throw new Error('Invalid piece on board.');
       }
 
-      rank += piece.color === 'w'
-        ? piece.type.toUpperCase()
-        : piece.type;
+      rank += piece.color === 'w' ? piece.type.toUpperCase() : piece.type;
     }
 
     if (emptyCount > 0) {
@@ -220,7 +215,6 @@ function serializePlacement(board) {
 
   return ranks.join('/');
 }
-
 
 /**
  * Serializes castling rights into FEN notation.
@@ -248,7 +242,6 @@ function serializeCastlingRights(rights) {
   return castling || '-';
 }
 
-
 /**
  * Serializes an en passant target into FEN notation.
  *
@@ -265,14 +258,11 @@ function serializeEnPassant(target, turn) {
   const expectedRank = turn === 'w' ? '6' : '3';
 
   if (ep[1] !== expectedRank) {
-    throw new Error(
-      'En passant target conflicts with active player turn rank.'
-    );
+    throw new Error('En passant target conflicts with active player turn rank.');
   }
 
   return ep;
 }
-
 
 /**
  * Validates the numeric FEN move counters.
@@ -290,9 +280,6 @@ function validateMoveCounters(halfmove, fullmove) {
     throw new Error('Invalid move counters.');
   }
 }
-
-
-
 
 /**
  * Converts a GameState into Forsyth-Edwards Notation (FEN).
@@ -312,10 +299,7 @@ export function GameStatetoFEN(state) {
   }
 
   const castling = serializeCastlingRights(state.castlingRights);
-  const ep = serializeEnPassant(
-    state.enPassantTarget,
-    state.currentTurn
-  );
+  const ep = serializeEnPassant(state.enPassantTarget, state.currentTurn);
 
   validateMoveCounters(state.halfmoveClock, state.fullmoveNumber);
 
@@ -328,10 +312,6 @@ export function GameStatetoFEN(state) {
     state.fullmoveNumber,
   ].join(' ');
 }
-
-
-
-
 
 /**
  * Parses FEN piece placement into a 0x88 board.
@@ -384,7 +364,6 @@ function parsePlacement(placement) {
   return board;
 }
 
-
 /**
  * Parses FEN castling rights.
  *
@@ -403,7 +382,6 @@ function parseCastlingRights(castling) {
     bQueenside: castling.includes('q'),
   };
 }
-
 
 /**
  * Parses a FEN en passant target.
@@ -429,26 +407,6 @@ function parseEnPassant(ep, turn) {
 
   return sqIndex(ep);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 /**
  * Converts a FEN string into a GameState.

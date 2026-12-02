@@ -6,6 +6,7 @@ vendor/
 dist/
 build/
 coverage/
+/reports/
 
 # Environment variables and secrets
 .env
@@ -28,3 +29,6 @@ Thumbs.db
 
 # Local configuration
 *.local
+
+# Benchmark raw samples are temporary; only summaries are archived.
+benchmarks/engine/raw/

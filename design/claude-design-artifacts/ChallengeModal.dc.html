@@ -15,29 +15,29 @@
 body{margin:0}
 </style>
 </helmet>
-<div role="dialog" aria-modal="true" aria-labelledby="challenge-title" style="width: 560px; max-width: 100%; box-sizing: border-box; background: #121B2E; border: 1px solid #2A3A58; border-radius: 18px; color: #E8EEF7; font-family: Inter, system-ui, sans-serif; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5)">
+<div role="dialog" aria-modal="true" aria-labelledby="challenge-title" style="width: 560px; max-width: 100%; box-sizing: border-box; background: #181227; border: 1px solid #3A2D57; border-radius: 18px; color: #EEEAF7; font-family: Inter, system-ui, sans-serif; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5)">
 
-  <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px 18px; border-bottom: 1px solid #1B2740">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px 18px; border-bottom: 1px solid #1F1830">
     <h2 id="challenge-title" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">{{title}}</h2>
-    <button type="button" aria-label="Close" onClick="{{close}}" style="width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; color: #9DAAC2; cursor: pointer; display: flex; align-items: center; justify-content: center">
+    <button type="button" aria-label="Close" onClick="{{close}}" style="width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; color: #A89DC0; cursor: pointer; display: flex; align-items: center; justify-content: center">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>
     </button>
   </div><div style="padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 22px">
 
       <div style="display: flex; flex-direction: column; gap: 10px">
         <label for="opponent" style="font-size: 14px; font-weight: 600">Opponent</label>
-        <div style="display: flex; align-items: center; gap: 8px; background: #0B1220; border: 1px solid #33456A; border-radius: 10px; padding: 0 12px; height: 44px">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9DAAC2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-          <input id="opponent" type="text" placeholder="Type a handle, e.g. alice.bsky.social" value="{{query}}" onChange="{{setQuery}}" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: #E8EEF7; font: inherit; font-size: 15px">
+        <div style="display: flex; align-items: center; gap: 8px; background: #0F0B1A; border: 1px solid #6E6285; border-radius: 10px; padding: 0 12px; height: 44px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A89DC0" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+          <input id="opponent" type="text" placeholder="Type a handle, e.g. alice.bsky.social" value="{{query}}" onChange="{{setQuery}}" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: #EEEAF7; font: inherit; font-size: 15px">
         </div>
-        <span style="font-size: 12px; font-weight: 600; color: #9DAAC2; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px">{{listLabel}}</span>
+        <span style="font-size: 12px; font-weight: 600; color: #A89DC0; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 4px">{{listLabel}}</span>
         <div style="display: flex; flex-direction: column; gap: 4px; max-height: 236px; overflow-y: auto">
           <sc-for list="{{people}}" as="p" hint-placeholder-count="4">
             <button type="button" onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="{{p.style}}">
               <span style="width: 36px; height: 36px; border-radius: 50%; background: {{p.color}}; display: flex; align-items: center; justify-content: center; font-weight: 600; flex: none">{{p.initial}}</span>
               <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left">
                 <strong style="font-weight: 600; font-size: 15px">{{p.name}}</strong>
-                <span style="color: #9DAAC2; font-size: 13px">{{p.handle}}</span>
+                <span style="color: #A89DC0; font-size: 13px">{{p.handle}}</span>
               </span>
               <span style="width: 20px; height: 20px; border-radius: 50%; box-sizing: border-box; border: {{p.ring}}; background: {{p.dot}}; flex: none" aria-hidden="true"></span>
             </button>
@@ -56,7 +56,7 @@ body{margin:0}
 
       <div style="display: flex; flex-direction: column; gap: 12px">
         <span id="pace-label" style="font-size: 14px; font-weight: 600">Time control</span>
-        <div role="group" aria-labelledby="pace-label" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #0B1220; border: 1px solid #22304A">
+        <div role="group" aria-labelledby="pace-label" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #0F0B1A; border: 1px solid #2C2242">
           <sc-for list="{{modes}}" as="m" hint-placeholder-count="2">
             <button type="button" onClick="{{m.pick}}" aria-pressed="{{m.pressed}}" style="{{m.style}}">
               <span style="font-size: 14px; font-weight: 600">{{m.label}}</span>
@@ -79,60 +79,59 @@ body{margin:0}
             <sc-if value="{{customOn}}" hint-placeholder-val="{{ false }}">
               <label style="display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px">
                 <span>Minutes per player</span>
-                <span style="display: flex; align-items: center; gap: 6px; height: 40px; width: 120px; padding: 0 12px; box-sizing: border-box; border-radius: 10px; border: 1px solid #33456A; background: #0B1220; color: #9DAAC2; font-size: 13px">
-                  <input type="number" min="1" max="180" value="{{customMin}}" onChange="{{setCustomMin}}" style="width: 100%; min-width: 0; background: transparent; border: 0; outline: none; color: #E8EEF7; font: inherit; font-size: 15px">min
+                <span style="display: flex; align-items: center; gap: 6px; height: 40px; width: 120px; padding: 0 12px; box-sizing: border-box; border-radius: 10px; border: 1px solid #6E6285; background: #0F0B1A; color: #A89DC0; font-size: 13px">
+                  <input type="number" min="1" max="180" value="{{customMin}}" onChange="{{setCustomMin}}" style="width: 100%; min-width: 0; background: transparent; border: 0; outline: none; color: #EEEAF7; font: inherit; font-size: 15px">min
                 </span>
               </label>
             </sc-if>
 
-            <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #0B1220; border: 1px solid #22304A">
-              <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #B4C0D4">
+            <div style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: #0F0B1A; border: 1px solid #2C2242">
+              <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #C6BEDA">
                 <span>{{incSummary}}</span>
                 <span style="position: relative; display: inline-flex">
-                  <button type="button" aria-label="What is an increment?" aria-expanded="{{tipExpanded}}" aria-describedby="inc-tip" onClick="{{toggleTip}}" onMouseEnter="{{showTip}}" onMouseLeave="{{hideTip}}" onFocus="{{showTip}}" onBlur="{{hideTip}}" style="width: 24px; height: 24px; border-radius: 50%; border: 1px solid #4A5D80; background: transparent; color: #B4C0D4; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0">?</button>
+                  <button type="button" aria-label="What is an increment?" aria-expanded="{{tipExpanded}}" aria-describedby="inc-tip" onClick="{{toggleTip}}" onMouseEnter="{{showTip}}" onMouseLeave="{{hideTip}}" onFocus="{{showTip}}" onBlur="{{hideTip}}" style="width: 24px; height: 24px; border-radius: 50%; border: 1px solid #6E6285; background: transparent; color: #C6BEDA; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0">?</button>
                   <sc-if value="{{tipOpen}}" hint-placeholder-val="{{ false }}">
-                    <span id="inc-tip" role="tooltip" style="position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: 260px; padding: 12px 14px; border-radius: 10px; background: #E8EEF7; color: #0B1220; font-size: 13px; line-height: 1.5; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); z-index: 5"><strong style="font-weight: 700">Increment</strong> is time added to your clock after each move you make. With 5 min + 3 sec, every move gives you 3 seconds back, so you can’t run out just by moving quickly at the end.</span>
+                    <span id="inc-tip" role="tooltip" style="position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); width: 260px; padding: 12px 14px; border-radius: 10px; background: #EEEAF7; color: #0F0B1A; font-size: 13px; line-height: 1.5; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); z-index: 5"><strong style="font-weight: 700">Increment</strong> is time added to your clock after each move you make. With 5 min + 3 sec, every move gives you 3 seconds back, so you can’t run out just by moving quickly at the end.</span>
                   </sc-if>
                 </span>
                 <span style="flex: 1"></span>
-                <button type="button" onClick="{{toggleInc}}" aria-expanded="{{incExpanded}}" style="height: 32px; padding: 0 10px; border-radius: 8px; border: 0; background: transparent; color: #7DBBFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{incToggleLabel}}</button>
+                <button type="button" onClick="{{toggleInc}}" aria-expanded="{{incExpanded}}" style="height: 32px; padding: 0 10px; border-radius: 8px; border: 0; background: transparent; color: #B9A2FF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{incToggleLabel}}</button>
               </div>
               <sc-if value="{{incOpen}}" hint-placeholder-val="{{ false }}">
                 <label style="display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px">
                   <span>Seconds added per move</span>
-                  <span style="display: flex; align-items: center; gap: 6px; height: 40px; width: 120px; padding: 0 12px; box-sizing: border-box; border-radius: 10px; border: 1px solid #33456A; background: #121B2E; color: #9DAAC2; font-size: 13px">
-                    <input type="number" min="0" max="60" value="{{incValue}}" onChange="{{setInc}}" style="width: 100%; min-width: 0; background: transparent; border: 0; outline: none; color: #E8EEF7; font: inherit; font-size: 15px">sec
+                  <span style="display: flex; align-items: center; gap: 6px; height: 40px; width: 120px; padding: 0 12px; box-sizing: border-box; border-radius: 10px; border: 1px solid #6E6285; background: #181227; color: #A89DC0; font-size: 13px">
+                    <input type="number" min="0" max="60" value="{{incValue}}" onChange="{{setInc}}" style="width: 100%; min-width: 0; background: transparent; border: 0; outline: none; color: #EEEAF7; font: inherit; font-size: 15px">sec
                   </span>
                 </label>
               </sc-if>
             </div>
-            <span style="font-size: 13px; color: #9DAAC2; line-height: 1.45">Both players need to be online for a live game.</span>
+            <span style="font-size: 13px; color: #A89DC0; line-height: 1.45">Both players need to be online for a live game.</span>
           </div>
         </sc-if>
 
         <sc-if value="{{isCorr}}" hint-placeholder-val="{{ false }}">
-          <div style="display: flex; flex-direction: column; gap: 10px">
-            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
-              <sc-for list="{{days}}" as="c" hint-placeholder-count="6">
-                <button type="button" onClick="{{c.pick}}" aria-pressed="{{c.pressed}}" style="{{c.style}}">{{c.label}}</button>
-              </sc-for>
+          <div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 10px; background: #0F0B1A; border: 1px solid #2C2242">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A98BFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4"></path><path d="M8 3v4"></path><path d="M3 11h18"></path></svg>
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <strong style="font-size: 14px; font-weight: 600">No time limit</strong>
+              <span style="font-size: 13px; color: #A89DC0; line-height: 1.5">Move whenever you like. The game stays open until someone wins, resigns or you agree to a draw.</span>
             </div>
-            <span style="font-size: 13px; color: #9DAAC2; line-height: 1.45">Days to make each move. Play whenever you like; your clock resets after every move.</span>
           </div>
         </sc-if>
       </div>
 
-      <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: #0B1220; border: 1px dashed #33456A">
+      <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: #0F0B1A; border: 1px dashed #6E6285">
         <span style="font-size: 14px; font-weight: 600">Or share an invite link</span>
-        <span style="font-size: 13px; color: #9DAAC2; line-height: 1.45">Anyone with an atproto account can open it and accept.</span>
+        <span style="font-size: 13px; color: #A89DC0; line-height: 1.45">Anyone with an atproto account can open it and accept.</span>
         <div style="display: flex; gap: 8px; align-items: center">
-          <code style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #B4C0D4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">knightsky.app/i/[INVITE-ID]</code>
-          <button type="button" onClick="{{copy}}" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #33456A; background: transparent; color: #E8EEF7; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; flex: none">{{copyLabel}}</button>
+          <code style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #C6BEDA; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">knightsky.app/i/[INVITE-ID]</code>
+          <button type="button" onClick="{{copy}}" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #6E6285; background: transparent; color: #EEEAF7; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; flex: none">{{copyLabel}}</button>
         </div>
       </div>
 
       <div style="display: flex; justify-content: flex-end; gap: 10px">
-        <button type="button" onClick="{{close}}" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #33456A; background: transparent; color: #E8EEF7; font: inherit; font-weight: 500; cursor: pointer">Cancel</button>
+        <button type="button" onClick="{{close}}" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #6E6285; background: transparent; color: #EEEAF7; font: inherit; font-weight: 500; cursor: pointer">Cancel</button>
         <button type="button" onClick="{{send}}" style="{{sendStyle}}">{{sendLabel}}</button>
       </div>
     </div>
@@ -147,10 +146,10 @@ body{margin:0}
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#7FD8A6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>
       </div>
       <strong style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Challenge sent to {{pickedName}}</strong>
-      <p style="margin: 0; color: #B4C0D4; font-size: 15px; line-height: 1.55; max-width: 400px">You play {{pickedColor}} · {{pickedPace}}. The game shows up in your list as soon as they accept.</p>
+      <p style="margin: 0; color: #C6BEDA; font-size: 15px; line-height: 1.55; max-width: 400px">You play {{pickedColor}} · {{pickedPace}}. The game shows up in your list as soon as they accept.</p>
       <div style="display: flex; gap: 10px; margin-top: 8px">
-        <button type="button" onClick="{{reset}}" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #33456A; background: transparent; color: #E8EEF7; font: inherit; font-weight: 500; cursor: pointer">Challenge someone else</button>
-        <button type="button" onClick="{{close}}" style="height: 44px; padding: 0 22px; border-radius: 10px; border: 0; background: #5AA9FF; color: #06101F; font: inherit; font-weight: 600; cursor: pointer">Done</button>
+        <button type="button" onClick="{{reset}}" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #6E6285; background: transparent; color: #EEEAF7; font: inherit; font-weight: 500; cursor: pointer">Challenge someone else</button>
+        <button type="button" onClick="{{close}}" style="height: 44px; padding: 0 22px; border-radius: 10px; border: 0; background: #A98BFF; color: #120A24; font: inherit; font-weight: 600; cursor: pointer">Done</button>
       </div>
     </div>
   </sc-if>
@@ -160,11 +159,11 @@ body{margin:0}
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { query: '', picked: 'ana', color: 'random', mode: props.startMode === 'corr' ? 'corr' : 'live', live: props.startLive || 'blitz', days: 3, customMin: 15, inc: null, incOpen: false, tipOpen: false, sent: false, copied: false };
+    this.state = { query: '', picked: 'ana', color: 'random', mode: props.startMode === 'corr' ? 'corr' : 'live', live: props.startLive || 'blitz', customMin: 15, inc: null, incOpen: false, tipOpen: false, sent: false, copied: false };
   }
   seg(active, h) {
     return 'height:' + (h || 44) + 'px;border-radius:10px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;' +
-      (active ? 'background:#1E3A64;color:#E8EEF7;border:2px solid #5AA9FF;' : 'background:transparent;color:#B4C0D4;border:1px solid #33456A;');
+      (active ? 'background:#352663;color:#EEEAF7;border:2px solid #A98BFF;' : 'background:transparent;color:#C6BEDA;border:1px solid #6E6285;');
   }
   renderVals() {
     const s = this.state;
@@ -172,36 +171,36 @@ class Component extends DCLogic {
       { id: 'ana', initial: 'A', color: '#6B4E9E', name: 'Ana Ruiz', handle: '@anaruiz.bsky.social' },
       { id: 'theo', initial: 'T', color: '#8A5A2B', name: 'Theo Park', handle: '@theopark.bsky.social' },
       { id: 'kai', initial: 'K', color: '#3D5A99', name: 'Kai Mercer', handle: '@kaimercer.bsky.social' },
-      { id: 'lena', initial: 'L', color: '#4D7A2F', name: 'Lena Vos', handle: '@lena.dev' },
+      { id: 'lena', initial: 'L', color: '#436B28', name: 'Lena Vos', handle: '@lena.dev' },
       { id: 'rin', initial: 'R', color: '#2F6A7A', name: 'Rin Okada', handle: '@rin.okada.me' }
     ];
     const q = s.query.trim().toLowerCase().replace(/^@/, '');
     let list = q ? recents.filter((f) => (f.name + ' ' + f.handle).toLowerCase().includes(q)) : recents;
     if (q && !list.length) {
-      list = [{ id: 'handle:' + q, initial: q[0].toUpperCase(), color: '#33456A', name: '@' + q, handle: 'New opponent' }];
+      list = [{ id: 'handle:' + q, initial: q[0].toUpperCase(), color: '#6E6285', name: '@' + q, handle: 'New opponent' }];
     }
     const people = list.map((p) => {
       const on = s.picked === p.id;
       return {
         ...p,
         pressed: on ? 'true' : 'false',
-        ring: on ? '6px solid #5AA9FF' : '2px solid #4A5D80',
-        dot: on ? '#E8EEF7' : 'transparent',
+        ring: on ? '6px solid #A98BFF' : '2px solid #6E6285',
+        dot: on ? '#EEEAF7' : 'transparent',
         pick: () => this.setState({ picked: p.id }),
-        style: 'display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;cursor:pointer;font:inherit;color:#E8EEF7;width:100%;box-sizing:border-box;' +
-          (on ? 'background:#16223A;border:1px solid #2E4A78;' : 'background:transparent;border:1px solid transparent;')
+        style: 'display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;cursor:pointer;font:inherit;color:#EEEAF7;width:100%;box-sizing:border-box;' +
+          (on ? 'background:#201833;border:1px solid #54409A;' : 'background:transparent;border:1px solid transparent;')
       };
     });
     const colors = [['white', 'White'], ['random', 'Random'], ['black', 'Black']].map(([id, label]) => ({
       label, pressed: s.color === id ? 'true' : 'false', style: this.seg(s.color === id), pick: () => this.setState({ color: id })
     }));
     const isLive = s.mode === 'live';
-    const modes = [['live', 'Live', 'Chess clock, play now'], ['corr', 'Correspondence', 'Days per move']].map(([id, label, sub]) => {
+    const modes = [['live', 'Live', 'Chess clock, play now'], ['corr', 'Correspondence', 'No time limit']].map(([id, label, sub]) => {
       const on = s.mode === id;
       return {
-        label, sub, pressed: on ? 'true' : 'false', subColor: on ? '#B3D7FF' : '#9DAAC2',
+        label, sub, pressed: on ? 'true' : 'false', subColor: on ? '#D8CCFF' : '#A89DC0',
         pick: () => this.setState({ mode: id }),
-        style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border-radius:9px;border:0;font:inherit;cursor:pointer;color:#E8EEF7;' + (on ? 'background:#1E3A64;' : 'background:transparent;')
+        style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border-radius:9px;border:0;font:inherit;cursor:pointer;color:#EEEAF7;' + (on ? 'background:#352663;' : 'background:transparent;')
       };
     });
     const presetDefs = [
@@ -218,15 +217,12 @@ class Component extends DCLogic {
       const on = d.id === cur.id;
       return {
         name: d.name, sub: d.min ? d.min + ' min' : 'Set time',
-        pressed: on ? 'true' : 'false', subColor: on ? '#B3D7FF' : '#9DAAC2',
+        pressed: on ? 'true' : 'false', subColor: on ? '#D8CCFF' : '#A89DC0',
         pick: () => this.setState({ live: d.id, inc: null }),
-        style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border-radius:10px;font:inherit;cursor:pointer;color:#E8EEF7;' +
-          (on ? 'background:#1E3A64;border:2px solid #5AA9FF;' : 'background:transparent;border:1px solid #33456A;')
+        style: 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;border-radius:10px;font:inherit;cursor:pointer;color:#EEEAF7;' +
+          (on ? 'background:#352663;border:2px solid #A98BFF;' : 'background:transparent;border:1px solid #6E6285;')
       };
     });
-    const days = [1, 2, 3, 5, 7, 14].map((d) => ({
-      label: d + (d === 1 ? ' day' : ' days'), pressed: s.days === d ? 'true' : 'false', style: this.seg(s.days === d), pick: () => this.setState({ days: d })
-    }));
     const liveLabel = minutes + ' min' + (inc ? ' + ' + inc + ' sec' : '');
     const all = recents.concat(list);
     const chosen = all.find((p) => p.id === s.picked);
@@ -238,7 +234,7 @@ class Component extends DCLogic {
       query: s.query,
       setQuery: (e) => this.setState({ query: e.target.value }),
       listLabel: q ? 'Matches' : 'Recent opponents',
-      people, colors, modes, presets, days,
+      people, colors, modes, presets,
       isLive, isCorr: !isLive, customOn,
       customMin: s.customMin,
       setCustomMin: (e) => this.setState({ customMin: e.target.value }),
@@ -256,13 +252,13 @@ class Component extends DCLogic {
       copy: () => this.setState({ copied: true }),
       sendLabel: ready ? 'Send challenge to ' + chosen.name.split(' ')[0] : 'Pick an opponent',
       sendStyle: 'height:44px;padding:0 20px;border-radius:10px;border:0;font:inherit;font-weight:600;cursor:pointer;' +
-        (ready ? 'background:#5AA9FF;color:#06101F;' : 'background:#22304A;color:#9DAAC2;'),
+        (ready ? 'background:#A98BFF;color:#120A24;' : 'background:#2C2242;color:#A89DC0;'),
       send: () => { if (ready) this.setState({ sent: true }); },
       reset: () => this.setState({ sent: false, picked: null, query: '' }),
       close,
       pickedName: chosen ? chosen.name : '',
       pickedColor: s.color === 'random' ? 'a random color' : (s.color === 'white' ? 'White' : 'Black'),
-      pickedPace: isLive ? cur.name.replace('Custom', 'live') + ' · ' + liveLabel : s.days + (s.days === 1 ? ' day' : ' days') + ' per move'
+      pickedPace: isLive ? cur.name.replace('Custom', 'live') + ' · ' + liveLabel : 'correspondence, no time limit'
     };
   }
 }

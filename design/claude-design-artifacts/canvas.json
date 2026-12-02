@@ -64,7 +64,7 @@
       "x": 3680,
       "y": 0,
       "w": 560,
-      "h": 760,
+      "h": 700,
       "title": "Challenge a player — Correspondence",
       "is_interactive": true
     },
@@ -76,6 +76,47 @@
       "h": 960,
       "title": "Challenge a player — Custom time",
       "is_interactive": true
+    },
+    {
+      "file": "HomeMultiLive.dc.html",
+      "x": 4960,
+      "y": 0,
+      "w": 1440,
+      "h": 1100,
+      "title": "My games — 3 live games",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "HomeMaroon.dc.html",
+      "x": 4960,
+      "y": 1460,
+      "w": 1440,
+      "h": 1053,
+      "title": "Colorway — Maroon",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    {
+      "file": "HomePurple.dc.html",
+      "x": 6480,
+      "y": 1460,
+      "w": 1440,
+      "h": 1053,
+      "title": "Colorway — Purple",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "colorways",
+      "x": 4960,
+      "y": 1200,
+      "w": 240,
+      "maxW": 2960,
+      "text": "Colorways",
+      "kind": "title1"
     }
   ],
   "launch": {

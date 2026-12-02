@@ -10,6 +10,9 @@ Anything left out is listed below.
 - `ChallengeModal.dc.html`
 - `Game.dc.html`
 - `Home.dc.html`
+- `HomeMaroon.dc.html`
+- `HomeMultiLive.dc.html`
+- `HomePurple.dc.html`
 - `Invite.dc.html`
 - `Main.dc.html`
 - `Profile.dc.html`

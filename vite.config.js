@@ -39,7 +39,8 @@ function clientMetadata() {
         client_name: 'Knightsky',
         client_uri: base,
         redirect_uris: [base],
-        scope: 'atproto',
+        // Sign in, and write only our own records. Keep in sync with SCOPE in src/atproto/auth.js.
+        scope: 'atproto repo:app.knightsky.game repo:app.knightsky.reject',
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'none',

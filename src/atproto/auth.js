@@ -11,7 +11,13 @@
  * metadata file is needed. When deployed, the client_id is the URL of the
  * client-metadata.json that vite.config.js generates from SITE_URL.
  */
-import { BrowserOAuthClient } from '@atproto/oauth-client-browser';
+import { BrowserOAuthClient, buildLoopbackClientId } from '@atproto/oauth-client-browser';
+
+/**
+ * What the app asks the player to allow: sign in, and write only its own game and reject
+ * records. Keep in sync with `scope` in vite.config.js (production client metadata).
+ */
+const SCOPE = 'atproto repo:app.knightsky.game repo:app.knightsky.reject';
 
 /** Resolves handles to DIDs. The PDS is found from the DID afterwards. */
 const HANDLE_RESOLVER = 'https://bsky.social';
@@ -30,12 +36,11 @@ function getClient() {
     /** @param {string} sub @param {unknown} cause */
     onSessionDeleted: (sub, cause) => onDeleted(sub, cause),
   };
-  clientPromise ??= LOOPBACK_HOSTS.includes(location.hostname)
-    ? Promise.resolve(new BrowserOAuthClient(options))
-    : BrowserOAuthClient.load({
-        clientId: new URL(`${import.meta.env.BASE_URL}client-metadata.json`, location.origin).href,
-        ...options,
-      });
+  // The loopback client's metadata comes from its client_id, so the scope goes in there.
+  const clientId = LOOPBACK_HOSTS.includes(location.hostname)
+    ? `${buildLoopbackClientId(location)}&scope=${encodeURIComponent(SCOPE)}`
+    : new URL(`${import.meta.env.BASE_URL}client-metadata.json`, location.origin).href;
+  clientPromise ??= BrowserOAuthClient.load({ clientId, ...options });
   return clientPromise;
 }
 
@@ -59,7 +64,7 @@ export async function initAuth() {
  */
 export async function signIn(handle) {
   const client = await getClient();
-  await client.signInRedirect(handle);
+  await client.signInRedirect(handle, { scope: SCOPE });
 }
 
 /**

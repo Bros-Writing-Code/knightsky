@@ -105,29 +105,50 @@ async function* listRecords(reader, did, collection) {
 async function xrpc(reader, did, method, params) {
   const url = new URL(`/xrpc/${method}`, await pdsFor(reader, did));
   url.search = new URLSearchParams(params).toString();
+  return sendXrpc(
+    () => reader.fetch(url.href, { signal: reader.signal }),
+    { method, host: url.host },
+    (status, body) => {
+      if (status === 400 && body.error === 'RecordNotFound') {
+        const uri = `at://${params.repo}/${params.collection}/${params.rkey}`;
+        return codedError('RecordNotFound', `${uri} does not exist`, { status: 400, uri });
+      }
+    },
+  );
+}
+
+/**
+ * Sends one XRPC request and returns its JSON body. Failures become CodedErrors: NetworkError,
+ * RateLimited, whatever `methodError` returns for the method's own errors, or else HttpError.
+ *
+ * @param {() => Promise<Response>} send makes the request
+ * @param {{ method: string, host: string }} target the XRPC method and who serves it, for messages
+ * @param {(status: number, body: any) => CodedError | undefined} [methodError]
+ * @returns {Promise<any>}
+ */
+export async function sendXrpc(send, { method, host }, methodError) {
   let response;
   try {
-    response = await reader.fetch(url.href, { signal: reader.signal });
+    response = await send();
   } catch (cause) {
-    throw codedError('NetworkError', `Could not reach ${url.host}`, { cause });
+    throw codedError('NetworkError', `Could not reach ${host}`, { cause });
   }
   const body = await response.json().catch(() => ({}));
   if (response.ok) {
     return body;
   }
   if (response.status === 429) {
-    throw codedError('RateLimited', `${url.host} is rate limiting requests`, {
+    throw codedError('RateLimited', `${host} is rate limiting requests`, {
       status: 429,
       resetAt: rateLimitReset(response),
     });
   }
-  if (response.status === 400 && body.error === 'RecordNotFound') {
-    const uri = `at://${params.repo}/${params.collection}/${params.rkey}`;
-    throw codedError('RecordNotFound', `${uri} does not exist`, { status: 400, uri });
-  }
-  throw codedError('HttpError', `${method} failed (${response.status})`, {
-    status: response.status,
-  });
+  throw (
+    methodError?.(response.status, body) ??
+    codedError('HttpError', `${method} failed (${response.status})`, {
+      status: response.status,
+    })
+  );
 }
 
 /**

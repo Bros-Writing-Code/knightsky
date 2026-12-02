@@ -359,10 +359,6 @@ function parsePGN(pgn) {
     if (!match.ok) {
       return { ok: false, error: `Move ${i + 1} (${token}): ${match.error}` };
     }
-    const result = applyMove(state, match.value.uci);
-    if (!result.ok) {
-      return { ok: false, error: `Move ${i + 1} (${token}): ${result.error}` };
-    }
     // matchSAN only finds legal moves, so skip applyMove's second legality check (#99).
     const next = nextState(state, checkedMove(state, match.value.uci));
     // Canonical SAN, whatever the input style: the matched body plus our own check mark.

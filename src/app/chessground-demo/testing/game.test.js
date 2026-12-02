@@ -7,6 +7,8 @@ const STALEMATE_FEN = '7k/5Q2/6K1/8/8/8/8/8 b - - 0 1';
 const INSUFFICIENT_FEN = '8/8/8/8/8/5k2/8/5K2 w - - 0 1';
 const FIFTY_MOVE_FEN = 'k7/8/8/8/8/8/8/K6R w - - 100 80';
 const PROMOTION_FEN = '8/P6k/8/8/8/8/8/K7 w - - 0 1';
+const BLACK_PROMOTION_FEN = '7k/8/8/8/8/8/p7/4K3 b - - 0 1';
+const CAPTURE_PROMOTION_FEN = 'r6k/1P6/8/8/8/8/8/7K w - - 0 1';
 
 const FOOLS_MATE = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
 const KNIGHT_SHUFFLE = ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1', 'f6g8'];
@@ -46,6 +48,35 @@ describe('createGame', () => {
     const game = createGame(PROMOTION_FEN);
     game.move('a7a8');
     expect(game.fen().startsWith('Q7/')).toBe(true);
+  });
+
+  it('detects a promotion move', () => {
+    const game = createGame(PROMOTION_FEN);
+    expect(game.isPromotion('a7', 'a8')).toBe(true);
+    expect(game.isPromotion('a1', 'a2')).toBe(false);
+  });
+
+  it.each([
+    ['a7a8r', 'R7/'],
+    ['a7a8b', 'B7/'],
+    ['a7a8n', 'N7/'],
+  ])('underpromotes with %s', (uci, expectedStart) => {
+    const game = createGame(PROMOTION_FEN);
+    expect(game.move(uci).ok).toBe(true);
+    expect(game.fen().startsWith(expectedStart)).toBe(true);
+  });
+
+  it('promotes a black pawn to a knight', () => {
+    const game = createGame(BLACK_PROMOTION_FEN);
+    expect(game.isPromotion('a2', 'a1')).toBe(true);
+    expect(game.move('a2a1n').ok).toBe(true);
+    expect(game.fen().split(' ')[0]).toBe('7k/8/8/8/8/8/8/n3K3');
+  });
+
+  it('promotes by capturing', () => {
+    const game = createGame(CAPTURE_PROMOTION_FEN);
+    expect(game.move('b7a8n').ok).toBe(true);
+    expect(game.fen().startsWith('N6k/')).toBe(true);
   });
 
   it('lists each promotion square once', () => {

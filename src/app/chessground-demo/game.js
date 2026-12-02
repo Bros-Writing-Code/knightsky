@@ -51,6 +51,15 @@ export function createGame(startFen) {
     };
   }
 
+  /**
+   * @param {string} from - Origin square, such as `a7`.
+   * @param {string} to - Target square, such as `a8`.
+   * @returns {boolean} Whether moving from `from` to `to` is a legal promotion.
+   */
+  function isPromotion(from, to) {
+    return engineLegalMoves(state).includes(from + to + DEFAULT_PROMOTION);
+  }
+
   return {
     /**
      * @returns {string} The current position as a FEN string.
@@ -60,6 +69,8 @@ export function createGame(startFen) {
     },
 
     turn,
+
+    isPromotion,
 
     legalMoves() {
       /** @type {Map<string, string[]>} */
@@ -84,8 +95,10 @@ export function createGame(startFen) {
      * @returns {MoveResult}
      */
     move(uci) {
-      const withQueen = uci + DEFAULT_PROMOTION;
-      const toPlay = engineLegalMoves(state).includes(withQueen) ? withQueen : uci;
+      const toPlay =
+        uci.length === 4 && isPromotion(uci.slice(0, 2), uci.slice(2, 4))
+          ? uci + DEFAULT_PROMOTION
+          : uci;
       const result = applyMove(state, toPlay);
       if (!result.ok) {
         return { ok: false, error: result.error };

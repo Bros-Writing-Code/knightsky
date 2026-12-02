@@ -221,6 +221,69 @@ describe('applyMove', () => {
   });
 });
 
+describe('castling rights (#25)', () => {
+  /** @param {string} fen @param {string} uci */
+  const castlingAfter = (fen, uci) => GameStatetoFEN(play(FENtoGameState(fen), uci)).split(' ')[2];
+  /** @param {string} fen @param {string} uci */
+  const canCastle = (fen, uci) => applyMove(FENtoGameState(fen), uci).ok;
+  const BOTH = 'r3k2r/8/8/8/8/8/8/R3K2R';
+
+  it('a plain king move removes both of that side’s rights', () => {
+    expect(castlingAfter(`${BOTH} w KQkq - 0 1`, 'e1f1')).toBe('kq');
+    expect(castlingAfter(`${BOTH} b KQkq - 0 1`, 'e8d8')).toBe('KQ');
+  });
+
+  it('a rook move removes only that rook’s right', () => {
+    expect(castlingAfter(`${BOTH} w KQkq - 0 1`, 'h1h2')).toBe('Qkq');
+    expect(castlingAfter(`${BOTH} w KQkq - 0 1`, 'a1a2')).toBe('Kkq');
+    expect(castlingAfter(`${BOTH} b KQkq - 0 1`, 'h8h7')).toBe('KQq');
+    expect(castlingAfter(`${BOTH} b KQkq - 0 1`, 'a8a7')).toBe('KQk');
+  });
+
+  it('cannot castle while in check', () => {
+    const white = '4k3/8/8/4r3/8/8/8/R3K2R w KQ - 0 1';
+    expect(canCastle(white, 'e1g1')).toBe(false);
+    expect(canCastle(white, 'e1c1')).toBe(false);
+    const black = 'r3k2r/8/8/4R3/8/8/8/4K3 b kq - 0 1';
+    expect(canCastle(black, 'e8g8')).toBe(false);
+    expect(canCastle(black, 'e8c8')).toBe(false);
+  });
+
+  it('cannot castle through an attacked square', () => {
+    // f1 attacked: kingside illegal, queenside still fine.
+    expect(canCastle('4k3/8/8/5r2/8/8/8/R3K2R w KQ - 0 1', 'e1g1')).toBe(false);
+    expect(canCastle('4k3/8/8/5r2/8/8/8/R3K2R w KQ - 0 1', 'e1c1')).toBe(true);
+    // d1 attacked: queenside illegal, kingside still fine.
+    expect(canCastle('4k3/8/8/3r4/8/8/8/R3K2R w KQ - 0 1', 'e1c1')).toBe(false);
+    expect(canCastle('4k3/8/8/3r4/8/8/8/R3K2R w KQ - 0 1', 'e1g1')).toBe(true);
+    // Same for Black: f8 attacked.
+    expect(canCastle('r3k2r/8/8/8/5R2/8/8/4K3 b kq - 0 1', 'e8g8')).toBe(false);
+  });
+
+  it('cannot castle into check', () => {
+    expect(canCastle('4k3/8/8/6r1/8/8/8/R3K2R w KQ - 0 1', 'e1g1')).toBe(false);
+    expect(canCastle('4k3/8/8/2r5/8/8/8/R3K2R w KQ - 0 1', 'e1c1')).toBe(false);
+    expect(canCastle('r3k2r/8/8/8/6R1/8/8/4K3 b kq - 0 1', 'e8g8')).toBe(false);
+    expect(canCastle('r3k2r/8/8/8/2R5/8/8/4K3 b kq - 0 1', 'e8c8')).toBe(false);
+  });
+
+  it('can castle queenside when only b1 or b8 is attacked (the king never crosses it)', () => {
+    const white = '4k3/8/8/1r6/8/8/8/R3K2R w KQ - 0 1';
+    expect(canCastle(white, 'e1c1')).toBe(true);
+    expect(castlingAfter(white, 'e1c1')).toBe('-');
+    const black = 'r3k2r/8/8/8/1R6/8/8/4K3 b kq - 0 1';
+    expect(canCastle(black, 'e8c8')).toBe(true);
+    expect(castlingAfter(black, 'e8c8')).toBe('-');
+  });
+
+  it('writes the right FEN castling field after castling on each side', () => {
+    expect(castlingAfter(`${BOTH} w KQkq - 0 1`, 'e1g1')).toBe('kq');
+    expect(castlingAfter(`${BOTH} w KQkq - 0 1`, 'e1c1')).toBe('kq');
+    expect(castlingAfter(`${BOTH} b KQkq - 0 1`, 'e8g8')).toBe('KQ');
+    expect(castlingAfter(`${BOTH} b KQkq - 0 1`, 'e8c8')).toBe('KQ');
+  });
+});
+
 describe('repetition history', () => {
   it('stores the same first four FEN fields as GameStatetoFEN, over random games', () => {
     let seed = 7;

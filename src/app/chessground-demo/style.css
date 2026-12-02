@@ -23,3 +23,8 @@ main {
   font-weight: bold;
   outline: 2px solid currentColor;
 }
+
+#promotion-dialog form {
+  display: flex;
+  gap: 8px;
+}

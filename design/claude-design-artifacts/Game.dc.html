@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knightsky — Game vs Ana Ruiz</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1220}
+a{color:#7DBBFF}a:hover{color:#B3D7FF}
+</style>
+</helmet>
+<div style="min-height: 900px; width: 100%; box-sizing: border-box; background: #0B1220; color: #E8EEF7; font-family: Inter, system-ui, sans-serif">
+  <header style="border-bottom: 1px solid #1B2740">
+    <nav style="max-width: 1280px; margin: 0 auto; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px" aria-label="Main">
+      <a href="Home.dc.html" style="display: flex; align-items: center; gap: 10px; color: #E8EEF7; text-decoration: none">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#5AA9FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21h10"></path><path d="M8 18h8l-1-5 2-2-3-6-4 1-3 4 3 1-2 7z"></path><circle cx="18.5" cy="4" r="1"></circle></svg>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Knightsky</span>
+      </a>
+      <div style="display: flex; gap: 4px; flex-wrap: wrap">
+        <a href="Game.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #16223A; color: #E8EEF7; text-decoration: none; font-size: 15px; font-weight: 500">Play</a>
+        <a href="Home.dc.html" style="padding: 10px 14px; border-radius: 8px; color: #B4C0D4; text-decoration: none; font-size: 15px; font-weight: 500">My games</a>
+      </div>
+      <div style="flex: 1 1 120px; display: flex; justify-content: flex-end">
+        <a href="Profile.dc.html" aria-label="Your profile" style="width: 40px; height: 40px; border-radius: 50%; background: #2B4C7E; color: #E8EEF7; display: flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none">J</a>
+      </div>
+    </nav>
+  </header>
+
+  <main style="max-width: 1280px; margin: 0 auto; padding: 32px; display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; box-sizing: border-box">
+    <section style="flex: 0 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 12px" aria-label="Board">
+      <div style="width: 100%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px #22304A">
+        <sc-for list="{{squares}}" as="sq" hint-placeholder-count="64">
+          <button type="button" aria-label="{{sq.label}}" onClick="{{sq.pick}}" style="{{sq.style}}">
+            <span style="position: absolute; top: 4px; left: 6px; font-size: 12px; font-weight: 600; font-family: Inter, sans-serif; text-shadow: none; color: {{sq.coordColor}}">{{sq.rankLabel}}</span>
+            <span style="position: absolute; bottom: 3px; right: 6px; font-size: 12px; font-weight: 600; font-family: Inter, sans-serif; text-shadow: none; color: {{sq.coordColor}}">{{sq.fileLabel}}</span>
+            {{sq.glyph}}
+          </button>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; color: #9DAAC2; font-size: 14px">
+        <span style="display: flex; align-items: center; gap: 8px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4FC58A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>
+          {{syncText}}
+        </span>
+        <span>Tap a piece, then a square</span>
+      </div>
+    </section>
+
+    <aside style="flex: 1 1 340px; max-width: 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <div style="background: #121B2E; border: 1px solid #22304A; border-radius: 14px; padding: 16px 18px; display: flex; align-items: center; gap: 12px">
+        <div style="width: 44px; height: 44px; border-radius: 50%; background: #6B4E9E; display: flex; align-items: center; justify-content: center; font-weight: 600; flex: none">A</div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+          <strong style="font-weight: 600">Ana Ruiz</strong>
+          <span style="color: #9DAAC2; font-size: 13px">@anaruiz.bsky.social · Black</span>
+        </div>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #9DAAC2">3d 0h</span>
+      </div>
+
+      <div style="background: #121B2E; border: 1px solid #22304A; border-radius: 14px; display: flex; flex-direction: column; min-height: 300px">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid #1B2740">
+          <h2 style="margin: 0; font-size: 15px; font-weight: 600">Moves</h2>
+          <span style="font-size: 13px; color: #9DAAC2">&nbsp;3 days/move</span>
+        </div>
+        <ol style="margin: 0; padding: 8px 0; list-style: none; font-family: 'JetBrains Mono', monospace; font-size: 14px; flex: 1; overflow-y: auto; max-height: 320px">
+          <sc-for list="{{moves}}" as="m" hint-placeholder-count="8">
+            <li style="display: grid; grid-template-columns: 44px 1fr 1fr; padding: 6px 18px; background: {{m.bg}}">
+              <span style="color: #7F8CA6">{{m.n}}.</span>
+              <span>{{m.w}}</span>
+              <span>{{m.b}}</span>
+            </li>
+          </sc-for>
+        </ol>
+      </div>
+
+      <div style="background: #16223A; border: 1px solid #2E4A78; border-radius: 14px; padding: 16px 18px; display: flex; align-items: center; gap: 12px">
+        <div style="width: 44px; height: 44px; border-radius: 50%; background: #2B4C7E; display: flex; align-items: center; justify-content: center; font-weight: 600; flex: none">J</div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+          <strong style="font-weight: 600">You</strong>
+          <span style="color: #9DAAC2; font-size: 13px">@james.bsky.social · White</span>
+        </div>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #B3D7FF">1d 22h</span>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+        <button type="button" onClick="{{flip}}" style="height: 44px; border-radius: 10px; border: 1px solid #33456A; background: transparent; color: #E8EEF7; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">Flip board</button>
+        <button type="button" style="height: 44px; border-radius: 10px; border: 1px solid #33456A; background: transparent; color: #E8EEF7; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">Offer draw</button>
+        <button type="button" style="height: 44px; border-radius: 10px; border: 1px solid #6B2B36; background: transparent; color: #FF9AA8; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer">Resign</button>
+      </div>
+      
+    </aside>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const fen = 'r1bq1rk1/pp2bppp/2n2n2/2pp4/3P4/2N1PN2/PP2BPPP/R1BQ1RK1';
+    const cells = [];
+    fen.split('/').forEach((row) => {
+      for (const ch of row) {
+        if (/\d/.test(ch)) { for (let i = 0; i < +ch; i++) cells.push(null); }
+        else cells.push(ch);
+      }
+    });
+    this.state = {
+      cells,
+      selected: null,
+      flipped: false,
+      last: [1, 18],
+      moves: [
+        ['d4', 'd5'], ['c4', 'e6'], ['Nc3', 'Nf6'], ['Nf3', 'Be7'],
+        ['e3', 'O-O'], ['Be2', 'c5'], ['cxd5', 'exd5'], ['O-O', 'Nc6']
+      ],
+      synced: true
+    };
+  }
+  sqName(i) { return 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8)); }
+  pick(i) {
+    const s = this.state;
+    if (s.selected === null) {
+      if (s.cells[i] && s.cells[i] === s.cells[i].toUpperCase()) this.setState({ selected: i });
+      return;
+    }
+    if (s.selected === i) { this.setState({ selected: null }); return; }
+    const target = s.cells[i];
+    if (target && target === target.toUpperCase()) { this.setState({ selected: i }); return; }
+    const cells = s.cells.slice();
+    const piece = cells[s.selected];
+    cells[i] = piece; cells[s.selected] = null;
+    const letter = piece.toUpperCase() === 'P' ? '' : piece.toUpperCase();
+    const san = letter + (target ? (letter ? 'x' : this.sqName(s.selected)[0] + 'x') : '') + this.sqName(i);
+    const moves = s.moves.map((m) => m.slice());
+    moves.push([san, '…']);
+    this.setState({ cells, selected: null, last: [s.selected, i], moves, synced: false });
+    setTimeout(() => this.setState({ synced: true }), 900);
+  }
+  renderVals() {
+    const s = this.state;
+    const glyph = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+    const names = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+    const order = [...Array(64).keys()];
+    if (s.flipped) order.reverse();
+    const squares = order.map((i, pos) => {
+      const r = Math.floor(i / 8), c = i % 8;
+      const light = (r + c) % 2 === 0;
+      let bg = light ? '#DCE6F0' : '#6B8FB3';
+      if (s.last.includes(i)) bg = light ? '#F2E3A6' : '#C9B45E';
+      if (s.selected === i) bg = light ? '#9FD0FF' : '#4D8FD9';
+      const p = s.cells[i];
+      const white = p && p === p.toUpperCase();
+      const shadow = white ? 'text-shadow:0 0 1px #111827,0 0 1px #111827,0 1px 0 #111827;' : '';
+      const col = pos % 8, row = Math.floor(pos / 8);
+      return {
+        glyph: p ? glyph[p.toLowerCase()] + '︎' : '',
+        label: this.sqName(i) + (p ? ', ' + (white ? 'white ' : 'black ') + names[p.toLowerCase()] : ', empty'),
+        rankLabel: col === 0 ? String(8 - r) : '',
+        fileLabel: row === 7 ? 'abcdefgh'[c] : '',
+        coordColor: light ? '#4A6A8C' : '#E3ECF5',
+        pick: () => this.pick(i),
+        style: 'position:relative;border:0;padding:0;margin:0;cursor:pointer;background:' + bg + ';display:flex;align-items:center;justify-content:center;aspect-ratio:1;font-size:clamp(26px,5vw,60px);line-height:1;color:' + (white ? '#FFFFFF' : '#111827') + ';' + shadow
+      };
+    });
+    const moves = s.moves.map((m, i) => ({ n: i + 1, w: m[0], b: m[1], bg: i === s.moves.length - 1 ? '#16223A' : 'transparent' }));
+    return {
+      squares,
+      moves,
+      flip: () => this.setState({ flipped: !s.flipped }),
+      syncText: s.synced ? 'Saved to your PDS' : 'Writing move to your PDS…'
+    };
+  }
+}
+</script>
+</body>
+</html>

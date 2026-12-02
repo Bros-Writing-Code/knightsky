@@ -43,6 +43,16 @@
         <button id="new-game" type="button">Start New Game</button>
         <button id="resign" type="button">Resign</button>
       </p>
+      <dialog id="promotion-dialog" aria-labelledby="promotion-title">
+        <h2 id="promotion-title">Promote pawn to</h2>
+        <form method="dialog">
+          <button type="submit" value="q">Queen</button>
+          <button type="submit" value="r">Rook</button>
+          <button type="submit" value="b">Bishop</button>
+          <button type="submit" value="n">Knight</button>
+          <button type="submit" value="">Cancel</button>
+        </form>
+      </dialog>
     </main>
     <footer><small>Knightsky v%APP_VERSION%</small></footer>
     <script type="module" src="./main.js"></script>

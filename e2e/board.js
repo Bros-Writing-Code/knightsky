@@ -47,11 +47,22 @@ async function squareCenter(page, square) {
 export async function clickMove(page, uci) {
   const status = page.locator('#status');
   const before = await status.textContent();
+  await clickSquares(page, uci);
+  await expect(status, `move ${uci} to be played`).not.toHaveText(before ?? '');
+}
+
+/**
+ * Clicks the piece, then the target, without waiting for the move to be played.
+ * Use it when something else must happen first, such as the promotion picker.
+ *
+ * @param {Page} page
+ * @param {string} uci - e.g. "b7a8"
+ */
+export async function clickSquares(page, uci) {
   for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
     const { x, y } = await squareCenter(page, square);
     await page.mouse.click(x, y);
   }
-  await expect(status, `move ${uci} to be played`).not.toHaveText(before ?? '');
 }
 
 /**

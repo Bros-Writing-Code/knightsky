@@ -19,6 +19,8 @@ const SECONDS_PER_MINUTE = 60;
 
 /** @typedef {import('@lichess-org/chessground/types').Key} Key */
 
+/** @typedef {'q' | 'r' | 'b' | 'n'} PromotionPiece */
+
 /** @type {Record<ColorName, string>} */
 const COLOR_LABELS = { white: 'White', black: 'Black' };
 /** @type {Record<ColorName, ColorName>} */
@@ -37,6 +39,7 @@ const DRAW_TEXTS = {
  */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
+const promotionDialog = /** @type {HTMLDialogElement} */ (byId('promotion-dialog'));
 const statusElement = byId('status');
 const boardElement = byId('board');
 const newGameButton = byId('new-game');
@@ -136,6 +139,7 @@ function endGame() {
   ground.stop();
   gameOver = true;
   renderStatus();
+  promotionDialog.close(); // no-op when closed; a pending choice resolves to null
 }
 
 function endOnTime() {
@@ -144,11 +148,42 @@ function endOnTime() {
 }
 
 /**
+ * Asks the player which piece to promote to.
+ * @returns {Promise<PromotionPiece | null>} The choice, or null if the dialog was dismissed.
+ */
+function askPromotion() {
+  return new Promise((resolve) => {
+    // Reset first so a choice from an earlier promotion cannot leak in.
+    promotionDialog.returnValue = '';
+    promotionDialog.addEventListener(
+      'close',
+      () => resolve(/** @type {PromotionPiece | null} */ (promotionDialog.returnValue || null)),
+      { once: true },
+    );
+    promotionDialog.showModal();
+  });
+}
+
+/**
  * @param {Key} from
  * @param {Key} to
  */
-function onMove(from, to) {
-  play(from, to);
+async function onMove(from, to) {
+  if (!game.isPromotion(from, to)) {
+    play(from, to);
+    return;
+  }
+  const thisGame = gameId;
+  const choice = await askPromotion();
+  if (choice === null || gameOver || gameId !== thisGame) {
+    // Chessground already moved the pawn, so put the real position back.
+    syncBoard();
+    if (gameOver) {
+      ground.stop(); // syncBoard re-enables moves
+    }
+    return;
+  }
+  play(from, to, choice);
 }
 
 async function playBotMove() {
@@ -159,7 +194,11 @@ async function playBotMove() {
     if (thisGame !== gameId || gameOver) {
       return;
     } // new game or game ended while thinking
-    play(/** @type {Key} */ (uci.slice(0, 2)), /** @type {Key} */ (uci.slice(2, 4)));
+    play(
+      /** @type {Key} */ (uci.slice(0, 2)),
+      /** @type {Key} */ (uci.slice(2, 4)),
+      /** @type {PromotionPiece | ''} */ (uci.slice(4)),
+    );
   } catch (error) {
     console.error(error);
     statusElement.textContent = 'The bot failed to move. Start a new game.';
@@ -169,14 +208,15 @@ async function playBotMove() {
 /**
  * @param {Key} from
  * @param {Key} to
+ * @param {PromotionPiece | ''} [promotion] - Piece letter for a promotion, such as `n`.
  */
-function play(from, to) {
+function play(from, to, promotion = '') {
   if (clock.flagged()) {
     syncBoard();
     endOnTime();
     return;
   }
-  const result = game.move(from + to);
+  const result = game.move(from + to + promotion);
   if (result.ok === false) {
     console.error(result.error);
     syncBoard();
@@ -208,6 +248,7 @@ function whoCanMove() {
 function startNewGame() {
   game = createGame();
   gameId = gameId + 1;
+  promotionDialog.close(); // a pending choice resolves to null and is discarded
   clock.reset();
   gameOver = false;
   timeLoser = null;

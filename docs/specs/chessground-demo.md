@@ -17,7 +17,8 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Legal moves highlighted, click or drag to move | Skins |
 | Only legal moves allowed | Move list |
 | Clock | Online play |
-| Status line | Choosing a promotion piece (pawns always become queens) |
+| Status line | |
+| Choosing a promotion piece: queen, rook, bishop or knight | |
 | Player vs Player, or the bot at four levels (Easy, Medium, Hard, Max) | |
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
@@ -107,12 +108,13 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `game.fen()` | The current position as a FEN string |
 | `game.turn()` | `'white'` or `'black'` |
 | `game.legalMoves()` | A `Map` of the current player's legal moves, such as `e2 → [e3, e4]`. Chessground's `movable.dests` uses this format |
-| `game.move(uci)` | Plays a move such as `e2e4`. Returns `{ ok: true, value: newFen }`, or `{ ok: false, error }` with the game unchanged |
+| `game.isPromotion(from, to)` | Whether moving from `from` to `to` is a pawn promotion |
+| `game.move(uci)` | Plays a move such as `e2e4` or `a7a8n`. Returns `{ ok: true, value: newFen }`, or `{ ok: false, error }` with the game unchanged |
 | `game.status()` | `{ status, winner, drawReason, inCheck }` |
 
 `status` and `drawReason` use the values already defined in `src/engine/types.js`. `winner` is `'white'`, `'black'`, or `null`.
 
-**Promotion:** `main.js` sends moves with no promotion letter, such as `a7b8`. The engine needs one, so `game.js` fills in a queen. The bot's moves go through the same path, so the bot also always promotes to a queen.
+**Promotion:** chessground moves the pawn before telling us, so `main.js` asks `game.isPromotion(from, to)` first. If it is a promotion, a dialog asks for Queen, Rook, Bishop or Knight, and the move is sent with that letter, such as `a7b8n`. Cancel or Esc puts the pawn back and the same player moves again. The dialog closes if the game ends while it is open. The bot's moves keep Stockfish's promotion letter. A move sent with no letter still becomes a queen.
 
 **The game stays in memory** inside the adapter, rather than being rebuilt from a FEN each time. Threefold repetition needs earlier positions, which a FEN doesn't contain, so the adapter keeps the engine's game state (including `positionHistory`).
 
@@ -126,6 +128,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `fen()` | `GameStatetoFEN(state)` |
 | `turn()` | `state.currentTurn` |
 | `legalMoves()` | `legalMoves(state)`, grouped by starting square |
+| `isPromotion(from, to)` | `legalMoves(state)` contains `from + to + 'q'` |
 | `move(uci)` | `applyMove(state, uci)` |
 | `status()` | `state.status`, `state.winner`, `state.drawReason`, and `isInCheck(state)` |
 
@@ -208,7 +211,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 
 - **Clock:** starts full and not running, charges time to the right side, switches sides, stops, resets, flags at zero, and never goes below zero.
 - **Auth:** `getProfile` returns the profile, throws on an HTTP error, and passes on a network failure (`src/atproto/testing/auth.test.js`, with `fetch` mocked).
-- **Adapter:** 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, and every ending in the status table except time.
+- **Adapter:** 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, `isPromotion` tells a promotion from a normal move, promotion to a rook, bishop or knight (White, Black, and with a capture), and every ending in the status table except time.
 
 **Browser checklist** (`npm run dev`). Each line starts from a new game.
 
@@ -218,7 +221,10 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] `1. e4` starts Black's clock, and White's stays at 10:00.
 - [ ] Castling, `1. e4 e5 2. Nf3 Nf6 3. Bc4 Bc5 4. O-O`: the rook moves too.
 - [ ] En passant, `1. e4 a6 2. e5 d5 3. exd6`: the captured pawn disappears.
-- [ ] Promotion, `1. a4 b5 2. axb5 a6 3. bxa6 h6 4. a7 h5 5. axb8`: the pawn becomes a queen.
+- [ ] Promotion, `1. a4 b5 2. axb5 a6 3. bxa6 h6 4. a7 h5 5. axb8`: a dialog asks for the piece. Choosing Knight puts a white knight on b8.
+- [ ] Promotion cancelled: same moves, then press Cancel or Esc. The pawn goes back to a7, the black knight is back on b8, and it is still White's move.
+- [ ] Promotion by keyboard only: Tab moves between the dialog buttons and Enter chooses one.
+- [ ] Timeout during promotion: set `INITIAL_SECONDS` to 30, reach the promotion, and leave the dialog open. The dialog closes, the pawn goes back, and the board freezes. Change it back afterward.
 - [ ] Check, `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`: the king is highlighted and the status says `Black to move, in check`.
 - [ ] Checkmate, `1. f3 e5 2. g4 Qh4#`: the status says `Checkmate. Black wins.` The board and clocks freeze.
 - [ ] Threefold repetition, `1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8`: the status says `Draw by threefold repetition.`

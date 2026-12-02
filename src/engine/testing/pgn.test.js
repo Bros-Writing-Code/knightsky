@@ -378,6 +378,38 @@ describe('agrees with chess.js on random games', () => {
     }
   });
 
+  it('replays PGN to exactly the state applyMove builds (fast path, #99)', () => {
+    const next = random(99);
+    const seen = { promotion: 0, castle: 0, enPassant: 0, end: 0 };
+    for (let game = 0; game < 30; game++) {
+      const reference = new Chess();
+      let state = createGame();
+      for (let ply = 0; ply < 200 && !reference.isGameOver(); ply++) {
+        const choices = reference.moves({ verbose: true });
+        const move = choices[Math.floor(next() * choices.length)];
+        seen.promotion += move.promotion ? 1 : 0;
+        seen.castle += move.flags.includes('k') || move.flags.includes('q') ? 1 : 0;
+        seen.enPassant += move.flags.includes('e') ? 1 : 0;
+        state = play(state, move.lan);
+        reference.move(move.san);
+      }
+      seen.end += reference.isGameOver() ? 1 : 0;
+
+      const replay = replayPGN(reference.pgn());
+      expect(replay.ok, replay.error).toBe(true);
+      // Same board, histories, rights, clocks and status, not just the same FEN.
+      expect(replay.value).toEqual(state);
+      for (const move of replay.value.moveHistory) {
+        expect(Object.isFrozen(move) && Object.isFrozen(move.from)).toBe(true);
+      }
+    }
+    // The random games really did cover the special moves and finished games.
+    expect(
+      Object.values(seen).every((count) => count > 0),
+      JSON.stringify(seen),
+    ).toBe(true);
+  });
+
   it('builds the same PGN move text as chess.js, one appendMove at a time', () => {
     const next = random(42);
     const reference = new Chess();

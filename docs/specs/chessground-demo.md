@@ -16,13 +16,14 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Board with your side at the bottom | Draw offers |
 | Legal moves highlighted, click or drag to move | Skins |
 | Only legal moves allowed | Move list |
-| Clock | Online play |
+| Clock | |
 | Status line | |
 | Choosing a promotion piece: queen, rook, bishop or knight | |
 | Player vs Player, or the bot at four levels (Easy, Medium, Hard, Max) | |
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
-| Sign in with Bluesky (shows who is signed in; not used by the game yet) | |
+| Sign in with Bluesky | |
+| Online games of the signed-in player (see [Online games](#online-games)) | Online clocks, draw and resign buttons (#64, #116, #117) |
 
 ## What the page looks like
 
@@ -91,6 +92,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `clock.js` | Tracks each side's time. Knows nothing about the page |
 | `testing/game.test.js`, `testing/clock.test.js` | Unit tests |
 | `src/atproto/auth.js` | AT Protocol sign in. See `src/atproto/README.md` |
+| `src/app/online/` | The online games store and the referee. See [ADR 0010](../adr/0010-online-games-store.md) |
 | `src/bot/stockfish.js` | The bot. Runs Stockfish in a Web Worker and returns a move for a FEN and level. See `src/bot/README.md` |
 
 **Setup:** `@lichess-org/chessground` is a dependency and `vite` is a dev dependency. `npm run dev` and `npm run build` use the `vite.config.js` at the repo root, which builds this folder (see [Deployment](../deployment.md)). That config also serves the Stockfish files from `src/bot/assets/` at `/stockfish/`.
@@ -120,11 +122,13 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 ### Which engine function backs each method
 
-`game.js` is the only file that imports `src/engine`.
+`game.js` is the only file in this folder that imports `src/engine`.
 
 | Function | Engine function |
 | :--- | :--- |
 | `createGame(fen)` | `createGame(fen)` |
+| `loadGame(pgn)` | `replayPGN(pgn)` |
+| `lastMove()` | `moveToUCI` of the last entry in `state.moveHistory` |
 | `fen()` | `GameStatetoFEN(state)` |
 | `turn()` | `state.currentTurn` |
 | `legalMoves()` | `legalMoves(state)`, grouped by starting square |
@@ -188,6 +192,24 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 The top of the page has a handle field and a **Sign in with Bluesky** button. `main.js` calls `initAuth()` on load. Signing in sends the browser to the player's PDS and back. Once signed in, the form is replaced by `Display Name (@handle)` (or the DID if the profile lookup fails) and a **Sign out** button. Errors show in `#login-error`. The game itself doesn't use the session yet. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
 
+## Online games
+
+Once signed in, `main.js` loads `src/app/online/onlineGames.js` (with the Jetstream listener) and lists the player's ongoing games under **Your online games**. Each item shows the opponent's handle and `waiting for them to accept`, `your move`, `their move`, `sending your move` or `game over`. A game with an opponent move the player has not opened is marked `(new move)`.
+
+Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game and Resign are disabled for online games, and the clocks are blank, as online games are untimed for now.
+
+Every opponent update goes through the referee. A bad update gets a reject record and the board keeps the agreed position. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. Signing out stops the watcher and returns to a local game.
+
+| Situation | Status line |
+| :--- | :--- |
+| Waiting for acceptance | `Waiting for @bob to accept.` |
+| Player's turn / opponent's turn | `Your move.` / `Waiting for @bob to move.` |
+| Opponent rejected the player's move | `@bob rejected your move: the move is illegal. Your move.` |
+| Player rejected the opponent's update | `... You rejected @bob's last update: the move history does not match.` |
+| Write failed | `Your move was not sent: <reason>. Your move.` |
+| Draw offered | `... @bob offers a draw; moving declines it.` |
+| Ended | `You win by resignation.`, `Draw by agreement.`, `You lose by checkmate.` |
+
 ## Status line
 
 | Situation | Text |
@@ -240,6 +262,10 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Refresh the page while signed in: you stay signed in.
 - [ ] Sign out: the handle form comes back. A bad handle shows `Sign in failed: ...` in the page.
 - [ ] Sign out: Signing out in one tab signs out of every open tab without reloading any of them.
+- [ ] Online (needs #73, and a game from #63/#114): signed in, **Your online games** lists the ongoing games with the opponent's handle.
+- [ ] Online: a move appears at once, the game shows `their move`, and the opponent's browser shows it within a few seconds.
+- [ ] Online: an opponent move in a game that isn't open marks it `(new move)` and is announced.
+- [ ] Online: signing out hides the list and returns to Player vs Player.
 
 ## Before deploying or comparing
 

@@ -95,7 +95,7 @@ If Alice wants to request a draw, she can do so by updating her `status` field t
 
 ### Reject Record
 
-If Bob makes a move that Alice's client doesn't like: i.e. he moves out of turn, makes an illegal move, or miscalculates the `fen` from the `pgn`, Alice would send him a reject record. Reject records are straightforward, containing `subject` and `reason` fields, and an optional human-readable `message` field. The `subject` field is a strong ref, like the optional `challenge` field in the `game` record. The `subject` field references a particular revision of Bob's `game` record. The standard reasons for rejection are `wrongTurn`, `badPrev`, `illegalMove`, `badFEN`, `noDrawOffer`, and `badClock`. Other reasons not listed are allowed by the lexicon. 
+If Bob makes a move that Alice's client doesn't like: i.e. he moves out of turn, makes an illegal move, or miscalculates the `fen` from the `pgn`, Alice would send him a reject record. Reject records are straightforward, containing `subject` and `reason` fields, and an optional human-readable `message` field. The `subject` field is a strong ref, like the optional `challenge` field in the `game` record. The `subject` field references a particular revision of Bob's `game` record. The standard reasons for rejection are `wrongTurn`, `badPrev`, `illegalMove`, `badFEN`, `noDrawOffer`, `badClock`, and `badTermination` (an `ended` claim the board contradicts, see [ADR 0010](0010-online-games-store.md)). Other reasons not listed are allowed by the lexicon. 
 
 ### Client flow
 
@@ -106,7 +106,7 @@ If Bob makes a move that Alice's client doesn't like: i.e. he moves out of turn,
 
 **Receiving**
 1. The opponent listener reports a new version of their record.
-2. Check in order: `wrongTurn`, then `badPrev` (exactly one ply appended), then `illegalMove`, then `badFEN`. Also check `noDrawOffer` and `badClock` where relevant.
+2. Check in order: `wrongTurn`, then `badPrev` (exactly one ply appended), then `illegalMove`, then `badFEN`. Also check `noDrawOffer`, `badClock` and `badTermination` where relevant.
 3. If a check fails, write an `app.knightsky.reject` for that exact CID. If all pass, it becomes accepted history. 
 4. If the opponent's record is `ended`, verify `termination` and `result`, then mark your own record ended.
 

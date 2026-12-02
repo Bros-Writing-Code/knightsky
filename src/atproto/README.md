@@ -18,12 +18,12 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 
 ## Writing Records
 
-[records.js](./records.js) writes the signed-in player's own records. Chess logic stays in the engine: `postMove` and `gameEndFields` only turn the engine's `GameState` into record fields. The network functions are stubs that reject with `NotImplemented` until their issues land.
+[records.js](./records.js) writes the signed-in player's own records. Every write resolves the new version as `{ uri, cid, value }`, ready to pass as `myRecord` to the next update. Chess logic stays in the engine: `postMove` and `gameEndFields` only turn the engine's `GameState` into record fields. The network functions are stubs that reject with `NotImplemented` until their issues land.
 
 | Function | What it does | Issue |
 | --- | --- | --- |
 | `createRecordWriter(session)` | Returns the writer below for the session from `initAuth()`. | #119 |
-| `createInvite({ opponent, color, clock? })` | Writes an invitation; returns `{ uri, cid, link }`. `opponent` is a DID (`getProfile(handle)` returns it). | #63 |
+| `createInvite({ opponent, color, clock? })` | Writes an invitation; returns `{ uri, cid, value, link }`. `opponent` is a DID (`getProfile(handle)` returns it). | #63 |
 | `acceptInvite(invitation)` | Writes an acceptance of the challenger's record: other color, same clock, `challenge` set. | #114 |
 | `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
@@ -98,8 +98,9 @@ Each client trusts the opponent's `remainingMs` and `movedAt`, but still checks 
 | `badFEN` | The supplied FEN differs from the position computed from PGN. |
 | `noDrawOffer` | The update accepts a draw by agreement that the rejecting player has not offered. |
 | `badClock` | The clock or a timeout claim does not match the agreed time control and observed timing. |
+| `badTermination` | An `ended` record's `termination` or `result` does not match the replayed position or the game's events. |
 
-There are probably more rejection reasons that need to be added. In particular, we need to handle false claims for various termination conditions like timeout, checkmate, etc. We'd need to be able to reject a player declaring victory prematurely, or something like that. 
+`badTermination` covers false end claims the board can check (checkmate, the draw rules, a resignation claimed as a win). Timeout claims wait for the online clock (#64).
 
 ## How a Game is Played
 
@@ -190,7 +191,7 @@ If Alice fixes her error and writes the fix to her repo, then Bob would take his
 
 It finds your games in your own repo, reads each opponent's side from their PDS, then follows one Jetstream v2 subscription filtered to your DID and your opponents' DIDs. Every change arrives through `onChange(gameId, { type, game, rejection? })`, where `type` is `added`, `myRecordUpdated`, `opponentUpdated` or `rejected`.
 
-The module checks records against the lexicons but knows nothing about chess, so the UI validates moves with the engine. [pds.js](./pds.js) holds the public PDS reads it uses.
+The module checks records against the lexicons but knows nothing about chess. [`src/app/online/`](../app/online/) referees opponent records with the engine and writes the player's moves; see [ADR 0010](../../docs/adr/0010-online-games-store.md). [pds.js](./pds.js) holds the public PDS reads it uses.
 
 See the [spec](../../docs/specs/multi-game-listener.md) for the design and its trade-offs.
 
@@ -215,7 +216,7 @@ The tests drive the real `@atcute/jetstream` client with a fake WebSocket and a 
 
 Run the tests with `npm test -- src/atproto/testing/lexicons.test.js`
 
-[lexicons.test.js](./testing/lexicons.test.js) uses Vitest to run 98 Lexicon tests (counting each `.each(...)` case separately). They fall into the following general categories:
+[lexicons.test.js](./testing/lexicons.test.js) uses Vitest to run 99 Lexicon tests (counting each `.each(...)` case separately). They fall into the following general categories:
 
 - ensuring that the Lexicon schemas are valid and tolerant to future additional fields/unknown rejection codes.
 - ensuring that the game records handle standard variants (like starting challenge with no challenge reference), and standard use cases (valid move update, challenge response, resignation, draw offer and agreement, known and future termination values, timed and untimed games, timeout)

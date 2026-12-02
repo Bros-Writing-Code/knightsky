@@ -18,6 +18,12 @@
         <button id="logout" type="button">Sign out</button>
       </p>
       <p id="login-error" role="alert"></p>
+      <section id="online" aria-labelledby="online-title" hidden>
+        <h2 id="online-title">Your online games</h2>
+        <p id="online-empty">No ongoing games.</p>
+        <ul id="online-games"></ul>
+        <p id="online-notice" role="status"></p>
+      </section>
       <div id="mode-options" role="group" aria-label="Game mode">
         <button type="button" data-mode="pvp" aria-pressed="true">Player vs Player</button>
         <button type="button" data-mode="bot" data-level="easy" aria-pressed="false">

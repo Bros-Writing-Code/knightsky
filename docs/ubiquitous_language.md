@@ -47,3 +47,5 @@
 - `Reject record`: The representation of a complaint about an update made by the opponent in a chess game. Offensive updates include things like moving out of turn or making an illegal move. Reject records do not eng the game.
 - `Ongoing game`: A game whose game record in your own repo does not have status `ended`. Includes invitations that haven't been accepted yet and games the opponent has ended but you haven't.
 - `Game ID`: The URI of a game's invitation. Both players use it to refer to the same game.
+- `Agreed history`: The moves both players accept: the longer of my record's PGN and the opponent's last accepted PGN. My record doesn't count while the opponent rejects it.
+- `Referee`: The check a client runs on every new version of the opponent's record before accepting it. Each client is its own referee.

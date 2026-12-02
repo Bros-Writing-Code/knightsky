@@ -29,9 +29,9 @@ const TERMINATION_BY_DRAW_REASON = {
 
 /**
  * @typedef {import('./pds.js').FetchedRecord} FetchedRecord
- * @typedef {{ uri: string, cid: string }} WrittenRecord The new version of the record. Pass it
- *   (with the value you wrote) as `myRecord` to the next update, or wait for watchGames to report
- *   it as `myRecordUpdated`.
+ * @typedef {FetchedRecord} WrittenRecord The new version of the record, with the value that was
+ *   written. Pass it as `myRecord` to the next update; there is no need to wait for watchGames to
+ *   report it.
  * @typedef {'white' | 'black'} PlayerColor
  * @typedef {{ initialMs: number, incrementMs: number, remainingMs: number, movedAt?: string }} Clock
  * @typedef {'win' | 'loss' | 'draw'} GameResult
@@ -45,7 +45,7 @@ const TERMINATION_BY_DRAW_REASON = {
  *   clock?: Clock,
  * }} GameChanges Fields to change. `opponent`, `color` and `challenge` never change after the
  *   record is created, so they are not accepted here.
- * @typedef {'wrongTurn' | 'badPrev' | 'illegalMove' | 'badFEN' | 'noDrawOffer' | 'badClock'} RejectReason
+ * @typedef {'wrongTurn' | 'badPrev' | 'illegalMove' | 'badFEN' | 'noDrawOffer' | 'badClock' | 'badTermination'} RejectReason
  * @typedef {import('@atproto/oauth-client-browser').OAuthSession} Session
  */
 
@@ -124,6 +124,7 @@ export function createRecordWriter(session) {
      * @param {FetchedRecord} myRecord
      * @param {{ pgn: string, state: import('../engine/types.js').GameState, clock?: Clock }} move
      *   the value of the engine's appendMove(), plus the updated clock in timed games
+     * @returns {Promise<WrittenRecord>}
      */
     postMove(myRecord, { pgn, state, clock }) {
       const status = gameEndFields(state, myRecord.value.color) ?? { status: 'active' };

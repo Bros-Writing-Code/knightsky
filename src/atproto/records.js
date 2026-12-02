@@ -7,11 +7,12 @@
  * GameState into record fields. A player can only write their own repo, so every function here
  * changes the player's records, never the opponent's.
  *
- * Status: the shared interface from #119. The network functions are filled in by #73 (writes),
- * #63 (createInvite) and #114 (acceptInvite); until then they reject with NotImplemented.
+ * Status: the shared interface from #119. createInvite (#63) is built; the other network functions
+ * are filled in by #73 (writes) and #114 (acceptInvite) and until then reject with NotImplemented.
  */
-import { GameStatetoFEN } from '../engine/index.js';
-import { GAME, codedError, parseAtUri } from './pds.js';
+import { FetchRequestError } from '@atproto/oauth-client-browser';
+import { GameStatetoFEN, START_FEN } from '../engine/index.js';
+import { DID, GAME, codedError, parseAtUri, rateLimitReset } from './pds.js';
 
 /** The query parameter of an invite link that carries the game ID. */
 const INVITE_PARAM = 'game';
@@ -29,9 +30,7 @@ const TERMINATION_BY_DRAW_REASON = {
 
 /**
  * @typedef {import('./pds.js').FetchedRecord} FetchedRecord
- * @typedef {{ uri: string, cid: string }} WrittenRecord The new version of the record. Pass it
- *   (with the value you wrote) as `myRecord` to the next update, or wait for watchGames to report
- *   it as `myRecordUpdated`.
+ * @typedef {{ uri: string, cid: string, value: any }} WrittenRecord
  * @typedef {'white' | 'black'} PlayerColor
  * @typedef {{ initialMs: number, incrementMs: number, remainingMs: number, movedAt?: string }} Clock
  * @typedef {'win' | 'loss' | 'draw'} GameResult
@@ -71,8 +70,16 @@ export function createRecordWriter(session) {
      *   challenger's own color.
      * @returns {Promise<WrittenRecord & { link: string }>} `link` is inviteLink(uri).
      */
-    async createInvite(invite) {
-      throw notImplemented('createInvite', '#63', session, invite);
+    async createInvite({ opponent, color, clock }) {
+      checkInvite(session.sub, { opponent, color, clock });
+      /** @type {Record<string, unknown>} */
+      const value = { $type: GAME, opponent, color, pgn: '', fen: START_FEN, status: 'active' };
+      if (clock) {
+        const { initialMs, incrementMs } = clock;
+        value.clock = { initialMs, incrementMs, remainingMs: initialMs };
+      }
+      const { uri, cid } = await createRecord(session, GAME, value);
+      return { uri, cid, value, link: inviteLink(uri) };
     },
 
     /**
@@ -225,6 +232,78 @@ export function gameEndFields(state, myColor) {
     return { status: 'ended', termination, result: 'draw' };
   }
   return null;
+}
+
+/**
+ * Throws InvalidRecord if an invite would not match the Lexicon. Our Lexicon is unknown to the
+ * PDS, so it won't validate the record for us.
+ *
+ * @param {string} myDid
+ * @param {{ opponent: string, color: string, clock?: { initialMs: number, incrementMs: number } }} invite
+ */
+function checkInvite(myDid, { opponent, color, clock }) {
+  if (typeof opponent !== 'string' || !DID.test(opponent)) {
+    throw codedError('InvalidRecord', `createInvite: opponent must be a DID, got ${opponent}`);
+  }
+  if (opponent === myDid) {
+    throw codedError('InvalidRecord', 'createInvite: you cannot invite yourself');
+  }
+  if (color !== 'white' && color !== 'black') {
+    throw codedError('InvalidRecord', `createInvite: color must be white or black, got ${color}`);
+  }
+  const validClock =
+    !clock ||
+    (Number.isSafeInteger(clock.initialMs) &&
+      clock.initialMs >= 1 &&
+      Number.isSafeInteger(clock.incrementMs) &&
+      clock.incrementMs >= 0);
+  if (!validClock) {
+    throw codedError(
+      'InvalidRecord',
+      'createInvite: clock needs integer initialMs >= 1 and incrementMs >= 0',
+    );
+  }
+}
+
+/**
+ * Creates a record in the signed-in player's repo; the PDS picks the record key (a TID).
+ * Errors match pds.js's reads.
+ *
+ * @param {Session} session
+ * @param {string} collection
+ * @param {Record<string, unknown>} record
+ * @returns {Promise<{ uri: string, cid: string }>}
+ */
+async function createRecord(session, collection, record) {
+  const method = 'com.atproto.repo.createRecord';
+  let response;
+  try {
+    response = await session.fetchHandler(`/xrpc/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ repo: session.sub, collection, record }),
+    });
+  } catch (cause) {
+    // The session reports connection failures as FetchRequestError; login failures (e.g. an
+    // expired session) keep their own error so the UI can ask the player to sign in again.
+    if (cause instanceof FetchRequestError) {
+      throw codedError('NetworkError', 'Could not reach your PDS', { cause });
+    }
+    throw cause;
+  }
+  const body = await response.json().catch(() => ({}));
+  if (response.ok) {
+    return { uri: body.uri, cid: body.cid };
+  }
+  if (response.status === 429) {
+    throw codedError('RateLimited', 'Your PDS is rate limiting requests', {
+      status: 429,
+      resetAt: rateLimitReset(response),
+    });
+  }
+  throw codedError('HttpError', `${method} failed (${response.status})`, {
+    status: response.status,
+  });
 }
 
 function defaultSiteUrl() {

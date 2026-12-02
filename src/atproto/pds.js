@@ -215,7 +215,7 @@ function isRecordIn(record, did, collection) {
  *
  * @param {Response} response
  */
-function rateLimitReset(response) {
+export function rateLimitReset(response) {
   const seconds = Number(response.headers.get('RateLimit-Reset'));
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }

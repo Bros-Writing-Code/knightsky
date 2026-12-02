@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { Lexicons } from '@atproto/lexicon';
+import { FetchRequestError } from '@atproto/oauth-client-browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
+import gameLexicon from '../lexicons/app/knightsky/game.json';
+import strongRefLexicon from '../lexicons/com/atproto/repo/strongRef.json';
 import { createRecordWriter, gameEndFields, inviteLink, parseInviteLink } from '../records.js';
-import { ALICE, BOB, CID, GAME, REJECT, game, uri } from './fakes.js';
+import { ALICE, BOB, CID, GAME, REJECT, START_FEN, game, uri } from './fakes.js';
 
 const GAME_URI = uri(ALICE, GAME, '3m2aaaaaaaa22');
 const SITE = 'https://bros-writing-code.github.io/knightsky/';
@@ -92,7 +96,7 @@ describe('gameEndFields', () => {
 describe('createRecordWriter', () => {
   const session = /** @type {any} */ ({ sub: ALICE });
 
-  it.each(['createInvite', 'acceptInvite', 'updateGame', 'reject'])(
+  it.each(['acceptInvite', 'updateGame', 'reject'])(
     '%s rejects with NotImplemented until it is built',
     async (name) => {
       await expect(createRecordWriter(session)[name]()).rejects.toMatchObject({
@@ -151,5 +155,107 @@ describe('createRecordWriter', () => {
   it('postMove passes the clock through in timed games', async () => {
     const clock = { initialMs: 60000, incrementMs: 0, remainingMs: 59000, movedAt: 'now' };
     expect(await postMove('', 'e2e4', 'white', clock)).toMatchObject({ clock });
+  });
+});
+
+describe('createInvite', () => {
+  const lexicons = new Lexicons(/** @type {any} */ ([strongRefLexicon, gameLexicon]));
+  const NEW_URI = uri(ALICE, GAME, '3m2bbbbbbbb22');
+
+  /** @param {Response | Error} [answer] what the PDS answers; defaults to a successful create */
+  function writerAnswering(answer = Response.json({ uri: NEW_URI, cid: CID[0] })) {
+    const fetchHandler = vi.fn(async () => {
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer;
+    });
+    const writer = createRecordWriter(/** @type {any} */ ({ sub: ALICE, fetchHandler }));
+    /** The JSON body of the one createRecord request. */
+    const sent = () => JSON.parse(fetchHandler.mock.calls[0][1].body);
+    return { writer, fetchHandler, sent };
+  }
+
+  // inviteLink() builds on the page's location, which Node doesn't have.
+  beforeEach(() => vi.stubGlobal('location', new URL(SITE)));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('writes an untimed invitation to my own repo', async () => {
+    const { writer, fetchHandler, sent } = writerAnswering();
+    const written = await writer.createInvite({ opponent: BOB, color: 'black' });
+
+    const [path, init] = fetchHandler.mock.calls[0];
+    expect(path).toBe('/xrpc/com.atproto.repo.createRecord');
+    expect(init.method).toBe('POST');
+    expect(sent()).toEqual({ repo: ALICE, collection: GAME, record: written.value });
+    expect(written.value).toEqual({
+      $type: GAME,
+      opponent: BOB,
+      color: 'black',
+      pgn: '',
+      fen: START_FEN,
+      status: 'active',
+    });
+    expect(() => lexicons.assertValidRecord(GAME, written.value)).not.toThrow();
+  });
+
+  it('returns the URI, CID and a link that opens the invitation', async () => {
+    const { writer } = writerAnswering();
+    const written = await writer.createInvite({ opponent: BOB, color: 'white' });
+    expect(written).toMatchObject({ uri: NEW_URI, cid: CID[0] });
+    expect(parseInviteLink(written.link)).toBe(NEW_URI);
+  });
+
+  it('starts a timed game with the full initial time', async () => {
+    const { writer } = writerAnswering();
+    const clock = { initialMs: 300000, incrementMs: 2000 };
+    const { value } = await writer.createInvite({ opponent: BOB, color: 'white', clock });
+    expect(value.clock).toEqual({ ...clock, remainingMs: 300000 });
+    expect(() => lexicons.assertValidRecord(GAME, value)).not.toThrow();
+  });
+
+  /** @param {number} initialMs @param {number} incrementMs */
+  const timed = (initialMs, incrementMs) => ({
+    opponent: BOB,
+    color: 'white',
+    clock: { initialMs, incrementMs },
+  });
+
+  it.each([
+    ['an opponent that is not a DID', { opponent: 'bob.bsky.social', color: 'white' }],
+    ['myself as the opponent', { opponent: ALICE, color: 'white' }],
+    ['an unknown color', { opponent: BOB, color: 'random' }],
+    ['no initial time', timed(0, 0)],
+    ['a fractional increment', timed(1000, 0.5)],
+    ['an unsafe integer', timed(1e20, 0)],
+  ])('refuses %s without writing', async (_name, invite) => {
+    const { writer, fetchHandler } = writerAnswering();
+    await expect(writer.createInvite(/** @type {any} */ (invite))).rejects.toMatchObject({
+      code: 'InvalidRecord',
+    });
+    expect(fetchHandler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'NetworkError',
+      new FetchRequestError(new Request('https://alice.pds.test/'), undefined, undefined, {
+        cause: new TypeError('Failed to fetch'),
+      }),
+    ],
+    ['RateLimited', Response.json({ error: 'RateLimitExceeded' }, { status: 429 })],
+    ['HttpError', Response.json({ error: 'InvalidRequest' }, { status: 400 })],
+    ['HttpError', Response.json({ error: 'InternalServerError' }, { status: 500 })],
+  ])('rejects with %s when the PDS fails', async (code, answer) => {
+    const { writer } = writerAnswering(answer);
+    await expect(writer.createInvite({ opponent: BOB, color: 'white' })).rejects.toMatchObject({
+      code,
+    });
+  });
+
+  it('passes login errors through so the UI can ask the player to sign in again', async () => {
+    const expired = Object.assign(new Error('Token refresh failed'), { name: 'TokenRefreshError' });
+    const { writer } = writerAnswering(expired);
+    await expect(writer.createInvite({ opponent: BOB, color: 'white' })).rejects.toBe(expired);
   });
 });

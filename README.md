@@ -19,7 +19,7 @@ npm run build          # Create a production build
 npm run dev            # Start the local development server
 ```
 
-Vite prints the local URL when the server is ready (normally `http://localhost:5173/`).
+Vite prints the local URL when the server is ready (normally `http://127.0.0.1:5173/`).
 
 ## Repository Map
 

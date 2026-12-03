@@ -64,6 +64,8 @@ export default defineConfig({
   // Serve the Stockfish files straight from src/bot/assets/ at /stockfish/...
   // so they aren't duplicated. The path is relative to root.
   publicDir: '../../bot/assets',
+  // OAuth's local sign-in redirects to 127.0.0.1, but "localhost" may only bind to IPv6 (::1).
+  server: { host: '127.0.0.1' },
   build: {
     // Fixed output folder, so the deploy job never cares which app is built.
     outDir: fileURLToPath(new URL('./dist', import.meta.url)),

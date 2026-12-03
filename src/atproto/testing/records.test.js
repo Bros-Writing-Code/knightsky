@@ -262,9 +262,10 @@ describe('createInvite', () => {
 
 describe('acceptInvite', () => {
   const lexicons = new Lexicons(/** @type {any} */ ([strongRefLexicon, gameLexicon]));
-  // Bob invited Alice, the signed-in player. Her acceptance goes at the next record key.
+  // Bob invited Alice, the signed-in player. Her acceptance's key is one microsecond after the
+  // invitation's, with a clock ID from Bob's DID (computed independently of records.js).
   const INVITATION_URI = uri(BOB, GAME, '3m2aaaaaaaa22');
-  const ACCEPT_RKEY = '3m2aaaaaaaa23';
+  const ACCEPT_RKEY = '3m2aaaaaaabgb';
   const MY_ACCEPT = uri(ALICE, GAME, ACCEPT_RKEY);
   const invitation = (overrides = {}, record = {}) => ({
     uri: INVITATION_URI,
@@ -320,7 +321,7 @@ describe('acceptInvite', () => {
     return { writer, fetchHandler, records, writes, sent };
   }
 
-  it('writes my side of the game at the key after the invitation, pointing at it', async () => {
+  it('writes my side of the game at its acceptance key, pointing at the invitation', async () => {
     const { writer, sent } = pds();
     const written = await writer.acceptInvite(invitation());
 
@@ -338,14 +339,26 @@ describe('acceptInvite', () => {
     expect(() => lexicons.assertValidRecord(GAME, written.value)).not.toThrow();
   });
 
-  it.each([
-    ['3m2aaaaaaaa2z', '3m2aaaaaaaa32'],
-    ['3m2aaaaaaazzz', '3m2aaaaaab222'],
-  ])('carries over when the invitation key ends in z (%s)', async (inviteKey, acceptKey) => {
-    const { writer, sent } = pds();
-    await writer.acceptInvite(invitation({}, { uri: uri(BOB, GAME, inviteKey) }));
-    expect(sent().rkey).toBe(acceptKey);
+  it('gives two challengers whose invitations share a key different acceptance keys', async () => {
+    const { writer, records } = pds();
+    const fromBob = await writer.acceptInvite(invitation());
+    const fromCarol = await writer.acceptInvite(
+      invitation({}, { uri: uri(CAROL, GAME, '3m2aaaaaaaa22') }),
+    );
+    expect(fromBob.uri).toBe(MY_ACCEPT);
+    expect(fromCarol.uri).toBe(uri(ALICE, GAME, '3m2aaaaaaabph'));
+    expect(records.size).toBe(2);
   });
+
+  it.each(['3m2aaaaaaaa22', '3m2aaaaaaaazz', '3m2zzzzzzzzzz', '2222222222222'])(
+    'puts the acceptance of %s in a valid key that sorts after it',
+    async (inviteKey) => {
+      const { writer, sent } = pds();
+      await writer.acceptInvite(invitation({}, { uri: uri(BOB, GAME, inviteKey) }));
+      expect(sent().rkey).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
+      expect(sent().rkey > inviteKey).toBe(true);
+    },
+  );
 
   it("copies the invitation's clock settings with the full time left", async () => {
     const { writer } = pds();
@@ -445,9 +458,9 @@ describe('acceptInvite', () => {
     }
 
     expect(accepted.map((a) => a.uri)).toEqual([
-      uri(ALICE, GAME, '3m2bbbbbbbb23'),
-      uri(ALICE, GAME, '3m2cccccccc23'),
-      uri(ALICE, GAME, '3m2dddddddd23'),
+      uri(ALICE, GAME, '3m2bbbbbbbcgb'),
+      uri(ALICE, GAME, '3m2cccccccdgb'),
+      uri(ALICE, GAME, '3m2dddddddeph'),
     ]);
     expect(accepted.map((a) => [a.value.opponent, a.value.challenge.uri])).toEqual([
       [BOB, fromBob.uri],

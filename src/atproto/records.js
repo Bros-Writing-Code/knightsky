@@ -96,8 +96,8 @@ export function createRecordWriter(session) {
      * #114: writes an acceptance of `invitation`: the other color, the same clock settings, and
      * `challenge` set to the invitation's URI and CID. The game ID is `invitation.uri`.
      *
-     * The acceptance's record key is derived from the invitation's, so a player can only ever
-     * have one acceptance of an invitation. Accepting again writes nothing and resolves to it,
+     * The acceptance's record key is derived from the invitation's key and the challenger's DID,
+     * so a player can only ever have one acceptance of an invitation. Accepting again writes nothing and resolves to it,
      * even once the game has moved on or ended.
      *
      * @param {FetchedRecord} invitation the challenger's record, e.g. read with
@@ -249,7 +249,7 @@ export function gameEndFields(state, myColor) {
 }
 
 /**
- * Writes the acceptance of `invitation` at the record key after the invitation's, unless the
+ * Writes the acceptance of `invitation` at its acceptance key (see acceptanceKey), unless the
  * player already has it.
  *
  * @param {Session} session
@@ -261,9 +261,9 @@ async function acceptOnce(session, invitation) {
   if (parts?.collection !== GAME || !TID.test(parts.rkey)) {
     throw codedError('InvalidRecord', `${invitation?.uri} is not a game record`);
   }
-  const rkey = nextTid(parts.rkey);
+  const rkey = acceptanceKey(parts.rkey, parts.did);
   if (!TID.test(rkey)) {
-    throw codedError('InvalidRecord', `${invitation.uri} has no next record key`);
+    throw codedError('InvalidRecord', `${invitation.uri} has no acceptance record key`);
   }
   const existing = await findMyAcceptance(session, rkey, invitation.uri, parts.did);
   if (existing) {
@@ -417,21 +417,53 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
 }
 
 /**
- * The next record key after `tid`. TIDs are base32-sortable, so this sorts right after it.
+ * The record key of a player's acceptance of `challenger`'s invitation at `invitationKey`. Every
+ * client derives the same key, so a player has at most one acceptance per invitation.
  *
- * @param {string} tid a valid TID
+ * A TID is a microsecond timestamp followed by a 10-bit clock ID. The acceptance is one
+ * microsecond after the invitation, so it sorts after it (watchGames' isAcceptance needs that),
+ * and its clock ID comes from a hash of the challenger's DID, so two challengers' invitations with
+ * the same key almost always (1023 in 1024) get different acceptance keys. Not a defence against
+ * someone copying a key on purpose: DIDs are public, and a matching one is cheap to find.
+ *
+ * @param {string} invitationKey a valid TID
+ * @param {string} challenger the challenger's DID
  */
-function nextTid(tid) {
-  const chars = [...tid];
-  for (let i = chars.length - 1; i >= 0; i -= 1) {
-    const digit = TID_ALPHABET.indexOf(chars[i]);
-    if (digit < TID_ALPHABET.length - 1) {
-      chars[i] = TID_ALPHABET[digit + 1];
-      return chars.join('');
-    }
-    chars[i] = TID_ALPHABET[0];
+function acceptanceKey(invitationKey, challenger) {
+  const timestamp = decodeTid(invitationKey) >> 10n;
+  return encodeTid(((timestamp + 1n) << 10n) | BigInt(fnv1a(challenger) & 1023));
+}
+
+/** @param {string} tid */
+function decodeTid(tid) {
+  let value = 0n;
+  for (const char of tid) {
+    value = value * 32n + BigInt(TID_ALPHABET.indexOf(char));
   }
-  throw new RangeError(`nextTid: ${tid} has no successor`);
+  return value;
+}
+
+/** @param {bigint} value */
+function encodeTid(value) {
+  let tid = '';
+  for (let i = 0; i < 13; i += 1) {
+    tid = TID_ALPHABET[Number(value % 32n)] + tid;
+    value /= 32n;
+  }
+  return tid;
+}
+
+/**
+ * The 32-bit FNV-1a hash of `text`: small, fast, and the same in every client.
+ *
+ * @param {string} text
+ */
+function fnv1a(text) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  }
+  return hash;
 }
 
 /**

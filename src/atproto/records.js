@@ -7,12 +7,27 @@
  * GameState into record fields. A player can only write their own repo, so every function here
  * changes the player's records, never the opponent's.
  *
- * Status: the shared interface from #119. createInvite (#63) is built; the other network functions
- * are filled in by #73 (writes) and #114 (acceptInvite) and until then reject with NotImplemented.
+ * Status: the shared interface from #119. createInvite (#63) and acceptInvite (#114) are built;
+ * updateGame and reject are filled in by #73 and until then reject with NotImplemented.
  */
+import { Lexicons } from '@atproto/lexicon';
 import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { GameStatetoFEN, START_FEN } from '../engine/index.js';
-import { DID, GAME, codedError, parseAtUri, rateLimitReset } from './pds.js';
+import gameLexicon from './lexicons/app/knightsky/game.json';
+import rejectLexicon from './lexicons/app/knightsky/reject.json';
+import strongRefLexicon from './lexicons/com/atproto/repo/strongRef.json';
+import { DID, GAME, asCodedError, codedError, parseAtUri, rateLimitReset } from './pds.js';
+
+// JSON imports are typed loosely (`lexicon: number`, not `1`), hence the cast.
+const lexicons = new Lexicons(
+  /** @type {import('@atproto/lexicon').LexiconDoc[]} */ (
+    /** @type {unknown} */ ([strongRefLexicon, gameLexicon, rejectLexicon])
+  ),
+);
+
+/** Record keys are TIDs: 13 base32-sortable characters (see the atproto TID spec). */
+const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
+const TID_ALPHABET = '234567abcdefghijklmnopqrstuvwxyz';
 
 /** The query parameter of an invite link that carries the game ID. */
 const INVITE_PARAM = 'game';
@@ -71,13 +86,8 @@ export function createRecordWriter(session) {
      * @returns {Promise<WrittenRecord & { link: string }>} `link` is inviteLink(uri).
      */
     async createInvite({ opponent, color, clock }) {
-      checkInvite(session.sub, { opponent, color, clock });
-      /** @type {Record<string, unknown>} */
-      const value = { $type: GAME, opponent, color, pgn: '', fen: START_FEN, status: 'active' };
-      if (clock) {
-        const { initialMs, incrementMs } = clock;
-        value.clock = { initialMs, incrementMs, remainingMs: initialMs };
-      }
+      checkTerms(session.sub, { opponent, color, clock });
+      const value = newGame({ opponent, color, clock });
       const { uri, cid } = await createRecord(session, GAME, value);
       return { uri, cid, value, link: inviteLink(uri) };
     },
@@ -86,12 +96,16 @@ export function createRecordWriter(session) {
      * #114: writes an acceptance of `invitation`: the other color, the same clock settings, and
      * `challenge` set to the invitation's URI and CID. The game ID is `invitation.uri`.
      *
+     * The acceptance's record key is derived from the invitation's, so a player can only ever
+     * have one acceptance of an invitation. Accepting again writes nothing and resolves to it,
+     * even once the game has moved on or ended.
+     *
      * @param {FetchedRecord} invitation the challenger's record, e.g. read with
      *   createPdsReader().getRecord(parseInviteLink(location.href))
      * @returns {Promise<WrittenRecord>}
      */
-    async acceptInvite(invitation) {
-      throw notImplemented('acceptInvite', '#114', session, invitation);
+    acceptInvite(invitation) {
+      return acceptOnce(session, invitation);
     },
 
     /**
@@ -235,21 +249,105 @@ export function gameEndFields(state, myColor) {
 }
 
 /**
- * Throws InvalidRecord if an invite would not match the Lexicon. Our Lexicon is unknown to the
- * PDS, so it won't validate the record for us.
+ * Writes the acceptance of `invitation` at the record key after the invitation's, unless the
+ * player already has it.
+ *
+ * @param {Session} session
+ * @param {FetchedRecord} invitation
+ * @returns {Promise<WrittenRecord>}
+ */
+async function acceptOnce(session, invitation) {
+  const parts = parseAtUri(invitation?.uri);
+  if (parts?.collection !== GAME || !TID.test(parts.rkey)) {
+    throw codedError('InvalidRecord', `${invitation?.uri} is not a game record`);
+  }
+  const rkey = nextTid(parts.rkey);
+  if (!TID.test(rkey)) {
+    throw codedError('InvalidRecord', `${invitation.uri} has no next record key`);
+  }
+  const existing = await findMyAcceptance(session, rkey, invitation.uri, parts.did);
+  if (existing) {
+    return existing;
+  }
+  const challenger = checkInvitation(session.sub, invitation);
+  const { color, clock } = invitation.value;
+  const value = {
+    ...newGame({ opponent: challenger, color: color === 'white' ? 'black' : 'white', clock }),
+    challenge: { uri: invitation.uri, cid: invitation.cid },
+  };
+  try {
+    const { uri, cid } = await createRecord(session, GAME, value, rkey);
+    return { uri, cid, value };
+  } catch (error) {
+    // Another tab may have written it first, or the write succeeded but its response was
+    // lost. Either way the acceptance is now at `rkey`.
+    const written = await findMyAcceptance(session, rkey, invitation.uri, challenger).catch(
+      () => null,
+    );
+    if (written) {
+      return written;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Throws InvalidRecord if `value` does not match the `collection` lexicon.
+ *
+ * @param {string} collection
+ * @param {unknown} value
+ */
+function assertMatchesLexicon(collection, value) {
+  try {
+    lexicons.assertValidRecord(collection, value);
+  } catch (cause) {
+    throw codedError('InvalidRecord', `record does not match the ${collection} lexicon`, {
+      cause,
+    });
+  }
+}
+
+/** @param {string} collection @param {unknown} value */
+function matchesLexicon(collection, value) {
+  try {
+    lexicons.assertValidRecord(collection, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A game record with no moves yet, timed if `clock` is given.
+ *
+ * @param {{ opponent: string, color: string, clock?: { initialMs: number, incrementMs: number } }} terms
+ * @returns {Record<string, unknown>}
+ */
+function newGame({ opponent, color, clock }) {
+  /** @type {Record<string, unknown>} */
+  const value = { $type: GAME, opponent, color, pgn: '', fen: START_FEN, status: 'active' };
+  if (clock) {
+    const { initialMs, incrementMs } = clock;
+    value.clock = { initialMs, incrementMs, remainingMs: initialMs };
+  }
+  return value;
+}
+
+/**
+ * Throws InvalidRecord, with a readable message, for game terms a record can't hold.
  *
  * @param {string} myDid
- * @param {{ opponent: string, color: string, clock?: { initialMs: number, incrementMs: number } }} invite
+ * @param {{ opponent: string, color: string, clock?: { initialMs: number, incrementMs: number } }} terms
  */
-function checkInvite(myDid, { opponent, color, clock }) {
+function checkTerms(myDid, { opponent, color, clock }) {
   if (typeof opponent !== 'string' || !DID.test(opponent)) {
-    throw codedError('InvalidRecord', `createInvite: opponent must be a DID, got ${opponent}`);
+    throw codedError('InvalidRecord', `opponent must be a DID, got ${opponent}`);
   }
   if (opponent === myDid) {
-    throw codedError('InvalidRecord', 'createInvite: you cannot invite yourself');
+    throw codedError('InvalidRecord', 'a game needs two different players');
   }
   if (color !== 'white' && color !== 'black') {
-    throw codedError('InvalidRecord', `createInvite: color must be white or black, got ${color}`);
+    throw codedError('InvalidRecord', `color must be white or black, got ${color}`);
   }
   const validClock =
     !clock ||
@@ -258,31 +356,123 @@ function checkInvite(myDid, { opponent, color, clock }) {
       Number.isSafeInteger(clock.incrementMs) &&
       clock.incrementMs >= 0);
   if (!validClock) {
-    throw codedError(
-      'InvalidRecord',
-      'createInvite: clock needs integer initialMs >= 1 and incrementMs >= 0',
-    );
+    throw codedError('InvalidRecord', 'clock needs integer initialMs >= 1 and incrementMs >= 0');
   }
 }
 
 /**
- * Creates a record in the signed-in player's repo; the PDS picks the record key (a TID).
- * Errors match pds.js's reads.
+ * Throws InvalidRecord unless `invitation` is an unanswered invitation to me, with no moves.
+ * It comes from another player's repo, so nothing in it is trusted.
+ *
+ * @param {string} myDid
+ * @param {FetchedRecord} invitation
+ * @returns {string} the challenger's DID
+ */
+function checkInvitation(myDid, invitation) {
+  const parts = parseAtUri(invitation?.uri);
+  const value = invitation?.value;
+  const isOpenInvitation =
+    parts?.collection === GAME &&
+    typeof invitation.cid === 'string' &&
+    value?.opponent === myDid &&
+    value.challenge === undefined &&
+    value.status === 'active' &&
+    value.pgn === '' &&
+    value.fen === START_FEN &&
+    matchesLexicon(GAME, value);
+  if (!parts || !isOpenInvitation) {
+    throw codedError('InvalidRecord', `${invitation?.uri} is not an open invitation to you`);
+  }
+  checkTerms(myDid, { opponent: parts.did, color: value.color, clock: value.clock });
+  return parts.did;
+}
+
+/**
+ * The player's acceptance of `invitationUri` from `challenger` at `rkey`, or null if there is
+ * none. Only a valid acceptance counts, as on the challenger's side (watchGames' isAcceptance).
+ *
+ * @param {Session} session
+ * @param {string} rkey
+ * @param {string} invitationUri
+ * @param {string} challenger
+ * @returns {Promise<WrittenRecord | null>}
+ */
+async function findMyAcceptance(session, rkey, invitationUri, challenger) {
+  let record;
+  try {
+    const params = { repo: session.sub, collection: GAME, rkey };
+    record = await callPds(session, 'com.atproto.repo.getRecord', { params });
+  } catch (error) {
+    if (asCodedError(error).code === 'RecordNotFound') {
+      return null;
+    }
+    throw error;
+  }
+  const { uri, cid, value } = record;
+  const accepts =
+    value?.challenge?.uri === invitationUri &&
+    value.opponent === challenger &&
+    matchesLexicon(GAME, value);
+  return accepts ? { uri, cid, value } : null;
+}
+
+/**
+ * The next record key after `tid`. TIDs are base32-sortable, so this sorts right after it.
+ *
+ * @param {string} tid a valid TID
+ */
+function nextTid(tid) {
+  const chars = [...tid];
+  for (let i = chars.length - 1; i >= 0; i -= 1) {
+    const digit = TID_ALPHABET.indexOf(chars[i]);
+    if (digit < TID_ALPHABET.length - 1) {
+      chars[i] = TID_ALPHABET[digit + 1];
+      return chars.join('');
+    }
+    chars[i] = TID_ALPHABET[0];
+  }
+  throw new RangeError(`nextTid: ${tid} has no successor`);
+}
+
+/**
+ * Creates a record in the signed-in player's repo, under `rkey` or else a key the PDS picks (a
+ * TID). The PDS doesn't know our lexicons, so the record is checked here.
  *
  * @param {Session} session
  * @param {string} collection
  * @param {Record<string, unknown>} record
+ * @param {string} [rkey]
  * @returns {Promise<{ uri: string, cid: string }>}
  */
-async function createRecord(session, collection, record) {
-  const method = 'com.atproto.repo.createRecord';
+async function createRecord(session, collection, record, rkey) {
+  assertMatchesLexicon(collection, record);
+  const body = { repo: session.sub, collection, record, ...(rkey ? { rkey } : {}) };
+  const { uri, cid } = await callPds(session, 'com.atproto.repo.createRecord', { body });
+  return { uri, cid };
+}
+
+/**
+ * Calls an XRPC method on the player's own PDS: a GET with `params`, or a POST of `body`.
+ * Errors match pds.js's reads.
+ *
+ * @param {Session} session
+ * @param {string} method
+ * @param {{ params?: Record<string, string>, body?: unknown }} request
+ * @returns {Promise<any>} the response's JSON body
+ */
+async function callPds(session, method, { params, body }) {
+  const query = params ? `?${new URLSearchParams(params)}` : '';
+  const init =
+    body === undefined
+      ? {}
+      : {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        };
   let response;
   try {
-    response = await session.fetchHandler(`/xrpc/${method}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ repo: session.sub, collection, record }),
-    });
+    response = await session.fetchHandler(`/xrpc/${method}${query}`, init);
   } catch (cause) {
     // The session reports connection failures as FetchRequestError; login failures (e.g. an
     // expired session) keep their own error so the UI can ask the player to sign in again.
@@ -291,15 +481,18 @@ async function createRecord(session, collection, record) {
     }
     throw cause;
   }
-  const body = await response.json().catch(() => ({}));
+  const json = await response.json().catch(() => ({}));
   if (response.ok) {
-    return { uri: body.uri, cid: body.cid };
+    return json;
   }
   if (response.status === 429) {
     throw codedError('RateLimited', 'Your PDS is rate limiting requests', {
       status: 429,
       resetAt: rateLimitReset(response),
     });
+  }
+  if (response.status === 400 && json.error === 'RecordNotFound') {
+    throw codedError('RecordNotFound', `${method}: record not found`, { status: 400 });
   }
   throw codedError('HttpError', `${method} failed (${response.status})`, {
     status: response.status,

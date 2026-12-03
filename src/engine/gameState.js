@@ -345,11 +345,21 @@ export function checkMove(state, uci) {
  */
 export function applyMove(state, uci) {
   const checked = checkMove(state, uci);
-  if (!checked.ok) {
-    return checked;
-  }
-  const { move, from, to, piece, promotes } = checked.value;
+  return checked.ok ? { ok: true, value: nextState(state, checked.value) } : checked;
+}
 
+/**
+ * Builds the state after a move that is already known to be legal, without
+ * checking it again. Internal: only for moves proven legal by checkMove or an
+ * equivalent check (the PGN reader finds its moves among the legal ones, see
+ * pgn.js). Not exported from index.js; everything else should call applyMove.
+ * The move record must be frozen, as checkMove's is.
+ *
+ * @param {GameState} state
+ * @param {CheckedMove} checked
+ * @returns {GameState}
+ */
+export function nextState(state, { move, from, to, piece, promotes }) {
   const captured = state.board[to];
   const board = boardAfterMove(state, state.board, from, to, piece);
   if (promotes) {
@@ -394,7 +404,7 @@ export function applyMove(state, uci) {
   };
   next.positionHistory.push(positionKey(next));
 
-  return { ok: true, value: { ...next, ...getGameStatus(next) } };
+  return { ...next, ...getGameStatus(next) };
 }
 
 /*

@@ -4,6 +4,8 @@ src/bot/assets/
 package-lock.json
 # Docs stay as written until we decide otherwise.
 *.md
+# Generated Claude Design output with a bundled React runtime.
+design/claude-design-artifacts/
 # Git worktrees of Delta agents inside a local checkout.
 .delta/
 # Generated inputs are content-hashed; archived measurement outputs are immutable.

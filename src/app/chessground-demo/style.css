@@ -26,7 +26,6 @@ main {
 
 #login-error:not(:empty) {
   padding: 3px 8px;
-  border-radius: 6px;
   background: #ff7171;
   color: #000000;
 }

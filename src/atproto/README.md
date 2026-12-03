@@ -8,13 +8,13 @@ Authors: James Keys and Adarsh Shetkar
 
 | Function | What it does |
 | --- | --- |
-| `initAuth()` | Call once on page load. Finishes a sign in redirect if the URL has one, otherwise restores the saved session. Returns the session, or `undefined` when nobody is signed in. |
+| `initAuth()` | Call once on page load. Finishes a sign in redirect if the URL has one, otherwise restores the saved session. Returns the session, or `undefined` when nobody is signed in. Throws `ScopeNotGranted` (after signing out) if the session lacks the app's scope. |
 | `signIn(handle)` | Sends the browser to the player's PDS to approve the sign in. The page comes back through `initAuth()`. |
 | `getProfile(did)` | Looks up `{ handle, displayName? }` from Bluesky's public AppView. Needs no sign in and throws if the lookup fails. |
 | `signOut(session)` | Signs the session out. |
 | `onSessionDeleted(callback)` | Runs when the library deletes a session (happens on any sign out attempt, even if failed). |
 
-The session only carries the DID (`session.sub`), so use `getProfile` to show a name. Only the `atproto` scope is requested for now. Locally the library's loopback client is used. In production `client-metadata.json` is generated from `SITE_URL`, see [Deployment](../../docs/deployment.md).
+The session only carries the DID (`session.sub`), so use `getProfile` to show a name. The scope (set in [scope.js](./scope.js)) lets the app create, update and delete only `app.knightsky.game` and `app.knightsky.reject` records. Locally the library's loopback client is used. In production `client-metadata.json` is generated from `SITE_URL`, see [Deployment](../../docs/deployment.md).
 
 ## Writing Records
 

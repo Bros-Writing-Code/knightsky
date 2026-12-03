@@ -35,6 +35,68 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 
 Write errors are CodedErrors: `NetworkError`, `RateLimited`, `HttpError`, `InvalidRecord` (doesn't match the Lexicon, including `ended` without `termination` and `result`) or `StaleRecord`. After `createInvite` or `acceptInvite`, call `watchGames`' `add(uri)` so the new game is watched.
 
+### Testing Invites by Hand
+
+There is no invite or accept screen yet (#68, #115), so this uses the browser console and two Bluesky accounts. It writes real public records and deletes them at the end.
+
+1. Run `npm run dev` and open `http://127.0.0.1:5173/` (not `localhost`) in a normal window and in a private window. Sign in as account A in one and account B in the other. The consent screen should list only `app.knightsky.game` and `app.knightsky.reject`.
+2. In each console, set `base` to `/@fs/` followed by the absolute path of this folder, e.g. `/@fs/C:/code/knightsky/src/atproto/` or `/@fs/Users/you/knightsky/src/atproto/`. Vite serves files outside the app folder that way.
+3. In window A (the challenger), create an invite and watch for the answer. Use B's handle:
+
+   ```js
+   const base = '/@fs/PATH/TO/REPO/src/atproto/';
+   const { initAuth, getProfile } = await import(base + 'auth.js');
+   const { createRecordWriter } = await import(base + 'records.js');
+   const { watchGames } = await import(base + 'watchGames.js');
+   const session = await initAuth();
+   const writer = createRecordWriter(session);
+   const onChange = (id, change) => console.log(change.type, change.game);
+   const watcher = watchGames({ myDid: session.sub, onChange, onError: console.error });
+   const { did } = await getProfile('B.bsky.social');
+   const invite = await writer.createInvite({ opponent: did, color: 'white' });
+   watcher.add(invite.uri);
+   invite.link;
+   ```
+
+4. In window B (the accepter), accept it. Paste the link from step 3 into the code rather than opening it; nothing reads `?game=` yet:
+
+   ```js
+   const base = '/@fs/PATH/TO/REPO/src/atproto/';
+   const { initAuth } = await import(base + 'auth.js');
+   const { createRecordWriter, parseInviteLink } = await import(base + 'records.js');
+   const { createPdsReader } = await import(base + 'pds.js');
+   const session = await initAuth();
+   const writer = createRecordWriter(session);
+   const invitation = await createPdsReader().getRecord(parseInviteLink('PASTE LINK'));
+   await writer.acceptInvite(invitation);
+   ```
+
+5. Check that:
+   - B gets `{ uri, cid, value }`, and window A logs `opponentUpdated` with B's acceptance within a few seconds.
+   - Accepting again in B returns the same `uri` and writes nothing.
+   - With a fresh invite (reload both windows and repeat steps 3 and 4, but replace the last line of step 4), `await Promise.all([writer.acceptInvite(invitation), writer.acceptInvite(invitation)])` returns the same `uri` twice. One `createRecord` fails with 500: the PDS refusing the duplicate.
+
+   Red `401` lines on a session's first request to its PDS are the library's normal DPoP nonce retry, and a red `400` on `getRecord` means "no acceptance yet". Both are expected. The page has already called `initAuth()`; calling it again from the console is fine for testing.
+
+6. Clean up in both windows. This deletes the signed-in account's `app.knightsky.game` records, up to 100 per run (run it again until `records` is empty), so use test accounts:
+
+   ```js
+   const path = `/xrpc/com.atproto.repo.listRecords?repo=${session.sub}&collection=app.knightsky.game&limit=100`;
+   const { records } = await (await session.fetchHandler(path)).json();
+   for (const { uri } of records) {
+     const body = JSON.stringify({
+       repo: session.sub,
+       collection: 'app.knightsky.game',
+       rkey: uri.split('/').pop(),
+     });
+     await session.fetchHandler('/xrpc/com.atproto.repo.deleteRecord', {
+       method: 'POST',
+       headers: { 'content-type': 'application/json' },
+       body,
+     });
+   }
+   ```
+
 ## Lexicon
 
 Our overall design principle is to treat opponents' moves as untrusted user data. We always validate their moves on our client with the chess engine to ensure that we agree on the current state of the game.

@@ -27,7 +27,7 @@ If a player accepts the same invitation twice (double click, two tabs, reopening
 - Write each acceptance at a record key every client derives the same way: the invitation's timestamp plus one microsecond, with a clock ID from a hash (FNV-1a) of the challenger's DID. A second acceptance of the same invitation, from any tab or device, hits the same key. The PDS refuses it (500, nothing overwritten), and `acceptInvite` reads and returns the existing acceptance instead.
 - `acceptInvite` looks for the player's acceptance first, so reopening an invite link returns their game even after it has started or ended.
 
-Both decisions were tested by hand on bsky.social on 2026-12-02 with two accounts: the consent screen listed only the two collections with create, update and delete, and creating, reading and deleting records worked; accepting once, accepting again, and two simultaneous accepts all ended with one acceptance at the expected key, which the challenger's `watchGames` reported.
+Both decisions were tested by hand on bsky.social on 2026-12-02 with two accounts: the consent screen listed only the two collections with create, update and delete, and creating, reading and deleting records worked; accepting once, accepting again, and two simultaneous accepts all ended with one acceptance at the expected key, which the challenger's `watchGames` reported. The steps are in [Testing Invites by Hand](../../src/atproto/README.md#testing-invites-by-hand).
 
 ## Consequences
 

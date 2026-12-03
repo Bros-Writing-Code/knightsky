@@ -323,12 +323,16 @@ startNewGame();
 const loginForm = /** @type {HTMLFormElement} */ (byId('login-form'));
 const accountElement = byId('account');
 const loginError = byId('login-error');
+const logoutButton = /** @type {HTMLButtonElement} */ (byId('logout'));
 /** @type {Awaited<ReturnType<typeof initAuth>>} */
 let session;
 
-/** @param {unknown} error */
-function showLoginError(error) {
-  loginError.textContent = `Sign in failed: ${error instanceof Error ? error.message : error}`;
+/**
+ * @param {unknown} error
+ * @param {string} [failed] what failed, shown before the error
+ */
+function showLoginError(error, failed = 'Sign in failed') {
+  loginError.textContent = `${failed}: ${error instanceof Error ? error.message : error}`;
 }
 
 async function renderAccount() {
@@ -359,14 +363,18 @@ loginForm.addEventListener('submit', async (event) => {
   }
 });
 
-byId('logout').addEventListener('click', async () => {
+logoutButton.addEventListener('click', async () => {
+  logoutButton.disabled = true; // a second click would sign out twice
+  loginError.textContent = '';
   try {
     if (session) {
       await signOut(session); // always deletes the session even on a failure.
     }
     session = undefined;
   } catch (error) {
-    showLoginError(error);
+    showLoginError(error, 'Sign out failed');
+  } finally {
+    logoutButton.disabled = false;
   }
   renderAccount();
 });
@@ -381,6 +389,7 @@ initAuth()
 onSessionDeleted((sub) => {
   if (session?.sub === sub) {
     session = undefined;
+    loginError.textContent = '';
     renderAccount();
   }
 });

@@ -121,6 +121,14 @@ describe('drawState (#116)', () => {
     expect(drawState(active('1. e4 e5 2. Nf3 Nc6'), offered('1. e4 e5 2. Nf3'))).toBe('none');
   });
 
+  it('keeps an offer made on my turn standing once offerDraw syncs my record', () => {
+    // Black played 1... e5, then White offered. offerDraw writes Black's latest PGN to White's
+    // record, so both records hold the same moves and the offer stands until Black moves again.
+    expect(drawState(offered('1. e4 e5'), active('1. e4 e5'))).toBe('iOffered');
+    expect(drawState(active('1. e4 e5'), offered('1. e4 e5'))).toBe('theyOffered');
+    expect(drawState(offered('1. e4 e5'), active('1. e4 e5 2. Nf3'))).toBe('none');
+  });
+
   it('prefers theyOffered when both offered, so the game can end', () => {
     expect(drawState(offered('1. e4'), offered('1. e4 e5'))).toBe('theyOffered');
   });
@@ -200,7 +208,15 @@ describe('createRecordWriter', () => {
   );
 
   it.each([
-    ['offerDraw', [], { status: 'drawOffered' }],
+    [
+      'offerDraw',
+      [{ pgn: '1. e4 e5', state: replayPGN('1. e4 e5').value }],
+      {
+        pgn: '1. e4 e5',
+        fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2',
+        status: 'drawOffered',
+      },
+    ],
     ['acceptDraw', [], { status: 'ended', termination: 'agreement', result: 'draw' }],
     ['resign', [], { status: 'ended', termination: 'resignation', result: 'loss' }],
   ])('%s updates my record with the right fields', async (name, args, changes) => {

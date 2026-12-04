@@ -133,11 +133,20 @@ export function createRecordWriter(session) {
 
     /**
      * #116: offers a draw. The opponent accepts with acceptDraw() or declines by moving.
+     * Also writes the current game, so my record is in sync with the opponent's latest move: an
+     * offer made on my turn would otherwise look declined to drawState(), because the opponent's
+     * record would hold one more move than mine.
      *
      * @param {FetchedRecord} myRecord
+     * @param {{ pgn: string, state: import('../engine/types.js').GameState }} game the current game (the opponent's latest,
+     *   validated PGN when offering on my turn) and its engine state
      */
-    offerDraw(myRecord) {
-      return writer.updateGame(myRecord, { status: 'drawOffered' });
+    offerDraw(myRecord, { pgn, state }) {
+      return writer.updateGame(myRecord, {
+        pgn,
+        fen: GameStatetoFEN(state),
+        status: 'drawOffered',
+      });
     },
 
     /**

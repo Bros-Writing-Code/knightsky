@@ -11,7 +11,13 @@
  * metadata file is needed. When deployed, the client_id is the URL of the
  * client-metadata.json that vite.config.js generates from SITE_URL.
  */
-import { BrowserOAuthClient } from '@atproto/oauth-client-browser';
+import {
+  BrowserOAuthClient,
+  atprotoLoopbackClientMetadata,
+  buildLoopbackClientId,
+} from '@atproto/oauth-client-browser';
+import { codedError } from './pds.js';
+import { OAUTH_SCOPE } from './scope.js';
 
 /** Resolves handles to DIDs. The PDS is found from the DID afterwards. */
 const HANDLE_RESOLVER = 'https://bsky.social';
@@ -31,7 +37,7 @@ function getClient() {
     onSessionDeleted: (sub, cause) => onDeleted(sub, cause),
   };
   clientPromise ??= LOOPBACK_HOSTS.includes(location.hostname)
-    ? Promise.resolve(new BrowserOAuthClient(options))
+    ? Promise.resolve(new BrowserOAuthClient({ ...options, clientMetadata: loopbackMetadata() }))
     : BrowserOAuthClient.load({
         clientId: new URL(`${import.meta.env.BASE_URL}client-metadata.json`, location.origin).href,
         ...options,
@@ -39,16 +45,44 @@ function getClient() {
   return clientPromise;
 }
 
+// The loopback client's scope is read from its client ID, and the library's default is only `atproto`.
+function loopbackMetadata() {
+  const clientId = `${buildLoopbackClientId(location)}&scope=${encodeURIComponent(OAUTH_SCOPE)}`;
+  return atprotoLoopbackClientMetadata(/** @type {`http://localhost${string}`} */ (clientId));
+}
+
 /**
- * Call once on page load. Finishes a login redirect if the URL has one,
- * otherwise restores the saved session.
+ * Gets the signed-in session on page load, by completing a sign-in redirect or restoring the
+ * saved session. Call it once per page load.
  *
  * @returns {Promise<import('@atproto/oauth-client-browser').OAuthSession | undefined>}
- *   The signed-in session, or undefined when nobody is signed in.
+ *   The session, or undefined when nobody is signed in.
+ * @throws {import('./pds.js').CodedError} ScopeNotGranted if the session lacks OAUTH_SCOPE; it is
+ *   signed out first.
  */
 export async function initAuth() {
   const client = await getClient();
-  return (await client.init())?.session;
+  const session = (await client.init())?.session;
+  if (session && !grantsScope((await session.getTokenInfo(false)).scope)) {
+    // Sessions from before the scope was widened can't write, so they're dropped.
+    // signOut can still throw (e.g. a storage error); that must not hide the error below.
+    await session.signOut().catch(() => {});
+    throw codedError(
+      'ScopeNotGranted',
+      'Knightsky has insufficient permissions for operation, please sign in again.',
+    );
+  }
+  return session;
+}
+
+/**
+ * Whether the scopes the PDS granted include every scope in OAUTH_SCOPE.
+ *
+ * @param {string | undefined} granted space-separated
+ */
+function grantsScope(granted) {
+  const scopes = new Set(granted?.split(' '));
+  return OAUTH_SCOPE.split(' ').every((scope) => scopes.has(scope));
 }
 
 /**

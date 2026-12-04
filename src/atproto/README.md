@@ -25,7 +25,7 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 | `createRecordWriter(session)` | Returns the writer below for the session from `initAuth()`. | #119 |
 | `createInvite({ opponent, color, clock? })` | Writes an invitation; returns `{ uri, cid, value, link }`. `opponent` is a DID (`getProfile(handle)` returns it). | #63 |
 | `acceptInvite(invitation)` | Writes an acceptance of the challenger's record: other color, same clock, `challenge` set. The acceptance's record key is derived from the invitation's key and the challenger's DID, so a player has at most one acceptance per invitation. If the player already accepted it, returns that acceptance and writes nothing, even after the game has started or ended (watchGames does not re-add an ended game, so the UI must show it as over). Otherwise refuses (`InvalidRecord`) anything but an unanswered invitation to the player with no moves. Returns `{ uri, cid, value }`. | #114 |
-| `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`; a change set to `undefined` removes that field. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version, and with `InvalidRecord` if `changes` touches `opponent`, `color` or `challenge`. | #73 |
+| `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`; a change set to `undefined` removes that field. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version, and with `InvalidRecord` if `changes` touches `opponent`, `color` or `challenge`. A write identical to the current record is a no-op on the PDS: it succeeds even from an old `myRecord` and returns the current version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
 | `postMove(myRecord, { pgn, state, clock? })` | Takes `appendMove`'s value and writes `pgn`, the FEN of `state`, and the status in one update: `ended` with `gameEndFields` if the move ends the game, otherwise `active` (which also withdraws or declines a draw offer). | #62 |
 | `offerDraw(myRecord)` / `acceptDraw(myRecord)` | `drawOffered`, or `ended` / `agreement` / `draw`. | #116 |
@@ -78,24 +78,62 @@ There is no invite or accept screen yet (#68, #115), so this uses the browser co
 
    Red `401` lines on a session's first request to its PDS are the library's normal DPoP nonce retry, and a red `400` on `getRecord` means "no acceptance yet". Both are expected. The page has already called `initAuth()`; calling it again from the console is fine for testing.
 
-6. Clean up in both windows. This deletes the signed-in account's `app.knightsky.game` records, up to 100 per run (run it again until `records` is empty), so use test accounts:
+6. Clean up in both windows. This deletes the signed-in account's game and reject records, up to 100 of each per run, so use test accounts. Each call returns how many it deleted; run them again until both return `0`:
 
    ```js
-   const path = `/xrpc/com.atproto.repo.listRecords?repo=${session.sub}&collection=app.knightsky.game&limit=100`;
-   const { records } = await (await session.fetchHandler(path)).json();
-   for (const { uri } of records) {
-     const body = JSON.stringify({
-       repo: session.sub,
-       collection: 'app.knightsky.game',
-       rkey: uri.split('/').pop(),
-     });
-     await session.fetchHandler('/xrpc/com.atproto.repo.deleteRecord', {
-       method: 'POST',
-       headers: { 'content-type': 'application/json' },
-       body,
-     });
+   async function wipe(collection) {
+     const path = `/xrpc/com.atproto.repo.listRecords?repo=${session.sub}&collection=${collection}&limit=100`;
+     const { records } = await (await session.fetchHandler(path)).json();
+     for (const { uri } of records) {
+       await session.fetchHandler('/xrpc/com.atproto.repo.deleteRecord', {
+         method: 'POST',
+         headers: { 'content-type': 'application/json' },
+         body: JSON.stringify({ repo: session.sub, collection, rkey: uri.split('/').pop() }),
+       });
+     }
+     return records.length;
    }
+   await wipe('app.knightsky.game');
+   await wipe('app.knightsky.reject');
    ```
+
+### Testing Moves and Rejects by Hand
+
+This continues the invite test with `postMove`, `updateGame` and `reject`, again in the console with two accounts. Window A's watcher reports B's changes and window B's reports A's, within a few seconds.
+
+1. Do steps 1 to 4 of [Testing Invites by Hand](#testing-invites-by-hand), with these additions. In window A, after step 3:
+
+   ```js
+   const { appendMove } = await import(base + '../engine/index.js');
+   let mine = invite;
+   const theirs = () => watcher.list().find((g) => g.gameId === invite.uri).opponentRecord;
+   ```
+
+   In window B, replace the last line of step 4 with:
+
+   ```js
+   const { watchGames } = await import(base + 'watchGames.js');
+   const onChange = (id, change) => console.log(change.type, change.game, change.rejection ?? '');
+   const watcher = watchGames({ myDid: session.sub, onChange, onError: console.error });
+   let mine = await writer.acceptInvite(invitation);
+   watcher.add(mine.uri);
+   ```
+
+2. In window A, move: `const move = appendMove(mine.value.pgn, 'e2e4');` then `mine = await writer.postMove(mine, move.value);`. `mine.value.pgn` is `"1. e4"`, and B logs `opponentUpdated`.
+3. In window A, write from the old version with a different change: `await writer.offerDraw(invite).catch((e) => e.code)` gives `'StaleRecord'` (a red `400 InvalidSwap` on `putRecord`), and B logs nothing. Don't resend the move instead: an identical record is a no-op on the PDS and succeeds.
+4. In window A, with the Network tab open, each of these gives the code shown and sends no request:
+
+   ```js
+   await writer.updateGame(mine, { status: 'ended' }).catch((e) => e.code); // InvalidRecord
+   await writer.updateGame(mine, { color: 'black' }).catch((e) => e.code); // InvalidRecord
+   await writer.updateGame(theirs(), { status: 'active' }).catch((e) => e.code); // NotMyRecord
+   await writer.reject(mine, 'badPrev').catch((e) => e.code); // InvalidSubject
+   ```
+
+5. In window B, `mine = await writer.offerDraw(mine);`. A logs `opponentUpdated` with `status: 'drawOffered'`.
+6. In window A, once `theirs().value.status` is `'drawOffered'`, `await writer.reject(theirs(), 'badFEN', 'manual test');` returns `{ uri, cid, value }`, and B logs `rejected` with that rejection. B only reports a reject of its current version, so do this before the next step.
+7. In window B, `mine = await writer.resign(mine);`. A logs `opponentUpdated` with `status: 'ended'`, `termination: 'resignation'` and `result: 'loss'`.
+8. Clean up with step 6 of [Testing Invites by Hand](#testing-invites-by-hand).
 
 ## Lexicon
 

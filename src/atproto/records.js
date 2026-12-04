@@ -109,8 +109,10 @@ export function createRecordWriter(session) {
 
     /**
      * #73: replaces `myRecord` with its value plus `changes`. Only succeeds if `myRecord.cid` is
-     * still the latest version; otherwise rejects with StaleRecord. A change set to `undefined`
-     * removes that field, e.g. `{ clock: undefined }`.
+     * still the latest version; otherwise rejects with StaleRecord. The exception: a write identical
+     * to the current record is a no-op on the PDS, so it succeeds even from an old `myRecord` and
+     * resolves to the current version. A change set to `undefined` removes that field, e.g.
+     * `{ clock: undefined }`.
      *
      * Prefer the shortcuts below; use this for anything they don't cover, e.g. ending the game
      * with gameEndFields().

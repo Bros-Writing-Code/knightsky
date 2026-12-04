@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readFinishedGames } from '../leaderboard.js';
-import { ALICE, BOB, GAME, game, uri } from './fakes.js';
+import { confirmGames, readFinishedGames } from '../leaderboard.js';
+import { ALICE, BOB, CAROL, GAME, game, uri } from './fakes.js';
 
 /**
  * A fake reader whose listRecords yields `records` for `did`, and counts how many it handed out.
@@ -65,5 +65,103 @@ describe('readFinishedGames (#70)', () => {
 
   it('returns no games for a repo with none', async () => {
     expect(await readFinishedGames(fakeReader({}), BOB)).toEqual([]);
+  });
+});
+
+describe('confirmGames (#70)', () => {
+  /**
+   * One game's two records: Alice challenges Bob as `color`, Bob accepts. `aliceResult` is from
+   * Alice's side; Bob's record claims the opposite unless `bobChanges` says otherwise.
+   */
+  function pair(
+    rkey,
+    { aliceColor = 'white', aliceResult = 'win', termination = 'checkmate', bobChanges = {} } = {},
+  ) {
+    const opposite = { win: 'loss', loss: 'win', draw: 'draw' };
+    const challenger = {
+      uri: uri(ALICE, GAME, rkey),
+      cid: 'bafyA',
+      value: game({
+        opponent: BOB,
+        color: aliceColor,
+        status: 'ended',
+        termination,
+        result: aliceResult,
+      }),
+    };
+    const accepted = {
+      uri: uri(BOB, GAME, `${rkey.slice(0, -1)}3`),
+      cid: 'bafyB',
+      value: game({
+        opponent: ALICE,
+        color: aliceColor === 'white' ? 'black' : 'white',
+        status: 'ended',
+        termination,
+        result: opposite[aliceResult],
+        challenge: { uri: challenger.uri, cid: challenger.cid },
+        ...bobChanges,
+      }),
+    };
+    return [challenger, accepted];
+  }
+
+  it('confirms a game both records agree on', () => {
+    expect(confirmGames(pair('3kaaaaaaaaaa2'))).toEqual([
+      {
+        uri: uri(ALICE, GAME, '3kaaaaaaaaaa2'),
+        startedAt: '3kaaaaaaaaaa2',
+        white: ALICE,
+        black: BOB,
+        winner: 'white',
+        termination: 'checkmate',
+      },
+    ]);
+  });
+
+  it('works out colors and draws from either side', () => {
+    const [game] = confirmGames(
+      pair('3kaaaaaaaaaa2', { aliceColor: 'black', aliceResult: 'loss' }),
+    );
+    expect(game).toMatchObject({ white: BOB, black: ALICE, winner: 'white' });
+    const [draw] = confirmGames(
+      pair('3kaaaaaaaaaa2', { aliceResult: 'draw', termination: 'agreement' }),
+    );
+    expect(draw).toMatchObject({ winner: null, termination: 'agreement' });
+  });
+
+  it('ignores a game claimed by only one record', () => {
+    const [challenger, accepted] = pair('3kaaaaaaaaaa2');
+    expect(confirmGames([challenger])).toEqual([]);
+    expect(confirmGames([accepted])).toEqual([]);
+  });
+
+  it('ignores records that disagree', () => {
+    const disagreements = [
+      { result: 'win' }, // both claim the win
+      { result: 'draw' },
+      { termination: 'resignation' },
+      { color: 'white' }, // both say white
+      { opponent: CAROL }, // Bob's record names someone else
+    ];
+    for (const bobChanges of disagreements) {
+      expect(
+        confirmGames(pair('3kaaaaaaaaaa2', { bobChanges })),
+        JSON.stringify(bobChanges),
+      ).toEqual([]);
+    }
+  });
+
+  it('ignores an acceptance pointing at a record from a third repo', () => {
+    const [challenger, accepted] = pair('3kaaaaaaaaaa2');
+    const impostor = { ...challenger, uri: uri(CAROL, GAME, '3kaaaaaaaaaa2') };
+    const forged = { ...accepted, value: { ...accepted.value, challenge: { uri: impostor.uri } } };
+    expect(confirmGames([impostor, forged])).toEqual([]);
+  });
+
+  it('counts each game once and returns them oldest first', () => {
+    const newer = pair('3kbbbbbbbbbb2');
+    const older = pair('3kaaaaaaaaaa2');
+    const games = confirmGames([...newer, ...older, ...older]);
+    expect(games.map((game) => game.startedAt)).toEqual(['3kaaaaaaaaaa2', '3kbbbbbbbbbb2']);
   });
 });

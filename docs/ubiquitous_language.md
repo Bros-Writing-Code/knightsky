@@ -31,6 +31,7 @@
 - `Session`: The signed-in state the atproto oauth library keeps in IndexedDB
 - `AppView`: Bluesky's public index of its social network, used to look up display names after sign in.
 - `OAuth`: open standard for access delegation on the web. Used with familiar log in features like the "Sign in with Google" button. Common authentication system for applications that want to allow users to sign in with their atproto identity.
+- `Scope`: What a player's PDS lets the app do with their account, chosen at sign in and shown on the consent screen. Knightsky asks to create, update and delete only its own game and reject records.
 - `Sign In/Sign Out`: Normal definition. Used in these docs as opposed to login or log in.
 - `Jetstream`: Service run by Bluesky that streams changes to AT protocol repos as plain JSON over a WebSocket.
 
@@ -39,6 +40,7 @@
 - `Game record`: The representation of a single chess match between two players. There are two game records per game - one in each player's repo.
 - `URI`: Link to an atproto record stored within someone's repo.
 - `CID`: Content Identifier. Associated with a record. Changes whenever the record is updated.
+- `TID`: Timestamp identifier. The record key format game records use: a microsecond timestamp plus a 10-bit clock ID, written as 13 characters that sort by time.
 - `Strong Ref`: Object type of a lexicon definition that includes a URI and a CID to specify a particular revision of a record.
 - `Challenger`: Player that invites another player to play a game of chess.
 - `Challenge field`: Optional field of the game record; strong ref to the challenger's original game record.

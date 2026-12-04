@@ -10,10 +10,9 @@
  * Status: the shared interface from #119, with createInvite (#63), acceptInvite (#114),
  * updateGame and reject (#73) built.
  */
-import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { GameStatetoFEN, START_FEN } from '../engine/index.js';
 import { lexicons } from './lexicons.js';
-import { DID, GAME, REJECT, asCodedError, codedError, parseAtUri, sendXrpc } from './pds.js';
+import { DID, GAME, REJECT, asCodedError, callXrpc, codedError, parseAtUri } from './pds.js';
 
 /** Fields fixed when the game record is created; updateGame() refuses to change them. */
 const FIXED_GAME_FIELDS = ['$type', 'opponent', 'color', 'challenge'];
@@ -21,6 +20,10 @@ const FIXED_GAME_FIELDS = ['$type', 'opponent', 'color', 'challenge'];
 /** Record keys are TIDs: 13 base32-sortable characters (see the atproto TID spec). */
 const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const TID_ALPHABET = '234567abcdefghijklmnopqrstuvwxyz';
+const TID_LENGTH = 13;
+/** A TID's low 10 bits are a clock ID; the bits above them are a microsecond timestamp. */
+const CLOCK_ID_BITS = 10n;
+const CLOCK_ID_MASK = 0b11_1111_1111; // the low 10 bits, 1023
 
 /** The query parameter of an invite link that carries the game ID. */
 const INVITE_PARAM = 'game';
@@ -274,22 +277,12 @@ async function replaceGame(session, myRecord, rkey, value) {
     record: value,
     swapRecord: myRecord.cid,
   };
-  const body = await callPds(
-    session,
+  const { uri, cid } = await callXrpc(
+    session.fetchHandler.bind(session),
     'com.atproto.repo.putRecord',
     { body: input },
-    (status, error) => {
-      if (status === 400 && error.error === 'InvalidSwap') {
-        const { uri, cid } = myRecord;
-        return codedError('StaleRecord', `${uri} changed since version ${cid}`, {
-          status,
-          uri,
-          cid,
-        });
-      }
-    },
   );
-  return { uri: body.uri, cid: body.cid, value };
+  return { uri, cid, value };
 }
 
 /**
@@ -300,12 +293,9 @@ async function replaceGame(session, myRecord, rkey, value) {
  * @param {any} value
  */
 function assertValidRecord(collection, value) {
-  try {
-    lexicons.assertValidRecord(collection, value);
-  } catch (cause) {
-    throw codedError('InvalidRecord', `The record does not match the ${collection} lexicon`, {
-      cause,
-    });
+  const cause = lexiconError(collection, value);
+  if (cause !== null) {
+    throw codedError('InvalidRecord', `record does not match the ${collection} lexicon`, { cause });
   }
   if (collection !== GAME) {
     return;
@@ -391,13 +381,19 @@ async function acceptOnce(session, invitation) {
   }
 }
 
-/** @param {string} collection @param {unknown} value */
-function matchesLexicon(collection, value) {
+/**
+ * Returns why `value` does not match the `collection` lexicon, or null if it does.
+ *
+ * @param {string} collection
+ * @param {unknown} value
+ * @returns {unknown}
+ */
+function lexiconError(collection, value) {
   try {
     lexicons.assertValidRecord(collection, value);
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (error) {
+    return error;
   }
 }
 
@@ -433,14 +429,12 @@ function checkTerms(myDid, { opponent, color, clock }) {
   if (color !== 'white' && color !== 'black') {
     throw codedError('InvalidRecord', `color must be white or black, got ${color}`);
   }
-  const validClock =
-    !clock ||
-    (Number.isSafeInteger(clock.initialMs) &&
-      clock.initialMs >= 1 &&
-      Number.isSafeInteger(clock.incrementMs) &&
-      clock.incrementMs >= 0);
-  if (!validClock) {
-    throw codedError('InvalidRecord', 'clock needs integer initialMs >= 1 and incrementMs >= 0');
+  if (clock) {
+    const validInitial = Number.isSafeInteger(clock.initialMs) && clock.initialMs >= 1;
+    const validIncrement = Number.isSafeInteger(clock.incrementMs) && clock.incrementMs >= 0;
+    if (!validInitial || !validIncrement) {
+      throw codedError('InvalidRecord', 'clock needs integer initialMs >= 1 and incrementMs >= 0');
+    }
   }
 }
 
@@ -463,7 +457,7 @@ function checkInvitation(myDid, invitation) {
     value.status === 'active' &&
     value.pgn === '' &&
     value.fen === START_FEN &&
-    matchesLexicon(GAME, value);
+    lexiconError(GAME, value) === null;
   if (!parts || !isOpenInvitation) {
     throw codedError('InvalidRecord', `${invitation?.uri} is not an open invitation to you`);
   }
@@ -485,7 +479,9 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
   let record;
   try {
     const params = { repo: session.sub, collection: GAME, rkey };
-    record = await callPds(session, 'com.atproto.repo.getRecord', { params });
+    record = await callXrpc(session.fetchHandler.bind(session), 'com.atproto.repo.getRecord', {
+      params,
+    });
   } catch (error) {
     if (asCodedError(error).code === 'RecordNotFound') {
       return null;
@@ -496,7 +492,7 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
   const accepts =
     value?.challenge?.uri === invitationUri &&
     value.opponent === challenger &&
-    matchesLexicon(GAME, value);
+    lexiconError(GAME, value) === null;
   return accepts ? { uri, cid, value } : null;
 }
 
@@ -514,8 +510,9 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
  * @param {string} challenger the challenger's DID
  */
 function acceptanceKey(invitationKey, challenger) {
-  const timestamp = decodeTid(invitationKey) >> 10n;
-  return encodeTid(((timestamp + 1n) << 10n) | BigInt(fnv1a(challenger) & 1023));
+  const timestamp = decodeTid(invitationKey) >> CLOCK_ID_BITS;
+  const clockId = BigInt(fnv1a(challenger) & CLOCK_ID_MASK);
+  return encodeTid(((timestamp + 1n) << CLOCK_ID_BITS) | clockId);
 }
 
 /** @param {string} tid */
@@ -530,7 +527,7 @@ function decodeTid(tid) {
 /** @param {bigint} value */
 function encodeTid(value) {
   let tid = '';
-  for (let i = 0; i < 13; i += 1) {
+  for (let i = 0; i < TID_LENGTH; i += 1) {
     tid = TID_ALPHABET[Number(value % 32n)] + tid;
     value /= 32n;
   }
@@ -543,9 +540,12 @@ function encodeTid(value) {
  * @param {string} text
  */
 function fnv1a(text) {
-  let hash = 0x811c9dc5;
+  // The standard 32-bit FNV constants.
+  const FNV_OFFSET_BASIS = 0x811c9dc5;
+  const FNV_PRIME = 0x01000193;
+  let hash = FNV_OFFSET_BASIS;
   for (let i = 0; i < text.length; i += 1) {
-    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    hash = Math.imul(hash ^ text.charCodeAt(i), FNV_PRIME) >>> 0;
   }
   return hash;
 }
@@ -563,41 +563,12 @@ function fnv1a(text) {
 async function createRecord(session, collection, record, rkey) {
   assertValidRecord(collection, record);
   const body = { repo: session.sub, collection, record, ...(rkey ? { rkey } : {}) };
-  const { uri, cid } = await callPds(session, 'com.atproto.repo.createRecord', { body });
-  return { uri, cid, value: record };
-}
-
-/**
- * Calls an XRPC method on the player's own PDS, signed by the session: a GET with `params`, or a
- * POST of `body`. Errors are those of pds.js's sendXrpc, plus RecordNotFound. Sign-in failures
- * (e.g. an expired session) are rethrown as is, so the UI can ask the player to sign in again.
- *
- * @param {Session} session
- * @param {string} method
- * @param {{ params?: Record<string, string>, body?: unknown }} request
- * @param {Parameters<typeof sendXrpc>[2]} [methodError] the method's own errors
- * @returns {Promise<any>} the response's JSON body
- */
-function callPds(session, method, { params, body }, methodError) {
-  const query = params ? `?${new URLSearchParams(params)}` : '';
-  const init =
-    body === undefined
-      ? {}
-      : {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        };
-  return sendXrpc(
-    () => session.fetchHandler(`/xrpc/${method}${query}`, init),
-    // The session reports connection failures as FetchRequestError.
-    { method, host: 'your PDS', isNetworkError: (error) => error instanceof FetchRequestError },
-    (status, error) =>
-      methodError?.(status, error) ??
-      (status === 400 && error.error === 'RecordNotFound'
-        ? codedError('RecordNotFound', `${method}: record not found`, { status })
-        : undefined),
+  const { uri, cid } = await callXrpc(
+    session.fetchHandler.bind(session),
+    'com.atproto.repo.createRecord',
+    { body },
   );
+  return { uri, cid, value: record };
 }
 
 function defaultSiteUrl() {

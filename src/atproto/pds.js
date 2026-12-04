@@ -1,8 +1,9 @@
 // @ts-check
 /**
- * pds.js — public, unauthenticated reads from any account's PDS, and the coded errors the
- * atproto layer reports to the UI.
+ * pds.js — XRPC calls to a PDS (public reads from any account's PDS, and signed-in calls through a
+ * session), and the coded errors the atproto layer reports to the UI.
  */
+import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { createDidResolver, extractPdsUrl } from '@atproto-labs/did-resolver';
 
 export const GAME = 'app.knightsky.game';
@@ -21,6 +22,7 @@ const PAGE_LIMIT = 50;
  *   getRecord: (uri: string) => Promise<FetchedRecord>,
  *   listRecords: (did: string, collection: string) => AsyncGenerator<FetchedRecord>,
  * }} PdsReader
+ * @typedef {(path: string, init: RequestInit) => Promise<Response>} XrpcHandler
  */
 
 /**
@@ -102,59 +104,92 @@ async function* listRecords(reader, did, collection) {
  * @param {string} method full XRPC method NSID
  * @param {Record<string, string>} params
  */
-async function xrpc(reader, did, method, params) {
-  const url = new URL(`/xrpc/${method}`, await pdsFor(reader, did));
-  url.search = new URLSearchParams(params).toString();
-  return sendXrpc(
-    () => reader.fetch(url.href, { signal: reader.signal }),
-    { method, host: url.host },
-    (status, body) => {
-      if (status === 400 && body.error === 'RecordNotFound') {
-        const uri = `at://${params.repo}/${params.collection}/${params.rkey}`;
-        return codedError('RecordNotFound', `${uri} does not exist`, { status: 400, uri });
-      }
-    },
-  );
+function xrpc(reader, did, method, params) {
+  /** @type {XrpcHandler} */
+  const handler = async (path, init) => {
+    const url = new URL(path, await pdsFor(reader, did));
+    try {
+      return await reader.fetch(url.href, { ...init, signal: reader.signal });
+    } catch (cause) {
+      throw codedError('NetworkError', `Could not reach the PDS for ${did}`, { cause });
+    }
+  };
+  return callXrpc(handler, method, { params });
 }
 
 /**
- * Sends one XRPC request and returns its JSON body. Failures become CodedErrors: NetworkError,
- * RateLimited, whatever `methodError` returns for the method's own errors, or else HttpError.
- * An error thrown by `send` becomes NetworkError if `isNetworkError` says so (default: always);
- * otherwise it is rethrown as is.
+ * Calls an XRPC method through `handler`: a GET with `params`, or a POST of `body`. Returns the
+ * JSON body. Error responses become CodedErrors (see responseError), and a
+ * FetchRequestError from `handler` becomes NetworkError; any other error from `handler` (such as
+ * an expired login) passes through.
  *
- * @param {() => Promise<Response>} send makes the request
- * @param {{ method: string, host: string, isNetworkError?: (error: unknown) => boolean }} target
- *   the XRPC method and who serves it, for messages
- * @param {(status: number, body: any) => CodedError | undefined} [methodError]
+ * @param {XrpcHandler} handler sends a request to one PDS, like an OAuth session's fetchHandler
+ * @param {string} method full XRPC method NSID
+ * @param {{ params?: Record<string, string>, body?: Record<string, unknown> }} [request]
  * @returns {Promise<any>}
  */
-export async function sendXrpc(send, { method, host, isNetworkError = () => true }, methodError) {
+export async function callXrpc(handler, method, { params, body } = {}) {
+  const query = params ? `?${new URLSearchParams(params)}` : '';
+  // XRPC sends reads (queries) as GET and writes (procedures) as POST with a JSON body.
+  const init =
+    body === undefined
+      ? {}
+      : {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        };
+  const target = params ?? body ?? {};
   let response;
   try {
-    response = await send();
+    response = await handler(`/xrpc/${method}${query}`, init);
   } catch (cause) {
-    if (!isNetworkError(cause)) {
-      throw cause;
+    if (cause instanceof FetchRequestError) {
+      throw codedError('NetworkError', `Could not reach the PDS for ${target.repo}`, { cause });
     }
-    throw codedError('NetworkError', `Could not reach ${host}`, { cause });
+    throw cause;
   }
-  const body = await response.json().catch(() => ({}));
-  if (response.ok) {
-    return body;
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw responseError(response, json, method, target);
   }
+  return json;
+}
+
+/**
+ * The CodedError for an XRPC error response: RateLimited, RecordNotFound, StaleRecord (a write's
+ * `swapRecord` is no longer the record's latest version) or HttpError.
+ *
+ * @param {Response} response
+ * @param {{ error?: string }} json the response's JSON body
+ * @param {string} method full XRPC method NSID
+ * @param {{ repo?: unknown, collection?: unknown, rkey?: unknown, swapRecord?: unknown }} target
+ *   the record the call was about, from its params or body
+ * @returns {CodedError}
+ */
+function responseError(response, json, method, { repo, collection, rkey, swapRecord }) {
   if (response.status === 429) {
-    throw codedError('RateLimited', `${host} is rate limiting requests`, {
+    return codedError('RateLimited', `The PDS for ${repo} is rate limiting requests`, {
       status: 429,
       resetAt: rateLimitReset(response),
     });
   }
-  throw (
-    methodError?.(response.status, body) ??
-    codedError('HttpError', `${method} failed (${response.status})`, {
-      status: response.status,
-    })
-  );
+  if (response.status === 400 && json.error === 'RecordNotFound') {
+    const uri = `at://${repo}/${collection}/${rkey}`;
+    return codedError('RecordNotFound', `${uri} does not exist`, { status: 400, uri });
+  }
+  if (response.status === 400 && json.error === 'InvalidSwap') {
+    const uri = `at://${repo}/${collection}/${rkey}`;
+    const cid = String(swapRecord);
+    return codedError('StaleRecord', `${uri} changed since version ${cid}`, {
+      status: 400,
+      uri,
+      cid,
+    });
+  }
+  return codedError('HttpError', `${method} failed (${response.status})`, {
+    status: response.status,
+  });
 }
 
 /**
@@ -242,7 +277,7 @@ function isRecordIn(record, did, collection) {
  *
  * @param {Response} response
  */
-export function rateLimitReset(response) {
+function rateLimitReset(response) {
   const seconds = Number(response.headers.get('RateLimit-Reset'));
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }

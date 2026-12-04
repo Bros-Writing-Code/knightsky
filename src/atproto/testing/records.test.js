@@ -1,4 +1,4 @@
-import { Lexicons } from '@atproto/lexicon';
+import { Lexicons, ValidationError } from '@atproto/lexicon';
 import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
@@ -324,13 +324,18 @@ describe('createInvite', () => {
 
   /** @param {Response | Error} [answer] what the PDS answers; defaults to a successful create */
   function writerAnswering(answer = Response.json({ uri: NEW_URI, cid: CID[0] })) {
-    const fetchHandler = vi.fn(async () => {
+    const fetchHandler = vi.fn(async function () {
+      // The real OAuthSession.fetchHandler reads `this`, so it fails unless called on the session.
+      if (this !== session) {
+        throw new TypeError('fetchHandler called without its session');
+      }
       if (answer instanceof Error) {
         throw answer;
       }
       return answer;
     });
-    const writer = createRecordWriter(/** @type {any} */ ({ sub: ALICE, fetchHandler }));
+    const session = { sub: ALICE, fetchHandler };
+    const writer = createRecordWriter(/** @type {any} */ (session));
     /** The JSON body of the one createRecord request. */
     const sent = () => JSON.parse(fetchHandler.mock.calls[0][1].body);
     return { writer, fetchHandler, sent };
@@ -381,17 +386,41 @@ describe('createInvite', () => {
     clock: { initialMs, incrementMs },
   });
 
+  it('allows a timed game with no increment', async () => {
+    const { writer } = writerAnswering();
+    const { value } = await writer.createInvite(timed(60000, 0));
+    expect(value.clock).toEqual({ initialMs: 60000, incrementMs: 0, remainingMs: 60000 });
+  });
+
+  // The messages show the check in checkTerms caught it, not the later lexicon check.
+  const BAD_CLOCK = 'clock needs integer initialMs >= 1 and incrementMs >= 0';
   it.each([
-    ['an opponent that is not a DID', { opponent: 'bob.bsky.social', color: 'white' }],
-    ['myself as the opponent', { opponent: ALICE, color: 'white' }],
-    ['an unknown color', { opponent: BOB, color: 'random' }],
-    ['no initial time', timed(0, 0)],
-    ['a fractional increment', timed(1000, 0.5)],
-    ['an unsafe integer', timed(1e20, 0)],
-  ])('refuses %s without writing', async (_name, invite) => {
+    [
+      'an opponent that is not a DID',
+      { opponent: 'bob.bsky.social', color: 'white' },
+      'opponent must be a DID, got bob.bsky.social',
+    ],
+    [
+      'myself as the opponent',
+      { opponent: ALICE, color: 'white' },
+      'a game needs two different players',
+    ],
+    [
+      'an unknown color',
+      { opponent: BOB, color: 'random' },
+      'color must be white or black, got random',
+    ],
+    ['no initial time', timed(0, 0), BAD_CLOCK],
+    ['a fractional initial time', timed(1000.5, 0), BAD_CLOCK],
+    ['a negative increment', timed(1000, -1), BAD_CLOCK],
+    ['a fractional increment', timed(1000, 0.5), BAD_CLOCK],
+    ['an unsafe initial time', timed(1e20, 0), BAD_CLOCK],
+    ['an unsafe increment', timed(1000, 1e20), BAD_CLOCK],
+  ])('refuses %s without writing', async (_name, invite, message) => {
     const { writer, fetchHandler } = writerAnswering();
     await expect(writer.createInvite(/** @type {any} */ (invite))).rejects.toMatchObject({
       code: 'InvalidRecord',
+      message,
     });
     expect(fetchHandler).not.toHaveBeenCalled();
   });
@@ -399,17 +428,31 @@ describe('createInvite', () => {
   it.each([
     [
       'NetworkError',
+      `Could not reach the PDS for ${ALICE}`,
       new FetchRequestError(new Request('https://alice.pds.test/'), undefined, undefined, {
         cause: new TypeError('Failed to fetch'),
       }),
     ],
-    ['RateLimited', Response.json({ error: 'RateLimitExceeded' }, { status: 429 })],
-    ['HttpError', Response.json({ error: 'InvalidRequest' }, { status: 400 })],
-    ['HttpError', Response.json({ error: 'InternalServerError' }, { status: 500 })],
-  ])('rejects with %s when the PDS fails', async (code, answer) => {
+    [
+      'RateLimited',
+      `The PDS for ${ALICE} is rate limiting requests`,
+      Response.json({ error: 'RateLimitExceeded' }, { status: 429 }),
+    ],
+    [
+      'HttpError',
+      'com.atproto.repo.createRecord failed (400)',
+      Response.json({ error: 'InvalidRequest' }, { status: 400 }),
+    ],
+    [
+      'HttpError',
+      'com.atproto.repo.createRecord failed (500)',
+      Response.json({ error: 'InternalServerError' }, { status: 500 }),
+    ],
+  ])('rejects with %s when the PDS fails', async (code, message, answer) => {
     const { writer } = writerAnswering(answer);
     await expect(writer.createInvite({ opponent: BOB, color: 'white' })).rejects.toMatchObject({
       code,
+      message,
     });
   });
 
@@ -448,7 +491,11 @@ describe('acceptInvite', () => {
    */
   function pds({ mine = {}, beforeCreate = () => {}, loseResponse = false } = {}) {
     const records = new Map(Object.entries(mine));
-    const fetchHandler = vi.fn(async (path, init = {}) => {
+    const fetchHandler = vi.fn(async function (path, init = {}) {
+      // The real OAuthSession.fetchHandler reads `this`, so it fails unless called on the session.
+      if (this !== session) {
+        throw new TypeError('fetchHandler called without its session');
+      }
       const url = new URL(path, 'https://alice.pds.test');
       if (url.pathname === '/xrpc/com.atproto.repo.getRecord') {
         const { repo, collection, rkey } = Object.fromEntries(url.searchParams);
@@ -474,7 +521,8 @@ describe('acceptInvite', () => {
       }
       return Response.json({ uri: uri(ALICE, GAME, rkey), cid: CID[1] });
     });
-    const writer = createRecordWriter(/** @type {any} */ ({ sub: ALICE, fetchHandler }));
+    const session = { sub: ALICE, fetchHandler };
+    const writer = createRecordWriter(/** @type {any} */ (session));
     const writes = () =>
       fetchHandler.mock.calls.filter(([path]) => path === '/xrpc/com.atproto.repo.createRecord');
     const sent = () => JSON.parse(writes()[0][1].body);
@@ -597,6 +645,29 @@ describe('acceptInvite', () => {
     const { writer, records } = pds({ mine: { [ACCEPT_RKEY]: other } });
     await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'HttpError' });
     expect(records.get(ACCEPT_RKEY)).toBe(other);
+  });
+
+  it.each([
+    ['names another opponent', acceptance({ opponent: CAROL })],
+    ['fails the lexicon', acceptance({ clock: { initialMs: 1000, incrementMs: 0 } })],
+  ])(
+    'does not return a record at that key that points at this invitation but %s',
+    async (_name, mine) => {
+      const { writer, records } = pds({ mine: { [ACCEPT_RKEY]: mine } });
+      await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'HttpError' });
+      expect(records.get(ACCEPT_RKEY)).toBe(mine);
+    },
+  );
+
+  it("keeps the lexicon's reason when the acceptance it would write is invalid", async () => {
+    const { writer, records } = pds();
+    const error = await writer.acceptInvite(invitation({}, { cid: 'abc' })).catch((e) => e);
+    expect(error).toMatchObject({
+      code: 'InvalidRecord',
+      message: `record does not match the ${GAME} lexicon`,
+    });
+    expect(error.cause).toBeInstanceOf(ValidationError);
+    expect(records.size).toBe(0);
   });
 
   it('returns the acceptance another tab wrote first', async () => {

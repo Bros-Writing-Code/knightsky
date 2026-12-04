@@ -12,7 +12,7 @@ There is no game server, and moves are records in each player's PDS. Each player
 ## Decision
 
 - Use `@atproto/oauth-client-browser` as a public client (PKCE and DPoP, no secret). The library stores the tokens and restores the session on page load.
-- Request `atproto repo:app.knightsky.game repo:app.knightsky.reject`: sign in, plus writes to our two collections only, rather than `transition:generic` (write access to the whole account). The loopback client carries the scope in its `client_id`. Widening the scope later means every player has to sign in again.
+- Request only the `atproto` scope. We will widen it when we start writing records.
 - In local dev the library's loopback client is used, so no metadata file is needed. In production, `vite.config.js` generates `client-metadata.json` from `SITE_URL`, and the build fails if `SITE_URL` lacks a trailing `/`.
 - Resolve handles through `https://bsky.social`, and read profiles from Bluesky's public AppView.
 - Everything from the network is rendered with `textContent`, never `innerHTML`.

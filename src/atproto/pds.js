@@ -120,17 +120,23 @@ async function xrpc(reader, did, method, params) {
 /**
  * Sends one XRPC request and returns its JSON body. Failures become CodedErrors: NetworkError,
  * RateLimited, whatever `methodError` returns for the method's own errors, or else HttpError.
+ * An error thrown by `send` becomes NetworkError if `isNetworkError` says so (default: always);
+ * otherwise it is rethrown as is.
  *
  * @param {() => Promise<Response>} send makes the request
- * @param {{ method: string, host: string }} target the XRPC method and who serves it, for messages
+ * @param {{ method: string, host: string, isNetworkError?: (error: unknown) => boolean }} target
+ *   the XRPC method and who serves it, for messages
  * @param {(status: number, body: any) => CodedError | undefined} [methodError]
  * @returns {Promise<any>}
  */
-export async function sendXrpc(send, { method, host }, methodError) {
+export async function sendXrpc(send, { method, host, isNetworkError = () => true }, methodError) {
   let response;
   try {
     response = await send();
   } catch (cause) {
+    if (!isNetworkError(cause)) {
+      throw cause;
+    }
     throw codedError('NetworkError', `Could not reach ${host}`, { cause });
   }
   const body = await response.json().catch(() => ({}));
@@ -236,7 +242,7 @@ function isRecordIn(record, did, collection) {
  *
  * @param {Response} response
  */
-function rateLimitReset(response) {
+export function rateLimitReset(response) {
   const seconds = Number(response.headers.get('RateLimit-Reset'));
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 }

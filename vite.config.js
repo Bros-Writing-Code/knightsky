@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { OAUTH_SCOPE } from './src/atproto/scope.js';
 
 // package.json is the only place the version lives; the page footer reads it from here.
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -39,8 +40,7 @@ function clientMetadata() {
         client_name: 'Knightsky',
         client_uri: base,
         redirect_uris: [base],
-        // Sign in, and write only our own records. Keep in sync with SCOPE in src/atproto/auth.js.
-        scope: 'atproto repo:app.knightsky.game repo:app.knightsky.reject',
+        scope: OAUTH_SCOPE,
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'none',
@@ -64,6 +64,8 @@ export default defineConfig({
   // Serve the Stockfish files straight from src/bot/assets/ at /stockfish/...
   // so they aren't duplicated. The path is relative to root.
   publicDir: '../../bot/assets',
+  // OAuth's local sign-in redirects to 127.0.0.1, but "localhost" may only bind to IPv6 (::1).
+  server: { host: '127.0.0.1' },
   build: {
     // Fixed output folder, so the deploy job never cares which app is built.
     outDir: fileURLToPath(new URL('./dist', import.meta.url)),

@@ -143,6 +143,20 @@ describe('drawState (#116)', () => {
     expect(drawState(agreed, offered('1. e4 e5'))).toBe('agreed');
   });
 
+  it('only reports agreed when a standing offer backs the agreement (#133 review)', () => {
+    const agreement = (pgn) => ({ status: 'ended', termination: 'agreement', result: 'draw', pgn });
+    // They accepted while my offer stood.
+    expect(drawState(offered('1. e4 e5'), agreement('1. e4 e5'))).toBe('agreed');
+    // They claim an agreement, but I never offered: ignored.
+    expect(drawState(active('1. e4 e5'), agreement('1. e4 e5'))).toBe('none');
+    // They claim an agreement after my offer was declined by their move: ignored.
+    expect(drawState(offered('1. e4'), agreement('1. e4 e5'))).toBe('none');
+    // I accepted their standing offer.
+    expect(drawState(agreement('1. e4 e5'), offered('1. e4 e5'))).toBe('agreed');
+    // Both records say agreement (e.g. after I mirrored theirs with endFieldsFromOpponent).
+    expect(drawState(agreement('1. e4 e5'), agreement('1. e4 e5'))).toBe('agreed');
+  });
+
   it('is none once the game ended another way', () => {
     const resigned = { status: 'ended', termination: 'resignation', result: 'loss', pgn: '1. e4' };
     expect(drawState(offered('1. e4 e5'), resigned)).toBe('none');

@@ -297,7 +297,9 @@ function offerStands(offerer, other) {
  * Where a draw offer stands, from the record owner's side (#116), for the Play screen's
  * "Offer draw" / "Accept draw" buttons. Pass both records' values, e.g. from watchGames.
  *
- * - 'agreed': either record ended the game by agreement (acceptDraw() was called).
+ * - 'agreed': a draw agreement backed by the records: the opponent accepted while my offer
+ *   stood, I accepted while theirs stood, or both records say agreement. An agreement claim
+ *   without a standing offer behind it is ignored ('none'), so a record can't invent one.
  * - 'theyOffered': the opponent's offer stands; show "Accept draw" (accept with acceptDraw(),
  *   decline by moving). Wins over 'iOffered' if both offered, so the game can end.
  * - 'iOffered': my offer stands; the opponent has not answered yet.
@@ -312,8 +314,17 @@ function offerStands(offerer, other) {
 export function drawState(myValue, theirValue) {
   const agreed = (/** @type {{ status?: string, termination?: string }} */ value) =>
     value.status === 'ended' && value.termination === 'agreement';
-  if (agreed(myValue) || agreed(theirValue)) {
+  const [iAgreed, theyAgreed] = [agreed(myValue), agreed(theirValue)];
+  if (iAgreed && theyAgreed) {
     return 'agreed';
+  }
+  if (theyAgreed) {
+    // They accepted: my offer must have stood when they did.
+    return offerStands(myValue, theirValue) ? 'agreed' : 'none';
+  }
+  if (iAgreed) {
+    // I accepted: their offer must have stood.
+    return offerStands(theirValue, myValue) ? 'agreed' : 'none';
   }
   if (myValue.status === 'ended' || theirValue.status === 'ended') {
     return 'none';
@@ -331,8 +342,8 @@ export function drawState(myValue, theirValue) {
  * Pass the result to updateGame().
  *
  * The fields are the opponent's claim. Check what the board can show first: for checkmate or a
- * draw rule, gameEndFields() on the replayed state gives the same fields; for 'agreement', my own
- * offer must have stood (drawState() was 'iOffered').
+ * draw rule, gameEndFields() on the replayed state gives the same fields; for 'agreement',
+ * drawState() must return 'agreed' (it checks that my offer stood).
  *
  * @param {{ status?: string, termination?: string, result?: GameResult }} theirValue
  * @returns {GameEndFields | null}

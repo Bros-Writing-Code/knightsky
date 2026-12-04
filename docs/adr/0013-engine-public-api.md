@@ -28,7 +28,7 @@
 
 ## Context
 
-Three teams build on the engine. The UI draws the board and runs the bot, and the AT team checks every move an opponent writes to their repo. An opponent's record is untrusted input: anyone can write anything to their own repo.
+Two teams build on the engine. The UI draws the board and runs the bot, and the AT team checks every move an opponent writes to their repo. An opponent's record is untrusted input: anyone can write anything to their own repo.
 
 ADRs 0002, 0003 and 0005 settled the board, the functional style and `applyMove`. Since then the engine has gained PGN support, opponent-move checking, draw rules, material count, performance work and a Stockfish bot. This ADR records every engine decision made along the way, with its trade-off, so other teams know what they can rely on and new code stays consistent.
 

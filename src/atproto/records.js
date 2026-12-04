@@ -10,7 +10,7 @@
  * Status: the shared interface from #119. The network functions are filled in by #73 (writes),
  * #63 (createInvite) and #114 (acceptInvite); until then they reject with NotImplemented.
  */
-import { GameStatetoFEN } from '../engine/index.js';
+import { GameStatetoFEN, replayPGN } from '../engine/index.js';
 import { GAME, codedError, parseAtUri } from './pds.js';
 
 /** The query parameter of an invite link that carries the game ID. */
@@ -230,33 +230,34 @@ export function gameEndFields(state, myColor) {
 /** @type {Record<GameResult, GameResult>} The opposite result, for the other player's record. */
 const OPPOSITE_RESULT = { win: 'loss', loss: 'win', draw: 'draw' };
 
-/** Result tokens that may end PGN text; they are not moves. */
-const PGN_RESULTS = new Set(['1-0', '0-1', '1/2-1/2', '*']);
-
 /**
- * How many moves (plies) a record's PGN holds. Records written by this app use the engine's
- * canonical PGN ("1. e4 e5 2. Nf3"), so counting move tokens is enough; no replay needed.
+ * How many moves (plies) a record's PGN holds, or null if it isn't a valid game. The PGN comes
+ * from another client and is untrusted, so it is replayed with the engine, which handles tags and
+ * comments and rejects illegal moves. Replaying a game takes well under a millisecond.
  *
  * @param {string | undefined} pgn
- * @returns {number}
+ * @returns {number | null}
  */
 function plyCount(pgn) {
-  return (pgn ?? '')
-    .split(/\s+/)
-    .map((token) => token.replace(/^\d+\.+/, ''))
-    .filter((token) => token !== '' && !PGN_RESULTS.has(token)).length;
+  const replay = replayPGN(pgn ?? '');
+  return replay.ok ? replay.value.moveHistory.length : null;
 }
 
 /**
  * Whether `offerer`'s record holds a draw offer that still stands: it says `drawOffered` and the
  * other player has not moved since. Moving declines an offer, but the offerer's record keeps
- * `drawOffered` until their own next move, so the move counts tell a stale offer apart.
+ * `drawOffered` until their own next move, so the move counts tell a stale offer apart. A record
+ * whose PGN isn't a valid game can't hold a standing offer.
  *
  * @param {{ status?: string, pgn?: string }} offerer
  * @param {{ pgn?: string }} other
  */
 function offerStands(offerer, other) {
-  return offerer.status === 'drawOffered' && plyCount(other.pgn) <= plyCount(offerer.pgn);
+  if (offerer.status !== 'drawOffered') {
+    return false;
+  }
+  const [offererPlies, otherPlies] = [plyCount(offerer.pgn), plyCount(other.pgn)];
+  return offererPlies !== null && otherPlies !== null && otherPlies <= offererPlies;
 }
 
 /**
@@ -267,7 +268,8 @@ function offerStands(offerer, other) {
  * - 'theyOffered': the opponent's offer stands; show "Accept draw" (accept with acceptDraw(),
  *   decline by moving). Wins over 'iOffered' if both offered, so the game can end.
  * - 'iOffered': my offer stands; the opponent has not answered yet.
- * - 'none': no offer, an offer was declined by a move, or the game ended another way.
+ * - 'none': no offer, an offer was declined by a move, the game ended another way, or a
+ *   record's PGN isn't a valid game.
  *
  * @param {{ status?: string, termination?: string, pgn?: string }} myValue
  * @param {{ status?: string, termination?: string, pgn?: string }} theirValue

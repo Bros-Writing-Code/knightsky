@@ -139,6 +139,18 @@ describe('drawState (#116)', () => {
   it('ignores a result token at the end of the PGN', () => {
     expect(drawState(active('1. e4 *'), offered('1. e4 e5 *'))).toBe('theyOffered');
   });
+
+  it('counts real moves when another client adds tags and comments', () => {
+    // My offer stands: the opponent's record has the same two moves, plus a tag and comments.
+    // Counting words would see more "moves" there and wrongly call my offer declined.
+    const theirs = active('[Event "Casual"]\n1. e4 {Good move} e5 {Thinking about it}');
+    expect(drawState(offered('1. e4 e5'), theirs)).toBe('iOffered');
+  });
+
+  it('ignores an offer in a record whose PGN is not a valid game', () => {
+    expect(drawState(active('1. e4'), offered('1. e4 e4'))).toBe('none');
+    expect(drawState(offered('1. e4 Ke2??'), active('1. e4'))).toBe('none');
+  });
 });
 
 describe('endFieldsFromOpponent (#118)', () => {

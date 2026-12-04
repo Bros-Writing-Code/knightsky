@@ -11,7 +11,7 @@
  * metadata file is needed. When deployed, the client_id is the URL of the
  * client-metadata.json that vite.config.js generates from SITE_URL.
  */
-import { BrowserOAuthClient } from '@atproto/oauth-client-browser';
+import { BrowserOAuthClient, buildLoopbackClientId } from '@atproto/oauth-client-browser';
 
 /** Resolves handles to DIDs. The PDS is found from the DID afterwards. */
 const HANDLE_RESOLVER = 'https://bsky.social';
@@ -30,12 +30,25 @@ function getClient() {
     /** @param {string} sub @param {unknown} cause */
     onSessionDeleted: (sub, cause) => onDeleted(sub, cause),
   };
-  clientPromise ??= LOOPBACK_HOSTS.includes(location.hostname)
-    ? Promise.resolve(new BrowserOAuthClient(options))
-    : BrowserOAuthClient.load({
-        clientId: new URL(`${import.meta.env.BASE_URL}client-metadata.json`, location.origin).href,
-        ...options,
-      });
+  clientPromise ??= (
+    LOOPBACK_HOSTS.includes(location.hostname)
+      ? BrowserOAuthClient.load({
+          clientId: buildLoopbackClientId({
+            hostname: location.hostname,
+            port: location.port,
+            pathname: import.meta.env.BASE_URL,
+          }),
+          ...options,
+        })
+      : BrowserOAuthClient.load({
+          clientId: new URL(`${import.meta.env.BASE_URL}client-metadata.json`, location.origin)
+            .href,
+          ...options,
+        })
+  ).catch((error) => {
+    clientPromise = null;
+    throw error;
+  });
   return clientPromise;
 }
 

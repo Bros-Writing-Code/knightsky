@@ -5,7 +5,6 @@ import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
-import { getProfile, initAuth, signIn, signOut, onSessionDeleted } from '../../atproto/auth.js';
 import { createStockfishBot } from '../../bot/stockfish.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame } from './game.js';
@@ -320,67 +319,9 @@ setInterval(() => {
 newGameButton.addEventListener('click', startNewGame);
 startNewGame();
 
-const loginForm = /** @type {HTMLFormElement} */ (byId('login-form'));
-const accountElement = byId('account');
-const loginError = byId('login-error');
-/** @type {Awaited<ReturnType<typeof initAuth>>} */
-let session;
-
-/** @param {unknown} error */
-function showLoginError(error) {
-  loginError.textContent = `Sign in failed: ${error instanceof Error ? error.message : error}`;
+// The guest entry starts a game against the computer.
+if (new URLSearchParams(location.search).get('mode') === 'bot') {
+  /** @type {HTMLButtonElement | null} */
+  const easyBotButton = document.querySelector('[data-mode="bot"][data-level="easy"]');
+  easyBotButton?.click();
 }
-
-async function renderAccount() {
-  loginForm.hidden = Boolean(session);
-  accountElement.hidden = !session;
-  if (!session) {
-    return;
-  }
-  const did = session.sub;
-  byId('account-did').textContent = did; // shown until the profile arrives, or if the lookup fails
-  try {
-    const { displayName, handle } = await getProfile(did);
-    if (session?.sub === did) {
-      byId('account-did').textContent = displayName ? `${displayName} (@${handle})` : `@${handle}`;
-    }
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-loginForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  loginError.textContent = '';
-  try {
-    await signIn(String(new FormData(loginForm).get('handle')).trim());
-  } catch (error) {
-    showLoginError(error);
-  }
-});
-
-byId('logout').addEventListener('click', async () => {
-  try {
-    if (session) {
-      await signOut(session); // always deletes the session even on a failure.
-    }
-    session = undefined;
-  } catch (error) {
-    showLoginError(error);
-  }
-  renderAccount();
-});
-
-initAuth()
-  .then((restored) => {
-    session = restored;
-  })
-  .catch(showLoginError)
-  .finally(renderAccount);
-
-onSessionDeleted((sub) => {
-  if (session?.sub === sub) {
-    session = undefined;
-    renderAccount();
-  }
-});

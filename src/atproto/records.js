@@ -291,28 +291,18 @@ async function acceptOnce(session, invitation) {
 }
 
 /**
- * Throws InvalidRecord if `value` does not match the `collection` lexicon.
+ * Returns why `value` does not match the `collection` lexicon, or null if it does.
  *
  * @param {string} collection
  * @param {unknown} value
+ * @returns {unknown}
  */
-function assertMatchesLexicon(collection, value) {
+function lexiconError(collection, value) {
   try {
     lexicons.assertValidRecord(collection, value);
-  } catch (cause) {
-    throw codedError('InvalidRecord', `record does not match the ${collection} lexicon`, {
-      cause,
-    });
-  }
-}
-
-/** @param {string} collection @param {unknown} value */
-function matchesLexicon(collection, value) {
-  try {
-    lexicons.assertValidRecord(collection, value);
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (error) {
+    return error;
   }
 }
 
@@ -378,7 +368,7 @@ function checkInvitation(myDid, invitation) {
     value.status === 'active' &&
     value.pgn === '' &&
     value.fen === START_FEN &&
-    matchesLexicon(GAME, value);
+    lexiconError(GAME, value) === null;
   if (!parts || !isOpenInvitation) {
     throw codedError('InvalidRecord', `${invitation?.uri} is not an open invitation to you`);
   }
@@ -413,7 +403,7 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
   const accepts =
     value?.challenge?.uri === invitationUri &&
     value.opponent === challenger &&
-    matchesLexicon(GAME, value);
+    lexiconError(GAME, value) === null;
   return accepts ? { uri, cid, value } : null;
 }
 
@@ -478,7 +468,10 @@ function fnv1a(text) {
  * @returns {Promise<{ uri: string, cid: string }>}
  */
 async function createRecord(session, collection, record, rkey) {
-  assertMatchesLexicon(collection, record);
+  const cause = lexiconError(collection, record);
+  if (cause !== null) {
+    throw codedError('InvalidRecord', `record does not match the ${collection} lexicon`, { cause });
+  }
   const body = { repo: session.sub, collection, record, ...(rkey ? { rkey } : {}) };
   const { uri, cid } = await callXrpc(
     session.fetchHandler.bind(session),

@@ -11,12 +11,11 @@
  * updateGame and reject are filled in by #73 and until then reject with NotImplemented.
  */
 import { Lexicons } from '@atproto/lexicon';
-import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { GameStatetoFEN, START_FEN } from '../engine/index.js';
 import gameLexicon from './lexicons/app/knightsky/game.json';
 import rejectLexicon from './lexicons/app/knightsky/reject.json';
 import strongRefLexicon from './lexicons/com/atproto/repo/strongRef.json';
-import { DID, GAME, asCodedError, codedError, parseAtUri, rateLimitReset } from './pds.js';
+import { DID, GAME, asCodedError, codedError, parseAtUri, callXrpc } from './pds.js';
 
 // JSON imports are typed loosely (`lexicon: number`, not `1`), hence the cast.
 const lexicons = new Lexicons(
@@ -401,7 +400,9 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
   let record;
   try {
     const params = { repo: session.sub, collection: GAME, rkey };
-    record = await callPds(session, 'com.atproto.repo.getRecord', { params });
+    record = await callXrpc(session.fetchHandler.bind(session), 'com.atproto.repo.getRecord', {
+      params,
+    });
   } catch (error) {
     if (asCodedError(error).code === 'RecordNotFound') {
       return null;
@@ -479,56 +480,12 @@ function fnv1a(text) {
 async function createRecord(session, collection, record, rkey) {
   assertMatchesLexicon(collection, record);
   const body = { repo: session.sub, collection, record, ...(rkey ? { rkey } : {}) };
-  const { uri, cid } = await callPds(session, 'com.atproto.repo.createRecord', { body });
+  const { uri, cid } = await callXrpc(
+    session.fetchHandler.bind(session),
+    'com.atproto.repo.createRecord',
+    { body },
+  );
   return { uri, cid };
-}
-
-/**
- * Calls an XRPC method on the player's own PDS: a GET with `params`, or a POST of `body`.
- * Errors match pds.js's reads.
- *
- * @param {Session} session
- * @param {string} method
- * @param {{ params?: Record<string, string>, body?: unknown }} request
- * @returns {Promise<any>} the response's JSON body
- */
-async function callPds(session, method, { params, body }) {
-  const query = params ? `?${new URLSearchParams(params)}` : '';
-  const init =
-    body === undefined
-      ? {}
-      : {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body),
-        };
-  let response;
-  try {
-    response = await session.fetchHandler(`/xrpc/${method}${query}`, init);
-  } catch (cause) {
-    // The session reports connection failures as FetchRequestError; login failures (e.g. an
-    // expired session) keep their own error so the UI can ask the player to sign in again.
-    if (cause instanceof FetchRequestError) {
-      throw codedError('NetworkError', 'Could not reach your PDS', { cause });
-    }
-    throw cause;
-  }
-  const json = await response.json().catch(() => ({}));
-  if (response.ok) {
-    return json;
-  }
-  if (response.status === 429) {
-    throw codedError('RateLimited', 'Your PDS is rate limiting requests', {
-      status: 429,
-      resetAt: rateLimitReset(response),
-    });
-  }
-  if (response.status === 400 && json.error === 'RecordNotFound') {
-    throw codedError('RecordNotFound', `${method}: record not found`, { status: 400 });
-  }
-  throw codedError('HttpError', `${method} failed (${response.status})`, {
-    status: response.status,
-  });
 }
 
 function defaultSiteUrl() {

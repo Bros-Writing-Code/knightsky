@@ -164,13 +164,18 @@ describe('createInvite', () => {
 
   /** @param {Response | Error} [answer] what the PDS answers; defaults to a successful create */
   function writerAnswering(answer = Response.json({ uri: NEW_URI, cid: CID[0] })) {
-    const fetchHandler = vi.fn(async () => {
+    const fetchHandler = vi.fn(async function () {
+      // The real OAuthSession.fetchHandler reads `this`, so it fails unless called on the session.
+      if (this !== session) {
+        throw new TypeError('fetchHandler called without its session');
+      }
       if (answer instanceof Error) {
         throw answer;
       }
       return answer;
     });
-    const writer = createRecordWriter(/** @type {any} */ ({ sub: ALICE, fetchHandler }));
+    const session = { sub: ALICE, fetchHandler };
+    const writer = createRecordWriter(/** @type {any} */ (session));
     /** The JSON body of the one createRecord request. */
     const sent = () => JSON.parse(fetchHandler.mock.calls[0][1].body);
     return { writer, fetchHandler, sent };
@@ -239,17 +244,31 @@ describe('createInvite', () => {
   it.each([
     [
       'NetworkError',
+      `Could not reach the PDS for ${ALICE}`,
       new FetchRequestError(new Request('https://alice.pds.test/'), undefined, undefined, {
         cause: new TypeError('Failed to fetch'),
       }),
     ],
-    ['RateLimited', Response.json({ error: 'RateLimitExceeded' }, { status: 429 })],
-    ['HttpError', Response.json({ error: 'InvalidRequest' }, { status: 400 })],
-    ['HttpError', Response.json({ error: 'InternalServerError' }, { status: 500 })],
-  ])('rejects with %s when the PDS fails', async (code, answer) => {
+    [
+      'RateLimited',
+      `The PDS for ${ALICE} is rate limiting requests`,
+      Response.json({ error: 'RateLimitExceeded' }, { status: 429 }),
+    ],
+    [
+      'HttpError',
+      'com.atproto.repo.createRecord failed (400)',
+      Response.json({ error: 'InvalidRequest' }, { status: 400 }),
+    ],
+    [
+      'HttpError',
+      'com.atproto.repo.createRecord failed (500)',
+      Response.json({ error: 'InternalServerError' }, { status: 500 }),
+    ],
+  ])('rejects with %s when the PDS fails', async (code, message, answer) => {
     const { writer } = writerAnswering(answer);
     await expect(writer.createInvite({ opponent: BOB, color: 'white' })).rejects.toMatchObject({
       code,
+      message,
     });
   });
 
@@ -288,7 +307,11 @@ describe('acceptInvite', () => {
    */
   function pds({ mine = {}, beforeCreate = () => {}, loseResponse = false } = {}) {
     const records = new Map(Object.entries(mine));
-    const fetchHandler = vi.fn(async (path, init = {}) => {
+    const fetchHandler = vi.fn(async function (path, init = {}) {
+      // The real OAuthSession.fetchHandler reads `this`, so it fails unless called on the session.
+      if (this !== session) {
+        throw new TypeError('fetchHandler called without its session');
+      }
       const url = new URL(path, 'https://alice.pds.test');
       if (url.pathname === '/xrpc/com.atproto.repo.getRecord') {
         const { repo, collection, rkey } = Object.fromEntries(url.searchParams);
@@ -314,7 +337,8 @@ describe('acceptInvite', () => {
       }
       return Response.json({ uri: uri(ALICE, GAME, rkey), cid: CID[1] });
     });
-    const writer = createRecordWriter(/** @type {any} */ ({ sub: ALICE, fetchHandler }));
+    const session = { sub: ALICE, fetchHandler };
+    const writer = createRecordWriter(/** @type {any} */ (session));
     const writes = () =>
       fetchHandler.mock.calls.filter(([path]) => path === '/xrpc/com.atproto.repo.createRecord');
     const sent = () => JSON.parse(writes()[0][1].body);

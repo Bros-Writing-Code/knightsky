@@ -9,7 +9,7 @@
 
 - The engine is a set of **pure functions** with no runtime dependencies. Nothing modifies a game state.
 - **Untrusted input returns a `Result`**; only bugs in our own code throw.
-- **PGN is the only thing we trust and check** in a game record. FEN is for display.
+- **PGN is the source of truth** for the board; FEN, game-end claims and clocks are checked against it.
 - **Draws are automatic**: no claim step, which keeps online play simple.
 - Every speed-up was **measured** before it was kept, and correctness is checked against chess.js, perft counts and Stockfish.
 - **Stockfish stays outside the engine**, behind an adapter.

@@ -68,7 +68,7 @@ ADRs 0002, 0003 and 0005 settled the board, the functional style and `applyMove`
 | Layer    | Checks                                                                                                    |
 | :------- | :-------------------------------------------------------------------------------------------------------- |
 | Engine   | `nextMove(oldPgn, newPgn)`: earlier moves unchanged, exactly one new legal move, nothing after a final result (`1-0`, `0-1`, `1/2-1/2`) |
-| AT layer | The record's author DID, that the mover was the opponent (`update.value.color`), and that the other fields match the replayed game: FEN, game-end claims and clock (rejects with `badFEN`, `badClock`) |
+| AT layer | The record's author DID, that the mover was the opponent (`update.value.color`), and the other fields: FEN and game endings against the replayed game, draw agreements and resignations against both records, clocks against timing information (rejects with `badFEN`, `badClock`) |
 
 - PGN is the source of truth for the board. FEN and checkmate or draw-rule endings are checked against the replayed PGN. Other claims need more than the board: a draw agreement needs both records (the offer must have stood, see `drawState`), a resignation must come from the resigning player's own record, and clocks need the players' records and timing information. Nothing is trusted on its own ([ADR 0001](0001-move-record-format.md)).
 - _Trade-off:_ every update replays the whole PGN. Games are short enough that this stays in the low milliseconds.

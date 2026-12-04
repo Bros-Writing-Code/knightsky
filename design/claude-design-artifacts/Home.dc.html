@@ -13,29 +13,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#0B1220}
-a{color:#7DBBFF}a:hover{color:#B3D7FF}
-input::placeholder{color:#7F8CA6}
+body{margin:0;background:#0F0B1A}
+a{color:#B9A2FF}a:hover{color:#D8CCFF}
+input::placeholder{color:#8A7FA6}
 </style>
 </helmet>
-<div style="min-height: 1600px; width: 100%; box-sizing: border-box; background: #0B1220; color: #E8EEF7; font-family: Inter, system-ui, sans-serif">
-  <header style="border-bottom: 1px solid #1B2740">
+<div style="min-height: 1600px; width: 100%; box-sizing: border-box; background: #0F0B1A; color: #EEEAF7; font-family: Inter, system-ui, sans-serif">
+  <header style="border-bottom: 1px solid #1F1830">
     <nav style="max-width: 1280px; margin: 0 auto; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px" aria-label="Main">
-      <a href="Home.dc.html" style="display: flex; align-items: center; gap: 10px; color: #E8EEF7; text-decoration: none">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#5AA9FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21h10"></path><path d="M8 18h8l-1-5 2-2-3-6-4 1-3 4 3 1-2 7z"></path><circle cx="18.5" cy="4" r="1"></circle></svg>
+      <a href="Home.dc.html" style="display: flex; align-items: center; gap: 10px; color: #EEEAF7; text-decoration: none">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#A98BFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21h10"></path><path d="M8 18h8l-1-5 2-2-3-6-4 1-3 4 3 1-2 7z"></path><circle cx="18.5" cy="4" r="1"></circle></svg>
         <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Knightsky</span>
       </a>
       <div style="display: flex; gap: 4px; flex-wrap: wrap">
-        <a href="Game.dc.html" style="padding: 10px 14px; border-radius: 8px; color: #B4C0D4; text-decoration: none; font-size: 15px; font-weight: 500">Play</a>
-        <a href="Home.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #16223A; color: #E8EEF7; text-decoration: none; font-size: 15px; font-weight: 500">My games</a>
+        <a href="Game.dc.html" style="padding: 10px 14px; border-radius: 8px; color: #C6BEDA; text-decoration: none; font-size: 15px; font-weight: 500">Play</a>
+        <a href="Home.dc.html" style="padding: 10px 14px; border-radius: 8px; background: #201833; color: #EEEAF7; text-decoration: none; font-size: 15px; font-weight: 500">My games</a>
       </div>
       <div style="flex: 1 1 200px; display: flex; justify-content: flex-end; align-items: center; gap: 16px">
-        <label for="search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Find a player</label>
-        <div style="display: flex; align-items: center; gap: 8px; background: #121B2E; border: 1px solid #22304A; border-radius: 10px; padding: 0 12px; height: 40px; width: 260px; max-width: 100%">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9DAAC2" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-          <input id="search" type="text" placeholder="Find a player by handle" style="flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: #E8EEF7; font: inherit; font-size: 14px">
-        </div>
-        <a href="Profile.dc.html" aria-label="Your profile" style="width: 40px; height: 40px; border-radius: 50%; background: #2B4C7E; color: #E8EEF7; display: flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none; flex: none">J</a>
+        <a href="Profile.dc.html" aria-label="Your profile" style="width: 40px; height: 40px; border-radius: 50%; background: #4B3A8A; color: #EEEAF7; display: flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none; flex: none">J</a>
       </div>
     </nav>
   </header>
@@ -49,44 +44,64 @@ input::placeholder{color:#7F8CA6}
           <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #FFB08A"><span style="width: 8px; height: 8px; border-radius: 50%; background: #FF8A5C" aria-hidden="true"></span>{{liveCount}}</span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch">
-          <sc-for list="{{live}}" as="g" hint-placeholder-count="1">
-            <a href="Game.dc.html" style="flex: 2 1 520px; min-width: 0; background: #16223A; border: 1px solid #2E4A78; border-radius: 16px; padding: 20px; display: flex; flex-wrap: wrap; gap: 24px; color: #E8EEF7; text-decoration: none">
+          <div style="flex: 2 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 12px" role="group" aria-roledescription="carousel" aria-label="Live games">
+          <sc-for list="{{liveShown}}" as="g" hint-placeholder-count="1">
+            <a href="Game.dc.html" aria-label="{{g.slideLabel}}" style="flex: 1; min-width: 0; background: #201833; border: 1px solid #54409A; border-radius: 16px; padding: 20px; display: flex; flex-wrap: wrap; gap: 24px; color: #EEEAF7; text-decoration: none">
               <div style="flex: 0 1 300px; max-width: 100%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border-radius: 8px; overflow: hidden; align-self: flex-start" role="img" aria-label="{{g.boardLabel}}">
                 <sc-for list="{{g.squares}}" as="sq" hint-placeholder-count="64">
                   <div style="{{sq.style}}">{{sq.glyph}}</div>
                 </sc-for>
               </div>
               <div style="flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
-                <span style="font-size: 13px; color: #B4C0D4">{{g.control}} · move {{g.move}}</span>
-                <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #121B2E">
+                <span style="font-size: 13px; color: #C6BEDA">{{g.control}} · move {{g.move}}</span>
+                <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #181227">
                   <div style="width: 32px; height: 32px; border-radius: 50%; background: {{g.color}}; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none">{{g.initial}}</div>
                   <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
                     <strong style="font-weight: 600; font-size: 14px">{{g.name}}</strong>
-                    <span style="color: #9DAAC2; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{g.handle}}</span>
+                    <span style="color: #A89DC0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{g.handle}}</span>
                   </div>
-                  <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 22px; font-weight: 600; color: #9DAAC2">{{g.theirClock}}</span>
+                  <span style="{{g.theirClockStyle}}">{{g.theirClock}}</span>
                 </div>
-                <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #121B2E; border: 1px solid #5AA9FF">
-                  <div style="width: 32px; height: 32px; border-radius: 50%; background: #2B4C7E; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none">J</div>
+                <div style="{{g.youRowStyle}}">
+                  <div style="width: 32px; height: 32px; border-radius: 50%; background: #4B3A8A; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none">J</div>
                   <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
                     <strong style="font-weight: 600; font-size: 14px">You</strong>
-                    <span style="color: #B3D7FF; font-size: 12px">{{g.status}}</span>
+                    <span style="color: {{g.statusColor}}; font-size: 12px">{{g.status}}</span>
                   </div>
-                  <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 22px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #5AA9FF; color: #06101F">{{g.yourClock}}</span>
+                  <span style="{{g.yourClockStyle}}">{{g.yourClock}}</span>
                 </div>
-                <span style="margin-top: auto; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 10px; background: #5AA9FF; color: #06101F; font-weight: 600">Back to the board</span>
+                <span style="margin-top: auto; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 10px; background: #A98BFF; color: #120A24; font-weight: 600">Back to the board</span>
               </div>
             </a>
           </sc-for>
-            <div style="background: #121B2E; border: 1px solid #22304A; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1 1 240px">
+          <sc-if value="{{multiLive}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; align-items: center; justify-content: center; gap: 14px">
+              <button type="button" onClick="{{prevLive}}" aria-label="Previous live game" style="width: 44px; height: 44px; border-radius: 50%; border: 1px solid #6E6285; background: #181227; color: #EEEAF7; cursor: pointer; display: flex; align-items: center; justify-content: center">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+              </button>
+              <div style="display: flex; align-items: center; gap: 4px">
+                <sc-for list="{{liveDots}}" as="d" hint-placeholder-count="2">
+                  <button type="button" onClick="{{d.pick}}" aria-label="{{d.label}}" aria-current="{{d.current}}" style="width: 28px; height: 28px; border: 0; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center">
+                    <span style="{{d.dotStyle}}" aria-hidden="true"></span>
+                  </button>
+                </sc-for>
+              </div>
+              <button type="button" onClick="{{nextLive}}" aria-label="Next live game" style="width: 44px; height: 44px; border-radius: 50%; border: 1px solid #6E6285; background: #181227; color: #EEEAF7; cursor: pointer; display: flex; align-items: center; justify-content: center">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+              </button>
+              <span style="font-size: 13px; color: #A89DC0; min-width: 48px">{{livePos}}</span>
+            </div>
+          </sc-if>
+          </div>
+            <div style="background: #181227; border: 1px solid #2C2242; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; flex: 1 1 240px">
               <h3 style="margin: 0; padding: 4px 4px 0; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700">Start a game</h3>
-              <button type="button" onClick="{{openChallenge}}" style="flex: 1; min-height: 120px; border-radius: 10px; border: 0; background: #5AA9FF; color: #06101F; font: inherit; text-align: left; cursor: pointer; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 6px">
+              <button type="button" onClick="{{openChallenge}}" style="flex: 1; min-height: 120px; border-radius: 10px; border: 0; background: #A98BFF; color: #120A24; font: inherit; text-align: left; cursor: pointer; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 6px">
                 <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"></path><path d="M19 8v6"></path><path d="M16 11h6"></path></svg>
                 
                 <strong style="font-size: 17px; font-weight: 600">Challenge a player</strong>
               </button>
-              <a href="Game.dc.html" style="flex: 1; min-height: 120px; border-radius: 10px; border: 1px solid #33456A; background: #16223A; color: #E8EEF7; text-decoration: none; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px">
-                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#5AA9FF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="2"></rect><path d="M12 3v4"></path><circle cx="9.5" cy="12.5" r="1"></circle><circle cx="14.5" cy="12.5" r="1"></circle><path d="M9.5 16h5"></path></svg>
+              <a href="Game.dc.html" style="flex: 1; min-height: 120px; border-radius: 10px; border: 1px solid #6E6285; background: #201833; color: #EEEAF7; text-decoration: none; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#A98BFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="14" height="12" rx="2"></rect><path d="M12 3v4"></path><circle cx="9.5" cy="12.5" r="1"></circle><circle cx="14.5" cy="12.5" r="1"></circle><path d="M9.5 16h5"></path></svg>
                 <strong style="font-size: 17px; font-weight: 600">Play the computer</strong>
                 
               </a>
@@ -97,11 +112,11 @@ input::placeholder{color:#7F8CA6}
       <section style="display: flex; flex-direction: column; gap: 16px" aria-labelledby="corr-title">
         <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap">
           <h2 id="corr-title" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Correspondence</h2>
-          
+          <span style="font-size: 13px; color: #A89DC0">{{corrCount}} · your move first</span>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px">
-          <sc-for list="{{corr}}" as="g" hint-placeholder-count="5">
-            <a href="Game.dc.html" style="background: #121B2E; border: 1px solid {{g.border}}; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; color: #E8EEF7; text-decoration: none; min-width: 0">
+        <div role="list" aria-label="Correspondence games" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(max(180px, calc((100% - 56px) / 5)), 1fr)); gap: 14px">
+          <sc-for list="{{corrPage}}" as="g" hint-placeholder-count="5">
+            <a href="Game.dc.html" role="listitem" style="background: #181227; border: 1px solid {{g.border}}; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; color: #EEEAF7; text-decoration: none; min-width: 0">
               <div style="width: 100%; aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); border-radius: 6px; overflow: hidden" role="img" aria-label="{{g.boardLabel}}">
                 <sc-for list="{{g.squares}}" as="sq" hint-placeholder-count="64">
                   <div style="{{sq.style}}">{{sq.glyph}}</div>
@@ -111,19 +126,26 @@ input::placeholder{color:#7F8CA6}
                 <div style="width: 32px; height: 32px; border-radius: 50%; background: {{g.color}}; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px; flex: none">{{g.initial}}</div>
                 <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
                   <strong style="font-weight: 600; font-size: 14px">{{g.name}}</strong>
-                  <span style="color: #9DAAC2; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{g.last}}</span>
+                  <span style="color: #A89DC0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{g.last}}</span>
                 </div>
               </div>
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px">
+              <div style="display: flex; align-items: center; gap: 8px; font-size: 13px">
                 <span style="font-weight: 600; padding: 4px 9px; border-radius: 999px; background: {{g.badgeBg}}; color: {{g.badgeFg}}">{{g.status}}</span>
-                <span style="display: flex; align-items: center; gap: 5px; color: {{g.timeColor}}; font-weight: {{g.timeWeight}}">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
-                  {{g.left}}
-                </span>
               </div>
             </a>
           </sc-for>
         </div>
+        <sc-if value="{{corrMulti}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; align-items: center; justify-content: center; gap: 14px">
+            <button type="button" onClick="{{prevCorr}}" aria-label="Previous page of correspondence games" style="width: 44px; height: 44px; border-radius: 50%; border: 1px solid #6E6285; background: #181227; color: #EEEAF7; cursor: pointer; display: flex; align-items: center; justify-content: center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+            </button>
+            <span aria-live="polite" style="font-size: 13px; color: #A89DC0; min-width: 96px; text-align: center">{{corrPos}}</span>
+            <button type="button" onClick="{{nextCorr}}" aria-label="Next page of correspondence games" style="width: 44px; height: 44px; border-radius: 50%; border: 1px solid #6E6285; background: #181227; color: #EEEAF7; cursor: pointer; display: flex; align-items: center; justify-content: center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+            </button>
+          </div>
+        </sc-if>
       </section>
     </div>
 
@@ -135,7 +157,7 @@ input::placeholder{color:#7F8CA6}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"challengeOpen":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":1600}}'>
+<script type="text/x-dc" data-dc-script data-props='{"challengeOpen":{"editor":"boolean","default":false},"liveGames":{"editor":"int","min":1,"max":3,"default":1},"$preview":{"width":1440,"height":1600}}'>
 class Component extends DCLogic {
   board(fen, size, lastMove) {
     const glyph = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
@@ -152,7 +174,7 @@ class Component extends DCLogic {
     return out.map((s) => {
       const name = 'abcdefgh'[s.c] + (8 - s.r);
       const light = (s.r + s.c) % 2 === 0;
-      let bg = light ? '#DCE6F0' : '#6B8FB3';
+      let bg = light ? '#E6E0F2' : '#7D6AAE';
       if (lastMove.includes(name)) bg = light ? '#F2E3A6' : '#C9B45E';
       const white = s.p && s.p === s.p.toUpperCase();
       const color = white ? '#FFFFFF' : '#111827';
@@ -164,35 +186,67 @@ class Component extends DCLogic {
     });
   }
   renderVals() {
-    const live = [
-      { initial: 'K', color: '#3D5A99', name: 'Kai Mercer', handle: '@kaimercer.bsky.social', control: 'Blitz · 5 min + 3 sec', move: 18, theirClock: '4:12', yourClock: '3:41', status: 'Your move · clock running', fen: 'r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP1B2/2N1PN2/PP3PPP/R2QKB1R', lm: ['g8', 'f6'] }
-    ].map((g) => ({ ...g, squares: this.board(g.fen, 30, g.lm), boardLabel: 'Live position against ' + g.name }));
-    const corrRaw = [
-      { initial: 'A', color: '#6B4E9E', name: 'Ana Ruiz', last: 'Played Nc6 · 2 h ago', mine: true, hoursLeft: 46, fen: 'r1bq1rk1/pp2bppp/2n2n2/2pp4/3P4/2N1PN2/PP2BPPP/R1BQ1RK1', lm: ['b8', 'c6'] },
-      { initial: 'T', color: '#8A5A2B', name: 'Theo Park', last: 'Played a6 · 15 h ago', mine: true, hoursLeft: 9, fen: 'rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R', lm: ['a7', 'a6'] },
-      { initial: 'L', color: '#4D7A2F', name: 'Lena Vos', last: 'You played Bf4 · 8 h ago', mine: false, hoursLeft: 64, fen: 'rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/5N2/PPP1PPPP/RN1QKB1R', lm: ['c1', 'f4'] },
-      { initial: 'R', color: '#2F6A7A', name: 'Rin Okada', last: 'Played Bf5 · yesterday', mine: true, hoursLeft: 52, fen: 'rn1qkbnr/pp2pppp/2p5/3pPb2/3P4/8/PPP2PPP/RNBQKBNR', lm: ['c8', 'f5'] },
-      { initial: 'S', color: '#7A2F4F', name: 'Sam Idowu', last: 'You played Bc4 · 3 days ago', mine: false, hoursLeft: 96, fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', lm: ['f1', 'c4'] }
+    const livePool = [
+      { initial: 'K', color: '#3D5A99', name: 'Kai Mercer', handle: '@kaimercer.bsky.social', control: 'Blitz · 5 min + 3 sec', move: 18, theirClock: '4:12', yourClock: '3:41', mine: true, fen: 'r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP1B2/2N1PN2/PP3PPP/R2QKB1R', lm: ['g8', 'f6'] },
+      { initial: 'M', color: '#8A3D6B', name: 'Maya Chen', handle: '@mayachen.bsky.social', control: 'Rapid · 10 min + 5 sec', move: 11, theirClock: '8:47', yourClock: '9:20', mine: false, fen: 'r1bqk2r/pp2bppp/2nppn2/8/3NP3/2N1B3/PPP1BPPP/R2QK2R', lm: ['f8', 'e7'] },
+      { initial: 'O', color: '#346A5D', name: 'Omar Haddad', handle: '@omarh.bsky.social', control: 'Bullet · 1 min + 1 sec', move: 24, theirClock: '0:31', yourClock: '0:38', mine: true, fen: '2r2rk1/pp3ppp/2n1pn2/q2p4/3P4/P1PBPN2/5PPP/R2Q1RK1', lm: ['c8', 'c2'] }
     ];
-    const fmt = (h) => h < 24 ? h + ' h left' : Math.floor(h / 24) + 'd ' + (h % 24) + 'h left';
+    const n = Math.max(1, Math.min(3, Number(this.props.liveGames ?? 1)));
+    const idx = Math.min((this.state && this.state.liveIdx) || 0, n - 1);
+    const mono = "font-family:'JetBrains Mono',ui-monospace,monospace;font-size:22px;font-weight:600;padding:2px 8px;border-radius:6px;";
+    const live = livePool.slice(0, n).map((g, i) => ({
+      ...g,
+      status: g.mine ? 'Your move · clock running' : 'Waiting for their move',
+      statusColor: g.mine ? '#D8CCFF' : '#A89DC0',
+      youRowStyle: 'display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#181227;border:1px solid ' + (g.mine ? '#A98BFF' : 'transparent'),
+      yourClockStyle: mono + (g.mine ? 'background:#A98BFF;color:#120A24;' : 'background:transparent;color:#A89DC0;'),
+      theirClockStyle: mono + (g.mine ? 'background:transparent;color:#A89DC0;' : 'background:#EEEAF7;color:#120A24;'),
+      slideLabel: 'Live game ' + (i + 1) + ' of ' + n + ' against ' + g.name,
+      squares: this.board(g.fen, 30, g.lm), boardLabel: 'Live position against ' + g.name
+    }));
+    const go = (i) => this.setState({ liveIdx: (i + n) % n });
+    const liveDots = live.map((g, i) => ({
+      label: 'Show game against ' + g.name, current: i === idx ? 'true' : 'false', pick: () => go(i),
+      dotStyle: 'display:block;height:8px;border-radius:999px;transition:width .2s;' + (i === idx ? 'width:22px;background:#A98BFF;' : 'width:8px;background:#6E6285;')
+    }));
+    const corrRaw = [
+      { initial: 'A', color: '#6B4E9E', name: 'Ana Ruiz', last: 'Played Nc6 · 2 h ago', mine: true, waitedH: 2, fen: 'r1bq1rk1/pp2bppp/2n2n2/2pp4/3P4/2N1PN2/PP2BPPP/R1BQ1RK1', lm: ['b8', 'c6'] },
+      { initial: 'T', color: '#8A5A2B', name: 'Theo Park', last: 'Played a6 · 15 h ago', mine: true, waitedH: 15, fen: 'rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R', lm: ['a7', 'a6'] },
+      { initial: 'L', color: '#436B28', name: 'Lena Vos', last: 'You played Bf4 · 8 h ago', mine: false, waitedH: 8, fen: 'rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/5N2/PPP1PPPP/RN1QKB1R', lm: ['c1', 'f4'] },
+      { initial: 'R', color: '#2F6A7A', name: 'Rin Okada', last: 'Played Bf5 · yesterday', mine: true, waitedH: 26, fen: 'rn1qkbnr/pp2pppp/2p5/3pPb2/3P4/8/PPP2PPP/RNBQKBNR', lm: ['c8', 'f5'] },
+      { initial: 'S', color: '#7A2F4F', name: 'Sam Idowu', last: 'You played Bc4 · 3 days ago', mine: false, waitedH: 72, fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R', lm: ['f1', 'c4'] },
+      { initial: 'N', color: '#3D5A99', name: 'Noah Bell', last: 'Played e5 · 4 days ago', mine: true, waitedH: 96, fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR', lm: ['e7', 'e5'] },
+      { initial: 'P', color: '#8A3D6B', name: 'Priya Nair', last: 'You played Nf3 · 1 h ago', mine: false, waitedH: 1, fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R', lm: ['g1', 'f3'] },
+      { initial: 'E', color: '#346A5D', name: 'Elif Kaya', last: 'Played Nf6 · 6 h ago', mine: true, waitedH: 6, fen: 'rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR', lm: ['g8', 'f6'] }
+    ];
     const corr = corrRaw
-      .sort((x, y) => (y.mine - x.mine) || (x.hoursLeft - y.hoursLeft))
-      .map((g) => {
-        const urgent = g.mine && g.hoursLeft < 24;
-        return {
-          ...g,
-          status: g.mine ? 'Your move' : 'Their move',
-          badgeBg: g.mine ? '#1E3A64' : '#1B2740', badgeFg: g.mine ? '#B3D7FF' : '#B4C0D4',
-          left: g.mine ? fmt(g.hoursLeft) : 'They have ' + fmt(g.hoursLeft).replace(' left', ''),
-          timeColor: urgent ? '#FFB08A' : '#9DAAC2', timeWeight: urgent ? '600' : '400',
-          border: urgent ? '#7A4A36' : '#22304A',
-          squares: this.board(g.fen, 20, g.lm), boardLabel: 'Current position against ' + g.name
-        };
-      });
+      .sort((x, y) => (y.mine - x.mine) || (y.waitedH - x.waitedH))
+      .map((g) => ({
+        ...g,
+        status: g.mine ? 'Your move' : 'Their move',
+        badgeBg: g.mine ? '#352663' : '#1F1830', badgeFg: g.mine ? '#D8CCFF' : '#C6BEDA',
+        border: '#2C2242',
+        squares: this.board(g.fen, 20, g.lm), boardLabel: 'Current position against ' + g.name
+      }));
+    const per = 5;
+    const cPages = Math.max(1, Math.ceil(corr.length / per));
+    const cPage = Math.min((this.state && this.state.corrPage) || 0, cPages - 1);
     const open = (this.state && this.state.challengeOpen !== undefined) ? this.state.challengeOpen : (this.props.challengeOpen ?? false);
     return {
       live, corr,
-      liveCount: live.length === 1 ? '1 game' : live.length + ' games',
+      corrCount: corr.length + ' games',
+      corrPage: corr.slice(cPage * per, cPage * per + per),
+      corrMulti: cPages > 1,
+      corrPos: (cPage * per + 1) + '–' + Math.min(corr.length, cPage * per + per) + ' of ' + corr.length,
+      prevCorr: () => this.setState({ corrPage: (cPage - 1 + cPages) % cPages }),
+      nextCorr: () => this.setState({ corrPage: (cPage + 1) % cPages }),
+      liveShown: [live[idx]],
+      multiLive: n > 1,
+      liveDots,
+      livePos: (idx + 1) + ' of ' + n,
+      prevLive: () => go(idx - 1),
+      nextLive: () => go(idx + 1),
+      liveCount: n === 1 ? '1 game' : n + ' games',
       challengeOpen: open,
       openChallenge: () => this.setState({ challengeOpen: true }),
       closeChallenge: () => this.setState({ challengeOpen: false })

@@ -1,4 +1,4 @@
-import { Lexicons } from '@atproto/lexicon';
+import { Lexicons, ValidationError } from '@atproto/lexicon';
 import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
@@ -461,6 +461,29 @@ describe('acceptInvite', () => {
     const { writer, records } = pds({ mine: { [ACCEPT_RKEY]: other } });
     await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'HttpError' });
     expect(records.get(ACCEPT_RKEY)).toBe(other);
+  });
+
+  it.each([
+    ['names another opponent', acceptance({ opponent: CAROL })],
+    ['fails the lexicon', acceptance({ clock: { initialMs: 1000, incrementMs: 0 } })],
+  ])(
+    'does not return a record at that key that points at this invitation but %s',
+    async (_name, mine) => {
+      const { writer, records } = pds({ mine: { [ACCEPT_RKEY]: mine } });
+      await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'HttpError' });
+      expect(records.get(ACCEPT_RKEY)).toBe(mine);
+    },
+  );
+
+  it("keeps the lexicon's reason when the acceptance it would write is invalid", async () => {
+    const { writer, records } = pds();
+    const error = await writer.acceptInvite(invitation({}, { cid: 'abc' })).catch((e) => e);
+    expect(error).toMatchObject({
+      code: 'InvalidRecord',
+      message: `record does not match the ${GAME} lexicon`,
+    });
+    expect(error.cause).toBeInstanceOf(ValidationError);
+    expect(records.size).toBe(0);
   });
 
   it('returns the acceptance another tab wrote first', async () => {

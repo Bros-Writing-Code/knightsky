@@ -130,6 +130,7 @@ function xrpc(reader, did, method, params) {
  */
 export async function callXrpc(handler, method, { params, body } = {}) {
   const query = params ? `?${new URLSearchParams(params)}` : '';
+  // XRPC sends reads (queries) as GET and writes (procedures) as POST with a JSON body.
   const init =
     body === undefined
       ? {}
@@ -138,31 +139,45 @@ export async function callXrpc(handler, method, { params, body } = {}) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body),
         };
-  const { repo, collection, rkey } = params ?? body ?? {};
+  const target = params ?? body ?? {};
   let response;
   try {
     response = await handler(`/xrpc/${method}${query}`, init);
   } catch (cause) {
     if (cause instanceof FetchRequestError) {
-      throw codedError('NetworkError', `Could not reach the PDS for ${repo}`, { cause });
+      throw codedError('NetworkError', `Could not reach the PDS for ${target.repo}`, { cause });
     }
     throw cause;
   }
   const json = await response.json().catch(() => ({}));
-  if (response.ok) {
-    return json;
+  if (!response.ok) {
+    throw responseError(response, json, method, target);
   }
+  return json;
+}
+
+/**
+ * The CodedError for an XRPC error response: RateLimited, RecordNotFound or HttpError.
+ *
+ * @param {Response} response
+ * @param {{ error?: string }} json the response's JSON body
+ * @param {string} method full XRPC method NSID
+ * @param {{ repo?: unknown, collection?: unknown, rkey?: unknown }} target the record the call
+ *   was about, from its params or body
+ * @returns {CodedError}
+ */
+function responseError(response, json, method, { repo, collection, rkey }) {
   if (response.status === 429) {
-    throw codedError('RateLimited', `The PDS for ${repo} is rate limiting requests`, {
+    return codedError('RateLimited', `The PDS for ${repo} is rate limiting requests`, {
       status: 429,
       resetAt: rateLimitReset(response),
     });
   }
   if (response.status === 400 && json.error === 'RecordNotFound') {
     const uri = `at://${repo}/${collection}/${rkey}`;
-    throw codedError('RecordNotFound', `${uri} does not exist`, { status: 400, uri });
+    return codedError('RecordNotFound', `${uri} does not exist`, { status: 400, uri });
   }
-  throw codedError('HttpError', `${method} failed (${response.status})`, {
+  return codedError('HttpError', `${method} failed (${response.status})`, {
     status: response.status,
   });
 }

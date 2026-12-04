@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { Lexicons, ValidationError } from '@atproto/lexicon';
+import { FetchRequestError } from '@atproto/oauth-client-browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
+import gameLexicon from '../lexicons/app/knightsky/game.json';
+import strongRefLexicon from '../lexicons/com/atproto/repo/strongRef.json';
 import {
   createRecordWriter,
   drawState,
@@ -8,7 +12,7 @@ import {
   inviteLink,
   parseInviteLink,
 } from '../records.js';
-import { ALICE, BOB, CID, GAME, REJECT, game, uri } from './fakes.js';
+import { AFTER_E4, ALICE, BOB, CAROL, CID, GAME, REJECT, START_FEN, game, uri } from './fakes.js';
 
 const GAME_URI = uri(ALICE, GAME, '3m2aaaaaaaa22');
 const SITE = 'https://bros-writing-code.github.io/knightsky/';
@@ -198,7 +202,7 @@ describe('endFieldsFromOpponent (#118)', () => {
 describe('createRecordWriter', () => {
   const session = /** @type {any} */ ({ sub: ALICE });
 
-  it.each(['createInvite', 'acceptInvite', 'updateGame', 'reject'])(
+  it.each(['updateGame', 'reject'])(
     '%s rejects with NotImplemented until it is built',
     async (name) => {
       await expect(createRecordWriter(session)[name]()).rejects.toMatchObject({
@@ -265,5 +269,424 @@ describe('createRecordWriter', () => {
   it('postMove passes the clock through in timed games', async () => {
     const clock = { initialMs: 60000, incrementMs: 0, remainingMs: 59000, movedAt: 'now' };
     expect(await postMove('', 'e2e4', 'white', clock)).toMatchObject({ clock });
+  });
+});
+
+describe('createInvite', () => {
+  const lexicons = new Lexicons(/** @type {any} */ ([strongRefLexicon, gameLexicon]));
+  const NEW_URI = uri(ALICE, GAME, '3m2bbbbbbbb22');
+
+  /** @param {Response | Error} [answer] what the PDS answers; defaults to a successful create */
+  function writerAnswering(answer = Response.json({ uri: NEW_URI, cid: CID[0] })) {
+    const fetchHandler = vi.fn(async function () {
+      // The real OAuthSession.fetchHandler reads `this`, so it fails unless called on the session.
+      if (this !== session) {
+        throw new TypeError('fetchHandler called without its session');
+      }
+      if (answer instanceof Error) {
+        throw answer;
+      }
+      return answer;
+    });
+    const session = { sub: ALICE, fetchHandler };
+    const writer = createRecordWriter(/** @type {any} */ (session));
+    /** The JSON body of the one createRecord request. */
+    const sent = () => JSON.parse(fetchHandler.mock.calls[0][1].body);
+    return { writer, fetchHandler, sent };
+  }
+
+  // inviteLink() builds on the page's location, which Node doesn't have.
+  beforeEach(() => vi.stubGlobal('location', new URL(SITE)));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('writes an untimed invitation to my own repo', async () => {
+    const { writer, fetchHandler, sent } = writerAnswering();
+    const written = await writer.createInvite({ opponent: BOB, color: 'black' });
+
+    const [path, init] = fetchHandler.mock.calls[0];
+    expect(path).toBe('/xrpc/com.atproto.repo.createRecord');
+    expect(init.method).toBe('POST');
+    expect(sent()).toEqual({ repo: ALICE, collection: GAME, record: written.value });
+    expect(written.value).toEqual({
+      $type: GAME,
+      opponent: BOB,
+      color: 'black',
+      pgn: '',
+      fen: START_FEN,
+      status: 'active',
+    });
+    expect(() => lexicons.assertValidRecord(GAME, written.value)).not.toThrow();
+  });
+
+  it('returns the URI, CID and a link that opens the invitation', async () => {
+    const { writer } = writerAnswering();
+    const written = await writer.createInvite({ opponent: BOB, color: 'white' });
+    expect(written).toMatchObject({ uri: NEW_URI, cid: CID[0] });
+    expect(parseInviteLink(written.link)).toBe(NEW_URI);
+  });
+
+  it('starts a timed game with the full initial time', async () => {
+    const { writer } = writerAnswering();
+    const clock = { initialMs: 300000, incrementMs: 2000 };
+    const { value } = await writer.createInvite({ opponent: BOB, color: 'white', clock });
+    expect(value.clock).toEqual({ ...clock, remainingMs: 300000 });
+    expect(() => lexicons.assertValidRecord(GAME, value)).not.toThrow();
+  });
+
+  /** @param {number} initialMs @param {number} incrementMs */
+  const timed = (initialMs, incrementMs) => ({
+    opponent: BOB,
+    color: 'white',
+    clock: { initialMs, incrementMs },
+  });
+
+  it('allows a timed game with no increment', async () => {
+    const { writer } = writerAnswering();
+    const { value } = await writer.createInvite(timed(60000, 0));
+    expect(value.clock).toEqual({ initialMs: 60000, incrementMs: 0, remainingMs: 60000 });
+  });
+
+  // The messages show the check in checkTerms caught it, not the later lexicon check.
+  const BAD_CLOCK = 'clock needs integer initialMs >= 1 and incrementMs >= 0';
+  it.each([
+    [
+      'an opponent that is not a DID',
+      { opponent: 'bob.bsky.social', color: 'white' },
+      'opponent must be a DID, got bob.bsky.social',
+    ],
+    [
+      'myself as the opponent',
+      { opponent: ALICE, color: 'white' },
+      'a game needs two different players',
+    ],
+    [
+      'an unknown color',
+      { opponent: BOB, color: 'random' },
+      'color must be white or black, got random',
+    ],
+    ['no initial time', timed(0, 0), BAD_CLOCK],
+    ['a fractional initial time', timed(1000.5, 0), BAD_CLOCK],
+    ['a negative increment', timed(1000, -1), BAD_CLOCK],
+    ['a fractional increment', timed(1000, 0.5), BAD_CLOCK],
+    ['an unsafe initial time', timed(1e20, 0), BAD_CLOCK],
+    ['an unsafe increment', timed(1000, 1e20), BAD_CLOCK],
+  ])('refuses %s without writing', async (_name, invite, message) => {
+    const { writer, fetchHandler } = writerAnswering();
+    await expect(writer.createInvite(/** @type {any} */ (invite))).rejects.toMatchObject({
+      code: 'InvalidRecord',
+      message,
+    });
+    expect(fetchHandler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'NetworkError',
+      `Could not reach the PDS for ${ALICE}`,
+      new FetchRequestError(new Request('https://alice.pds.test/'), undefined, undefined, {
+        cause: new TypeError('Failed to fetch'),
+      }),
+    ],
+    [
+      'RateLimited',
+      `The PDS for ${ALICE} is rate limiting requests`,
+      Response.json({ error: 'RateLimitExceeded' }, { status: 429 }),
+    ],
+    [
+      'HttpError',
+      'com.atproto.repo.createRecord failed (400)',
+      Response.json({ error: 'InvalidRequest' }, { status: 400 }),
+    ],
+    [
+      'HttpError',
+      'com.atproto.repo.createRecord failed (500)',
+      Response.json({ error: 'InternalServerError' }, { status: 500 }),
+    ],
+  ])('rejects with %s when the PDS fails', async (code, message, answer) => {
+    const { writer } = writerAnswering(answer);
+    await expect(writer.createInvite({ opponent: BOB, color: 'white' })).rejects.toMatchObject({
+      code,
+      message,
+    });
+  });
+
+  it('passes login errors through so the UI can ask the player to sign in again', async () => {
+    const expired = Object.assign(new Error('Token refresh failed'), { name: 'TokenRefreshError' });
+    const { writer } = writerAnswering(expired);
+    await expect(writer.createInvite({ opponent: BOB, color: 'white' })).rejects.toBe(expired);
+  });
+});
+
+describe('acceptInvite', () => {
+  const lexicons = new Lexicons(/** @type {any} */ ([strongRefLexicon, gameLexicon]));
+  // Bob invited Alice, the signed-in player. Her acceptance's key is one microsecond after the
+  // invitation's, with a clock ID from Bob's DID (computed independently of records.js).
+  const INVITATION_URI = uri(BOB, GAME, '3m2aaaaaaaa22');
+  const ACCEPT_RKEY = '3m2aaaaaaabgb';
+  const MY_ACCEPT = uri(ALICE, GAME, ACCEPT_RKEY);
+  const invitation = (overrides = {}, record = {}) => ({
+    uri: INVITATION_URI,
+    cid: CID[0],
+    value: game({ opponent: ALICE, color: 'white', ...overrides }),
+    ...record,
+  });
+  const acceptance = (overrides = {}) =>
+    game({
+      opponent: BOB,
+      color: 'black',
+      challenge: { uri: INVITATION_URI, cid: CID[0] },
+      ...overrides,
+    });
+
+  /**
+   * A session whose PDS holds Alice's game records by record key, starting with `mine`.
+   * createRecord refuses a key that is taken. `beforeCreate` runs first, e.g. to let another tab
+   * win the race; `loseResponse` stores the record but fails the request.
+   */
+  function pds({ mine = {}, beforeCreate = () => {}, loseResponse = false } = {}) {
+    const records = new Map(Object.entries(mine));
+    const fetchHandler = vi.fn(async function (path, init = {}) {
+      // The real OAuthSession.fetchHandler reads `this`, so it fails unless called on the session.
+      if (this !== session) {
+        throw new TypeError('fetchHandler called without its session');
+      }
+      const url = new URL(path, 'https://alice.pds.test');
+      if (url.pathname === '/xrpc/com.atproto.repo.getRecord') {
+        const { repo, collection, rkey } = Object.fromEntries(url.searchParams);
+        const value = repo === ALICE && collection === GAME ? records.get(rkey) : undefined;
+        return value
+          ? Response.json({ uri: uri(ALICE, GAME, rkey), cid: CID[2], value })
+          : Response.json({ error: 'RecordNotFound' }, { status: 400 });
+      }
+      const { repo, collection, rkey, record } = JSON.parse(init.body);
+      beforeCreate(records);
+      if (repo !== ALICE || collection !== GAME) {
+        return Response.json({ error: 'InvalidRequest' }, { status: 400 });
+      }
+      if (records.has(rkey)) {
+        // What the PDS answers when the key is taken: its MST refuses the write.
+        return Response.json({ error: 'InternalServerError' }, { status: 500 });
+      }
+      records.set(rkey, record);
+      if (loseResponse) {
+        throw new FetchRequestError(new Request(url), undefined, undefined, {
+          cause: new TypeError('Failed to fetch'),
+        });
+      }
+      return Response.json({ uri: uri(ALICE, GAME, rkey), cid: CID[1] });
+    });
+    const session = { sub: ALICE, fetchHandler };
+    const writer = createRecordWriter(/** @type {any} */ (session));
+    const writes = () =>
+      fetchHandler.mock.calls.filter(([path]) => path === '/xrpc/com.atproto.repo.createRecord');
+    const sent = () => JSON.parse(writes()[0][1].body);
+    return { writer, fetchHandler, records, writes, sent };
+  }
+
+  it('writes my side of the game at its acceptance key, pointing at the invitation', async () => {
+    const { writer, sent } = pds();
+    const written = await writer.acceptInvite(invitation());
+
+    expect(written).toEqual({ uri: MY_ACCEPT, cid: CID[1], value: sent().record });
+    expect(sent()).toMatchObject({ repo: ALICE, collection: GAME, rkey: ACCEPT_RKEY });
+    expect(written.value).toEqual({
+      $type: GAME,
+      opponent: BOB,
+      color: 'black',
+      pgn: '',
+      fen: START_FEN,
+      status: 'active',
+      challenge: { uri: INVITATION_URI, cid: CID[0] },
+    });
+    expect(() => lexicons.assertValidRecord(GAME, written.value)).not.toThrow();
+  });
+
+  it('gives two challengers whose invitations share a key different acceptance keys', async () => {
+    const { writer, records } = pds();
+    const fromBob = await writer.acceptInvite(invitation());
+    const fromCarol = await writer.acceptInvite(
+      invitation({}, { uri: uri(CAROL, GAME, '3m2aaaaaaaa22') }),
+    );
+    expect(fromBob.uri).toBe(MY_ACCEPT);
+    expect(fromCarol.uri).toBe(uri(ALICE, GAME, '3m2aaaaaaabph'));
+    expect(records.size).toBe(2);
+  });
+
+  it.each(['3m2aaaaaaaa22', '3m2aaaaaaaazz', '3m2zzzzzzzzzz', '2222222222222'])(
+    'puts the acceptance of %s in a valid key that sorts after it',
+    async (inviteKey) => {
+      const { writer, sent } = pds();
+      await writer.acceptInvite(invitation({}, { uri: uri(BOB, GAME, inviteKey) }));
+      expect(sent().rkey).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
+      expect(sent().rkey > inviteKey).toBe(true);
+    },
+  );
+
+  it("copies the invitation's clock settings with the full time left", async () => {
+    const { writer } = pds();
+    const clock = {
+      initialMs: 300000,
+      incrementMs: 2000,
+      remainingMs: 1,
+      movedAt: '2026-12-02T10:00:00.000Z',
+    };
+    const { value } = await writer.acceptInvite(invitation({ color: 'black', clock }));
+    expect(value.color).toBe('white');
+    expect(value.clock).toEqual({ initialMs: 300000, incrementMs: 2000, remainingMs: 300000 });
+    expect(() => lexicons.assertValidRecord(GAME, value)).not.toThrow();
+  });
+
+  it.each([
+    ['an invitation to someone else', invitation({ opponent: CAROL })],
+    ['an acceptance', invitation({ challenge: { uri: uri(CAROL, GAME, 'x'), cid: CID[3] } })],
+    ['a game with moves', invitation({ pgn: '1. e4' })],
+    ['a game not at the start position', invitation({ fen: AFTER_E4 })],
+    ['a draw offer', invitation({ status: 'drawOffered' })],
+    ['an ended game', invitation({ status: 'ended', termination: 'resignation', result: 'win' })],
+    ['an invitation from my own repo', invitation({}, { uri: uri(ALICE, GAME, '3m2aaaaaaaa22') })],
+    ['a record without a CID', invitation({}, { cid: undefined })],
+    ['an unknown color', invitation({ color: 'random' })],
+    ['a bad clock', invitation({ clock: { initialMs: 0, incrementMs: 0, remainingMs: 0 } })],
+    ['a clock the lexicon rejects', invitation({ clock: { initialMs: 1000, incrementMs: 0 } })],
+    ['an invalid CID', invitation({}, { cid: 'abc' })],
+    [
+      'a malformed challenger DID',
+      invitation({}, { uri: 'at://did:plc:bob:/app.knightsky.game/3m2aaaaaaaa22' }),
+    ],
+  ])('refuses %s without writing', async (_name, record) => {
+    const { writer, records } = pds();
+    await expect(writer.acceptInvite(/** @type {any} */ (record))).rejects.toMatchObject({
+      code: 'InvalidRecord',
+    });
+    expect(records.size).toBe(0);
+  });
+
+  it.each([
+    ['a record that is not a game', invitation({}, { uri: uri(BOB, REJECT, '3m2aaaaaaaa22') })],
+    ['a record key that is not a TID', invitation({}, { uri: uri(BOB, GAME, 'self') })],
+    ['the last possible record key', invitation({}, { uri: uri(BOB, GAME, 'jzzzzzzzzzzzz') })],
+    ['nothing', undefined],
+  ])('refuses %s without touching my repo', async (_name, record) => {
+    const { writer, fetchHandler } = pds();
+    await expect(writer.acceptInvite(/** @type {any} */ (record))).rejects.toMatchObject({
+      code: 'InvalidRecord',
+    });
+    expect(fetchHandler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['has moves', invitation({ pgn: '1. e4', fen: AFTER_E4 })],
+    ['has ended', invitation({ status: 'ended', termination: 'resignation', result: 'win' })],
+  ])('returns my existing acceptance once the game %s', async (_name, record) => {
+    const { writer, writes } = pds({ mine: { [ACCEPT_RKEY]: acceptance() } });
+    await expect(writer.acceptInvite(record)).resolves.toEqual({
+      uri: MY_ACCEPT,
+      cid: CID[2],
+      value: acceptance(),
+    });
+    expect(writes()).toEqual([]);
+  });
+
+  it('returns my existing acceptance even if I ended that game', async () => {
+    const ended = acceptance({ status: 'ended', termination: 'resignation', result: 'loss' });
+    const { writer, writes } = pds({ mine: { [ACCEPT_RKEY]: ended } });
+    await expect(writer.acceptInvite(invitation())).resolves.toMatchObject({ value: ended });
+    expect(writes()).toEqual([]);
+  });
+
+  it('never overwrites a record of mine at that key that is not this acceptance', async () => {
+    const other = game({ opponent: CAROL });
+    const { writer, records } = pds({ mine: { [ACCEPT_RKEY]: other } });
+    await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'HttpError' });
+    expect(records.get(ACCEPT_RKEY)).toBe(other);
+  });
+
+  it.each([
+    ['names another opponent', acceptance({ opponent: CAROL })],
+    ['fails the lexicon', acceptance({ clock: { initialMs: 1000, incrementMs: 0 } })],
+  ])(
+    'does not return a record at that key that points at this invitation but %s',
+    async (_name, mine) => {
+      const { writer, records } = pds({ mine: { [ACCEPT_RKEY]: mine } });
+      await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'HttpError' });
+      expect(records.get(ACCEPT_RKEY)).toBe(mine);
+    },
+  );
+
+  it("keeps the lexicon's reason when the acceptance it would write is invalid", async () => {
+    const { writer, records } = pds();
+    const error = await writer.acceptInvite(invitation({}, { cid: 'abc' })).catch((e) => e);
+    expect(error).toMatchObject({
+      code: 'InvalidRecord',
+      message: `record does not match the ${GAME} lexicon`,
+    });
+    expect(error.cause).toBeInstanceOf(ValidationError);
+    expect(records.size).toBe(0);
+  });
+
+  it('returns the acceptance another tab wrote first', async () => {
+    const { writer, records } = pds({
+      beforeCreate: (store) => store.set(ACCEPT_RKEY, acceptance()),
+    });
+    await expect(writer.acceptInvite(invitation())).resolves.toMatchObject({ uri: MY_ACCEPT });
+    expect(records.size).toBe(1);
+  });
+
+  it('accepts several invitations as separate games', async () => {
+    const { writer, records } = pds();
+    const fromBob = invitation({}, { uri: uri(BOB, GAME, '3m2bbbbbbbb22') });
+    const alsoFromBob = invitation({}, { uri: uri(BOB, GAME, '3m2cccccccc22') });
+    const fromCarol = invitation({}, { uri: uri(CAROL, GAME, '3m2dddddddd22') });
+    const accepted = [];
+    for (const record of [fromBob, alsoFromBob, fromCarol]) {
+      accepted.push(await writer.acceptInvite(record));
+    }
+
+    expect(accepted.map((a) => a.uri)).toEqual([
+      uri(ALICE, GAME, '3m2bbbbbbbcgb'),
+      uri(ALICE, GAME, '3m2cccccccdgb'),
+      uri(ALICE, GAME, '3m2dddddddeph'),
+    ]);
+    expect(accepted.map((a) => [a.value.opponent, a.value.challenge.uri])).toEqual([
+      [BOB, fromBob.uri],
+      [BOB, alsoFromBob.uri],
+      [CAROL, fromCarol.uri],
+    ]);
+    expect(records.size).toBe(3);
+  });
+
+  it('ends with one acceptance when called twice at once', async () => {
+    const { writer, records } = pds();
+    const [first, second] = await Promise.all([
+      writer.acceptInvite(invitation()),
+      writer.acceptInvite(invitation()),
+    ]);
+    expect(records.size).toBe(1);
+    expect(second.uri).toBe(first.uri);
+  });
+
+  it('returns the acceptance when the write succeeded but its response was lost', async () => {
+    const { writer, records } = pds({ loseResponse: true });
+    await expect(writer.acceptInvite(invitation())).resolves.toMatchObject({ uri: MY_ACCEPT });
+    expect(records.size).toBe(1);
+  });
+
+  it('reports the failed write, not the failed re-check, when both fail', async () => {
+    const { writer, fetchHandler } = pds();
+    fetchHandler
+      .mockResolvedValueOnce(Response.json({ error: 'RecordNotFound' }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({}, { status: 500 }))
+      .mockResolvedValueOnce(Response.json({}, { status: 429 }));
+    await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({
+      code: 'HttpError',
+      status: 500,
+    });
+  });
+
+  it('writes nothing when it cannot check for an existing acceptance', async () => {
+    const { writer, fetchHandler, writes } = pds();
+    fetchHandler.mockResolvedValueOnce(Response.json({}, { status: 429 }));
+    await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'RateLimited' });
+    expect(writes()).toEqual([]);
   });
 });

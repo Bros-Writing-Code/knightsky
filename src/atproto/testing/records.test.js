@@ -226,17 +226,41 @@ describe('createInvite', () => {
     clock: { initialMs, incrementMs },
   });
 
+  it('allows a timed game with no increment', async () => {
+    const { writer } = writerAnswering();
+    const { value } = await writer.createInvite(timed(60000, 0));
+    expect(value.clock).toEqual({ initialMs: 60000, incrementMs: 0, remainingMs: 60000 });
+  });
+
+  // The messages show the check in checkTerms caught it, not the later lexicon check.
+  const BAD_CLOCK = 'clock needs integer initialMs >= 1 and incrementMs >= 0';
   it.each([
-    ['an opponent that is not a DID', { opponent: 'bob.bsky.social', color: 'white' }],
-    ['myself as the opponent', { opponent: ALICE, color: 'white' }],
-    ['an unknown color', { opponent: BOB, color: 'random' }],
-    ['no initial time', timed(0, 0)],
-    ['a fractional increment', timed(1000, 0.5)],
-    ['an unsafe integer', timed(1e20, 0)],
-  ])('refuses %s without writing', async (_name, invite) => {
+    [
+      'an opponent that is not a DID',
+      { opponent: 'bob.bsky.social', color: 'white' },
+      'opponent must be a DID, got bob.bsky.social',
+    ],
+    [
+      'myself as the opponent',
+      { opponent: ALICE, color: 'white' },
+      'a game needs two different players',
+    ],
+    [
+      'an unknown color',
+      { opponent: BOB, color: 'random' },
+      'color must be white or black, got random',
+    ],
+    ['no initial time', timed(0, 0), BAD_CLOCK],
+    ['a fractional initial time', timed(1000.5, 0), BAD_CLOCK],
+    ['a negative increment', timed(1000, -1), BAD_CLOCK],
+    ['a fractional increment', timed(1000, 0.5), BAD_CLOCK],
+    ['an unsafe initial time', timed(1e20, 0), BAD_CLOCK],
+    ['an unsafe increment', timed(1000, 1e20), BAD_CLOCK],
+  ])('refuses %s without writing', async (_name, invite, message) => {
     const { writer, fetchHandler } = writerAnswering();
     await expect(writer.createInvite(/** @type {any} */ (invite))).rejects.toMatchObject({
       code: 'InvalidRecord',
+      message,
     });
     expect(fetchHandler).not.toHaveBeenCalled();
   });

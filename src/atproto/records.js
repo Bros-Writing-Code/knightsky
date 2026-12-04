@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * records.js — writes the signed-in player's own app.knightsky.game and app.knightsky.reject
- * records, plus pure helpers for invite links and game-end fields.
+ * records, plus pure helpers for invite links, game-end fields and draw offers.
  *
  * Chess logic stays in the engine: postMove() and gameEndFields() only translate the engine's
  * GameState into record fields. A player can only write their own repo, so every function here
@@ -225,6 +225,94 @@ export function gameEndFields(state, myColor) {
     return { status: 'ended', termination, result: 'draw' };
   }
   return null;
+}
+
+/** @type {Record<GameResult, GameResult>} The opposite result, for the other player's record. */
+const OPPOSITE_RESULT = { win: 'loss', loss: 'win', draw: 'draw' };
+
+/** Result tokens that may end PGN text; they are not moves. */
+const PGN_RESULTS = new Set(['1-0', '0-1', '1/2-1/2', '*']);
+
+/**
+ * How many moves (plies) a record's PGN holds. Records written by this app use the engine's
+ * canonical PGN ("1. e4 e5 2. Nf3"), so counting move tokens is enough; no replay needed.
+ *
+ * @param {string | undefined} pgn
+ * @returns {number}
+ */
+function plyCount(pgn) {
+  return (pgn ?? '')
+    .split(/\s+/)
+    .map((token) => token.replace(/^\d+\.+/, ''))
+    .filter((token) => token !== '' && !PGN_RESULTS.has(token)).length;
+}
+
+/**
+ * Whether `offerer`'s record holds a draw offer that still stands: it says `drawOffered` and the
+ * other player has not moved since. Moving declines an offer, but the offerer's record keeps
+ * `drawOffered` until their own next move, so the move counts tell a stale offer apart.
+ *
+ * @param {{ status?: string, pgn?: string }} offerer
+ * @param {{ pgn?: string }} other
+ */
+function offerStands(offerer, other) {
+  return offerer.status === 'drawOffered' && plyCount(other.pgn) <= plyCount(offerer.pgn);
+}
+
+/**
+ * Where a draw offer stands, from the record owner's side (#116), for the Play screen's
+ * "Offer draw" / "Accept draw" buttons. Pass both records' values, e.g. from watchGames.
+ *
+ * - 'agreed': either record ended the game by agreement (acceptDraw() was called).
+ * - 'theyOffered': the opponent's offer stands; show "Accept draw" (accept with acceptDraw(),
+ *   decline by moving). Wins over 'iOffered' if both offered, so the game can end.
+ * - 'iOffered': my offer stands; the opponent has not answered yet.
+ * - 'none': no offer, an offer was declined by a move, or the game ended another way.
+ *
+ * @param {{ status?: string, termination?: string, pgn?: string }} myValue
+ * @param {{ status?: string, termination?: string, pgn?: string }} theirValue
+ * @returns {'none' | 'iOffered' | 'theyOffered' | 'agreed'}
+ * @example drawState({ status: 'active', pgn: '1. e4' }, { status: 'drawOffered', pgn: '1. e4 e5' }) // 'theyOffered'
+ */
+export function drawState(myValue, theirValue) {
+  const agreed = (/** @type {{ status?: string, termination?: string }} */ value) =>
+    value.status === 'ended' && value.termination === 'agreement';
+  if (agreed(myValue) || agreed(theirValue)) {
+    return 'agreed';
+  }
+  if (myValue.status === 'ended' || theirValue.status === 'ended') {
+    return 'none';
+  }
+  if (offerStands(theirValue, myValue)) {
+    return 'theyOffered';
+  }
+  return offerStands(myValue, theirValue) ? 'iOffered' : 'none';
+}
+
+/**
+ * The fields that end my record after the opponent's record ended the game (#118): their
+ * resignation, their acceptance of my draw offer, or their game-ending move. Same termination,
+ * opposite result (their 'loss' is my 'win'). Returns null while their record is not ended.
+ * Pass the result to updateGame().
+ *
+ * The fields are the opponent's claim. Check what the board can show first: for checkmate or a
+ * draw rule, gameEndFields() on the replayed state gives the same fields; for 'agreement', my own
+ * offer must have stood (drawState() was 'iOffered').
+ *
+ * @param {{ status?: string, termination?: string, result?: GameResult }} theirValue
+ * @returns {GameEndFields | null}
+ * @example endFieldsFromOpponent({ status: 'ended', termination: 'resignation', result: 'loss' })
+ *   // { status: 'ended', termination: 'resignation', result: 'win' }
+ */
+export function endFieldsFromOpponent(theirValue) {
+  const { status, termination, result } = theirValue;
+  if (status !== 'ended') {
+    return null;
+  }
+  if (!termination || !result || !(result in OPPOSITE_RESULT)) {
+    throw new TypeError('endFieldsFromOpponent: an ended record needs termination and result');
+  }
+  return { status: 'ended', termination, result: OPPOSITE_RESULT[result] };
 }
 
 function defaultSiteUrl() {

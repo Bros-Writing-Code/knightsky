@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
-import { createRecordWriter, gameEndFields, inviteLink, parseInviteLink } from '../records.js';
+import {
+  createRecordWriter,
+  drawState,
+  endFieldsFromOpponent,
+  gameEndFields,
+  inviteLink,
+  parseInviteLink,
+} from '../records.js';
 import { ALICE, BOB, CID, GAME, REJECT, game, uri } from './fakes.js';
 
 const GAME_URI = uri(ALICE, GAME, '3m2aaaaaaaa22');
@@ -86,6 +93,85 @@ describe('gameEndFields', () => {
   it('throws on a draw reason it does not know', () => {
     const state = { ...createGame(), status: 'draw', drawReason: 'boredom' };
     expect(() => gameEndFields(/** @type {any} */ (state), 'white')).toThrow(TypeError);
+  });
+});
+
+describe('drawState (#116)', () => {
+  const active = (pgn) => ({ status: 'active', pgn });
+  const offered = (pgn) => ({ status: 'drawOffered', pgn });
+
+  it('is none with no offer', () => {
+    expect(drawState(active('1. e4'), active('1. e4 e5'))).toBe('none');
+    expect(drawState(active(''), active(''))).toBe('none');
+  });
+
+  it('sees the opponent’s offer made with their move', () => {
+    expect(drawState(active('1. e4'), offered('1. e4 e5'))).toBe('theyOffered');
+  });
+
+  it('sees my own offer until the opponent answers', () => {
+    expect(drawState(offered('1. e4 e5'), active('1. e4'))).toBe('iOffered');
+  });
+
+  it('treats an offer as declined once the other player moves', () => {
+    // I offered with 2. Nf3; they answered 2... Nc6 instead of accepting. My record still says
+    // drawOffered until my next move, but the offer no longer stands.
+    expect(drawState(offered('1. e4 e5 2. Nf3'), active('1. e4 e5 2. Nf3 Nc6'))).toBe('none');
+    // Same from their side: they offered, I moved on.
+    expect(drawState(active('1. e4 e5 2. Nf3 Nc6'), offered('1. e4 e5 2. Nf3'))).toBe('none');
+  });
+
+  it('prefers theyOffered when both offered, so the game can end', () => {
+    expect(drawState(offered('1. e4'), offered('1. e4 e5'))).toBe('theyOffered');
+  });
+
+  it('is agreed once either record ends by agreement', () => {
+    const agreed = { status: 'ended', termination: 'agreement', result: 'draw', pgn: '1. e4 e5' };
+    expect(drawState(offered('1. e4 e5'), agreed)).toBe('agreed');
+    expect(drawState(agreed, offered('1. e4 e5'))).toBe('agreed');
+  });
+
+  it('is none once the game ended another way', () => {
+    const resigned = { status: 'ended', termination: 'resignation', result: 'loss', pgn: '1. e4' };
+    expect(drawState(offered('1. e4 e5'), resigned)).toBe('none');
+  });
+
+  it('ignores a result token at the end of the PGN', () => {
+    expect(drawState(active('1. e4 *'), offered('1. e4 e5 *'))).toBe('theyOffered');
+  });
+});
+
+describe('endFieldsFromOpponent (#118)', () => {
+  it('flips the result and keeps the termination', () => {
+    expect(
+      endFieldsFromOpponent({ status: 'ended', termination: 'resignation', result: 'loss' }),
+    ).toEqual({ status: 'ended', termination: 'resignation', result: 'win' });
+    expect(
+      endFieldsFromOpponent({ status: 'ended', termination: 'checkmate', result: 'win' }),
+    ).toEqual({ status: 'ended', termination: 'checkmate', result: 'loss' });
+    expect(
+      endFieldsFromOpponent({ status: 'ended', termination: 'agreement', result: 'draw' }),
+    ).toEqual({ status: 'ended', termination: 'agreement', result: 'draw' });
+  });
+
+  it('is null while the opponent’s record is not ended', () => {
+    expect(endFieldsFromOpponent({ status: 'active' })).toBeNull();
+    expect(endFieldsFromOpponent({ status: 'drawOffered' })).toBeNull();
+  });
+
+  it('matches gameEndFields for the other color after a checkmate', () => {
+    const fools = replayPGN('1. f3 e5 2. g4 Qh4#');
+    if (!fools.ok) {
+      throw new Error(fools.error);
+    }
+    const black = gameEndFields(fools.value, 'black');
+    expect(endFieldsFromOpponent(/** @type {any} */ (black))).toEqual(
+      gameEndFields(fools.value, 'white'),
+    );
+  });
+
+  it('rejects an ended record without termination or result', () => {
+    expect(() => endFieldsFromOpponent({ status: 'ended' })).toThrow(TypeError);
   });
 });
 

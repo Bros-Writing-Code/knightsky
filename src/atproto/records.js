@@ -27,6 +27,10 @@ const lexicons = new Lexicons(
 /** Record keys are TIDs: 13 base32-sortable characters (see the atproto TID spec). */
 const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
 const TID_ALPHABET = '234567abcdefghijklmnopqrstuvwxyz';
+const TID_LENGTH = 13;
+/** A TID's low 10 bits are a clock ID; the bits above them are a microsecond timestamp. */
+const CLOCK_ID_BITS = 10n;
+const CLOCK_ID_MASK = 0b11_1111_1111; // the low 10 bits, 1023
 
 /** The query parameter of an invite link that carries the game ID. */
 const INVITE_PARAM = 'game';
@@ -338,14 +342,12 @@ function checkTerms(myDid, { opponent, color, clock }) {
   if (color !== 'white' && color !== 'black') {
     throw codedError('InvalidRecord', `color must be white or black, got ${color}`);
   }
-  const validClock =
-    !clock ||
-    (Number.isSafeInteger(clock.initialMs) &&
-      clock.initialMs >= 1 &&
-      Number.isSafeInteger(clock.incrementMs) &&
-      clock.incrementMs >= 0);
-  if (!validClock) {
-    throw codedError('InvalidRecord', 'clock needs integer initialMs >= 1 and incrementMs >= 0');
+  if (clock) {
+    const validInitial = Number.isSafeInteger(clock.initialMs) && clock.initialMs >= 1;
+    const validIncrement = Number.isSafeInteger(clock.incrementMs) && clock.incrementMs >= 0;
+    if (!validInitial || !validIncrement) {
+      throw codedError('InvalidRecord', 'clock needs integer initialMs >= 1 and incrementMs >= 0');
+    }
   }
 }
 
@@ -421,8 +423,9 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
  * @param {string} challenger the challenger's DID
  */
 function acceptanceKey(invitationKey, challenger) {
-  const timestamp = decodeTid(invitationKey) >> 10n;
-  return encodeTid(((timestamp + 1n) << 10n) | BigInt(fnv1a(challenger) & 1023));
+  const timestamp = decodeTid(invitationKey) >> CLOCK_ID_BITS;
+  const clockId = BigInt(fnv1a(challenger) & CLOCK_ID_MASK);
+  return encodeTid(((timestamp + 1n) << CLOCK_ID_BITS) | clockId);
 }
 
 /** @param {string} tid */
@@ -437,7 +440,7 @@ function decodeTid(tid) {
 /** @param {bigint} value */
 function encodeTid(value) {
   let tid = '';
-  for (let i = 0; i < 13; i += 1) {
+  for (let i = 0; i < TID_LENGTH; i += 1) {
     tid = TID_ALPHABET[Number(value % 32n)] + tid;
     value /= 32n;
   }
@@ -450,9 +453,12 @@ function encodeTid(value) {
  * @param {string} text
  */
 function fnv1a(text) {
-  let hash = 0x811c9dc5;
+  // The standard 32-bit FNV constants.
+  const FNV_OFFSET_BASIS = 0x811c9dc5;
+  const FNV_PRIME = 0x01000193;
+  let hash = FNV_OFFSET_BASIS;
   for (let i = 0; i < text.length; i += 1) {
-    hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    hash = Math.imul(hash ^ text.charCodeAt(i), FNV_PRIME) >>> 0;
   }
   return hash;
 }

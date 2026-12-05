@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   PROVISIONAL_GAMES,
   START_RATING,
@@ -317,14 +317,23 @@ describe('getFriendLeaderboard (#70)', () => {
     expect(unreachable).toEqual([]);
   });
 
-  it('reads opponents outside the list to confirm games, without listing them', async () => {
-    // Bob beat Dave, who isn't my mutual: the game counts for Bob, but Dave isn't shown.
+  it('counts only games between players on the list, so a second account cannot farm Elo', async () => {
+    // Bob "beat" Dave, who isn't my mutual (say, Bob's second account). Both records agree, but
+    // the game doesn't count, and Dave's repo is never read.
+    const read = vi.fn();
+    const records = repos(gameBetween(BOB, DAVE, '3kaaaaaaaaaa2'));
     const { players } = await getFriendLeaderboard(ALICE, {
       fetch: appView([BOB]),
-      reader: reader(gameBetween(BOB, DAVE, '3kaaaaaaaaaa2')),
+      reader: {
+        async *listRecords(/** @type {string} */ did) {
+          read(did);
+          yield* records[did] ?? [];
+        },
+      },
     });
-    expect(players.map((p) => p.did)).toEqual([BOB, ALICE]);
-    expect(players[0]).toMatchObject({ wins: 1, games: 1 });
+    expect(players.map((p) => p.did)).toEqual([ALICE, BOB]);
+    expect(players.every((p) => p.games === 0 && p.rating === START_RATING)).toBe(true);
+    expect(read).not.toHaveBeenCalledWith(DAVE);
   });
 
   it('ignores a win the opponent never confirmed', async () => {

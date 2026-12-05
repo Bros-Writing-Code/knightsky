@@ -26,7 +26,6 @@ import { DID, GAME, createPdsReader, parseAtUri } from './pds.js';
  *   reader?: Pick<PdsReader, 'listRecords'>,
  *   limit?: number,
  *   maxGames?: number,
- *   maxOpponents?: number,
  * }} LeaderboardOptions
  * @typedef {{
  *   rating: number,
@@ -217,8 +216,8 @@ export function rateGames(games) {
 
 /**
  * The friend leaderboard for `myDid` (#70, for the #74 view): me and my Bluesky mutuals, ranked
- * by Elo from the games both players' records agree on. Opponents outside the list are read too,
- * so games against them can be confirmed; they count toward ratings but aren't listed.
+ * by Elo from the games both players' records agree on. Only games between two players on the list
+ * count, so a friend can't raise their rating by playing a second account I don't follow.
  *
  * A repo that can't be read doesn't fail the whole leaderboard: its player keeps the starting
  * rating and is listed in `unreachable`, so the UI can say some results are missing.
@@ -228,39 +227,36 @@ export function rateGames(games) {
  *
  * @param {string} myDid
  * @param {LeaderboardOptions} [options] `limit` mutuals (default 50), `maxGames` per repo
- *   (default 200), `maxOpponents` outside the list read for confirmation (default 50)
+ *   (default 200)
  * @returns {Promise<{ players: LeaderboardRow[], unreachable: string[] }>}
  */
 export async function getFriendLeaderboard(myDid, options = {}) {
-  const { fetch, limit = 50, maxGames = 200, maxOpponents = 50 } = options;
+  const { fetch, limit = 50, maxGames = 200 } = options;
   const reader = options.reader ?? createPdsReader({ fetch });
   const mutuals = await findMutuals(myDid, { fetch, limit });
   /** @type {Player[]} */
   const players = [{ did: myDid, isMe: true }, ...mutuals.map((m) => ({ ...m, isMe: false }))];
   /** @type {string[]} */
   const unreachable = [];
-  const readAll = (/** @type {string[]} */ dids) =>
-    Promise.all(
-      dids.map((did) =>
-        readFinishedGames(reader, did, { maxGames }).catch(() => {
-          unreachable.push(did);
-          return [];
-        }),
-      ),
-    );
   const listed = new Set(players.map((player) => player.did));
-  const friendGames = (await readAll([...listed])).flat();
-  const opponents = [...new Set(friendGames.map((record) => record.value.opponent))]
-    .filter((did) => !listed.has(did))
-    .slice(0, maxOpponents);
-  const opponentGames = (await readAll(opponents)).flat();
-  const ratings = rateGames(confirmGames([...friendGames, ...opponentGames]));
+  const records = await Promise.all(
+    [...listed].map((did) =>
+      readFinishedGames(reader, did, { maxGames }).catch(() => {
+        unreachable.push(did);
+        return [];
+      }),
+    ),
+  );
+  const friendGames = confirmGames(records.flat()).filter(
+    (game) => listed.has(game.white) && listed.has(game.black),
+  );
+  const ratings = rateGames(friendGames);
   const rows = players.map((player) => ({ ...player, ...(ratings.get(player.did) ?? unrated()) }));
   rows.sort(
     (a, b) =>
       b.rating - a.rating || b.games - a.games || (a.did < b.did ? -1 : a.did > b.did ? 1 : 0),
   );
-  return { players: rows, unreachable: unreachable.filter((did) => listed.has(did)) };
+  return { players: rows, unreachable };
 }
 
 /** @returns {PlayerRating} the entry for a player with no confirmed games */

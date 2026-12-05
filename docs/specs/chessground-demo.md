@@ -189,7 +189,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 **Game over:** a panel over the board gives the result and reason, with Rematch (same mode and bot strength, colors swapped), Copy PGN and Close (or Esc).
 
-**Flip board:** the button or the F key turns the board; each player's row (name, clock, material) follows its side. Playing Black against the bot now also puts Black's row at the bottom.
+**Flip board:** the button or the F key turns the board; each player's row (name, clock, material) follows its side, and a selected piece stays selected. Playing Black against the bot now also puts Black's row at the bottom.
 
 **Hint (bot mode):** on my turn, Hint shows Stockfish's best move (full strength, 0.5 s) as a blue arrow, cleared on the next move. The button counts hints used.
 

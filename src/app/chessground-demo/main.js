@@ -451,7 +451,12 @@ function renderOrientation() {
 
 /** Turns the board around without changing the game (QoL 11 of #95). */
 function flipBoard() {
+  // Chessground drops the selected piece when it turns the board; pick it up again (#151).
+  const selected = ground.state.selected;
   ground.toggleOrientation();
+  if (selected) {
+    ground.selectSquare(selected);
+  }
   promotionPicker.close(); // it was placed for the old orientation; the pawn goes back
   renderOrientation();
 }

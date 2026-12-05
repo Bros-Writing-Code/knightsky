@@ -475,6 +475,9 @@ function startNewGame() {
   resignedColor = null;
   ground.cancelMove();
   ground.cancelPremove();
+  // Clear a hint arrow before turning the board: Chessground redraws the whole board when the
+  // orientation changes, and an arrow cleared only afterwards stays on screen.
+  ground.setAutoShapes([]);
   ground.set({
     orientation: mode === 'bot' ? humanColor : 'white',
     premovable: { enabled: mode === 'bot' },

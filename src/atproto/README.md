@@ -28,7 +28,7 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 | `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`; a change set to `undefined` removes that field. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version, and with `InvalidRecord` if `changes` touches `opponent`, `color` or `challenge`. A write identical to the current record is a no-op on the PDS: it succeeds even from an old `myRecord` and returns the current version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
 | `postMove(myRecord, { pgn, state, clock? })` | Takes `appendMove`'s value and writes `pgn`, the FEN of `state`, and the status in one update: `ended` with `gameEndFields` if the move ends the game, otherwise `active` (which also withdraws or declines a draw offer). | #62 |
-| `offerDraw(myRecord)` / `acceptDraw(myRecord)` | `drawOffered`, or `ended` / `agreement` / `draw`. | #116 |
+| `offerDraw(myRecord, { pgn, state })` / `acceptDraw(myRecord)` | `drawOffered` with the current `pgn` and `fen` (so an offer made on my turn isn't taken as declined), or `ended` / `agreement` / `draw`. | #116 |
 | `resign(myRecord)` | `ended` / `resignation` / `loss`. | #117 |
 | `inviteLink(gameUri)` / `parseInviteLink(url)` | Builds or reads `<site>/?game=<invitation AT-URI>`. | #68, #115 |
 | `gameEndFields(state, myColor)` | The `status`, `termination` and `result` to write when the engine says the game is over, or `null`. Maps engine draw reasons to Lexicon values. | #118 |

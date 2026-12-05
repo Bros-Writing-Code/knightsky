@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
 import gameLexicon from '../lexicons/app/knightsky/game.json';
 import strongRefLexicon from '../lexicons/com/atproto/repo/strongRef.json';
-import { createRecordWriter, gameEndFields, inviteLink, parseInviteLink } from '../records.js';
+import {
+  createRecordWriter,
+  drawState,
+  endFieldsFromOpponent,
+  gameEndFields,
+  inviteLink,
+  parseInviteLink,
+} from '../records.js';
 import {
   AFTER_E4,
   ALICE,
@@ -105,11 +112,132 @@ describe('gameEndFields', () => {
   });
 });
 
+describe('drawState (#116)', () => {
+  const active = (pgn) => ({ status: 'active', pgn });
+  const offered = (pgn) => ({ status: 'drawOffered', pgn });
+
+  it('is none with no offer', () => {
+    expect(drawState(active('1. e4'), active('1. e4 e5'))).toBe('none');
+    expect(drawState(active(''), active(''))).toBe('none');
+  });
+
+  it('sees the opponent’s offer made with their move', () => {
+    expect(drawState(active('1. e4'), offered('1. e4 e5'))).toBe('theyOffered');
+  });
+
+  it('sees my own offer until the opponent answers', () => {
+    expect(drawState(offered('1. e4 e5'), active('1. e4'))).toBe('iOffered');
+  });
+
+  it('treats an offer as declined once the other player moves', () => {
+    // I offered with 2. Nf3; they answered 2... Nc6 instead of accepting. My record still says
+    // drawOffered until my next move, but the offer no longer stands.
+    expect(drawState(offered('1. e4 e5 2. Nf3'), active('1. e4 e5 2. Nf3 Nc6'))).toBe('none');
+    // Same from their side: they offered, I moved on.
+    expect(drawState(active('1. e4 e5 2. Nf3 Nc6'), offered('1. e4 e5 2. Nf3'))).toBe('none');
+  });
+
+  it('keeps an offer made on my turn standing once offerDraw syncs my record', () => {
+    // Black played 1... e5, then White offered. offerDraw writes Black's latest PGN to White's
+    // record, so both records hold the same moves and the offer stands until Black moves again.
+    expect(drawState(offered('1. e4 e5'), active('1. e4 e5'))).toBe('iOffered');
+    expect(drawState(active('1. e4 e5'), offered('1. e4 e5'))).toBe('theyOffered');
+    expect(drawState(offered('1. e4 e5'), active('1. e4 e5 2. Nf3'))).toBe('none');
+  });
+
+  it('prefers theyOffered when both offered, so the game can end', () => {
+    expect(drawState(offered('1. e4'), offered('1. e4 e5'))).toBe('theyOffered');
+  });
+
+  it('is agreed once either record ends by agreement', () => {
+    const agreed = { status: 'ended', termination: 'agreement', result: 'draw', pgn: '1. e4 e5' };
+    expect(drawState(offered('1. e4 e5'), agreed)).toBe('agreed');
+    expect(drawState(agreed, offered('1. e4 e5'))).toBe('agreed');
+  });
+
+  it('only reports agreed when a standing offer backs the agreement (#133 review)', () => {
+    const agreement = (pgn) => ({ status: 'ended', termination: 'agreement', result: 'draw', pgn });
+    // They accepted while my offer stood.
+    expect(drawState(offered('1. e4 e5'), agreement('1. e4 e5'))).toBe('agreed');
+    // They claim an agreement, but I never offered: ignored.
+    expect(drawState(active('1. e4 e5'), agreement('1. e4 e5'))).toBe('none');
+    // They claim an agreement after my offer was declined by their move: ignored.
+    expect(drawState(offered('1. e4'), agreement('1. e4 e5'))).toBe('none');
+    // I accepted their standing offer.
+    expect(drawState(agreement('1. e4 e5'), offered('1. e4 e5'))).toBe('agreed');
+    // Both records say agreement (e.g. after I mirrored theirs with endFieldsFromOpponent).
+    expect(drawState(agreement('1. e4 e5'), agreement('1. e4 e5'))).toBe('agreed');
+  });
+
+  it('is none once the game ended another way', () => {
+    const resigned = { status: 'ended', termination: 'resignation', result: 'loss', pgn: '1. e4' };
+    expect(drawState(offered('1. e4 e5'), resigned)).toBe('none');
+  });
+
+  it('ignores a result token at the end of the PGN', () => {
+    expect(drawState(active('1. e4 *'), offered('1. e4 e5 *'))).toBe('theyOffered');
+  });
+
+  it('counts real moves when another client adds tags and comments', () => {
+    // My offer stands: the opponent's record has the same two moves, plus a tag and comments.
+    // Counting words would see more "moves" there and wrongly call my offer declined.
+    const theirs = active('[Event "Casual"]\n1. e4 {Good move} e5 {Thinking about it}');
+    expect(drawState(offered('1. e4 e5'), theirs)).toBe('iOffered');
+  });
+
+  it('ignores an offer in a record whose PGN is not a valid game', () => {
+    expect(drawState(active('1. e4'), offered('1. e4 e4'))).toBe('none');
+    expect(drawState(offered('1. e4 Ke2??'), active('1. e4'))).toBe('none');
+  });
+});
+
+describe('endFieldsFromOpponent (#118)', () => {
+  it('flips the result and keeps the termination', () => {
+    expect(
+      endFieldsFromOpponent({ status: 'ended', termination: 'resignation', result: 'loss' }),
+    ).toEqual({ status: 'ended', termination: 'resignation', result: 'win' });
+    expect(
+      endFieldsFromOpponent({ status: 'ended', termination: 'checkmate', result: 'win' }),
+    ).toEqual({ status: 'ended', termination: 'checkmate', result: 'loss' });
+    expect(
+      endFieldsFromOpponent({ status: 'ended', termination: 'agreement', result: 'draw' }),
+    ).toEqual({ status: 'ended', termination: 'agreement', result: 'draw' });
+  });
+
+  it('is null while the opponent’s record is not ended', () => {
+    expect(endFieldsFromOpponent({ status: 'active' })).toBeNull();
+    expect(endFieldsFromOpponent({ status: 'drawOffered' })).toBeNull();
+  });
+
+  it('matches gameEndFields for the other color after a checkmate', () => {
+    const fools = replayPGN('1. f3 e5 2. g4 Qh4#');
+    if (!fools.ok) {
+      throw new Error(fools.error);
+    }
+    const black = gameEndFields(fools.value, 'black');
+    expect(endFieldsFromOpponent(/** @type {any} */ (black))).toEqual(
+      gameEndFields(fools.value, 'white'),
+    );
+  });
+
+  it('rejects an ended record without termination or result', () => {
+    expect(() => endFieldsFromOpponent({ status: 'ended' })).toThrow(TypeError);
+  });
+});
+
 describe('createRecordWriter', () => {
   const session = /** @type {any} */ ({ sub: ALICE });
 
   it.each([
-    ['offerDraw', [], { status: 'drawOffered' }],
+    [
+      'offerDraw',
+      [{ pgn: '1. e4 e5', state: replayPGN('1. e4 e5').value }],
+      {
+        pgn: '1. e4 e5',
+        fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2',
+        status: 'drawOffered',
+      },
+    ],
     ['acceptDraw', [], { status: 'ended', termination: 'agreement', result: 'draw' }],
     ['resign', [], { status: 'ended', termination: 'resignation', result: 'loss' }],
   ])('%s updates my record with the right fields', async (name, args, changes) => {

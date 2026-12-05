@@ -11,6 +11,7 @@ import { renderCoordinates } from '../board/coordinates.js';
 import { alertKing } from '../board/kingAlert.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
+import { createSoundPlayer, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame } from './game.js';
@@ -99,6 +100,11 @@ const ground = Chessground(boardElement, {
   premovable: { enabled: false },
 });
 const promotionPicker = createPromotionPicker(boardElement);
+const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
+const soundButton = byId('sound');
+const LOW_TIME_MS = 10000;
+/** Sides already warned about low time this game. */
+const lowTimeWarned = new Set();
 
 /** Makes the board match the game. */
 function syncBoard() {
@@ -196,6 +202,7 @@ function endGame() {
 function endOnTime() {
   timeLoser = clock.flagged();
   endGame();
+  sounds.play('end');
 }
 
 /**
@@ -287,6 +294,7 @@ function play(from, to, promotion = '') {
     endOnTime();
     return;
   }
+  const piecesBefore = pieceCount(game.fen());
   const result = game.move(from + to + promotion);
   if (result.ok === false) {
     console.error(result.error);
@@ -294,6 +302,15 @@ function play(from, to, promotion = '') {
     return;
   }
   syncBoard();
+  const { status, inCheck } = game.status();
+  sounds.play(
+    soundForMove({
+      uci: from + to + promotion,
+      captured: pieceCount(game.fen()) < piecesBefore,
+      inCheck,
+      gameOver: status !== 'active',
+    }),
+  );
   if (game.status().status === 'active') {
     clock.start(game.turn());
     renderStatus();
@@ -305,6 +322,30 @@ function play(from, to, promotion = '') {
   }
 }
 
+/**
+ * @param {string} fen
+ * @returns {number} How many pieces are on the board.
+ */
+function pieceCount(fen) {
+  return fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
+}
+
+function renderSoundButton() {
+  const on = !sounds.isMuted();
+  soundButton.textContent = on ? 'Sound on' : 'Sound off';
+  soundButton.setAttribute('aria-pressed', String(on));
+}
+
+/** Plays the low-time beep once per side per game, when a running clock drops under 10 s. */
+function warnLowTime() {
+  for (const color of COLORS) {
+    if (!lowTimeWarned.has(color) && clock.remaining(color) < LOW_TIME_MS) {
+      lowTimeWarned.add(color);
+      sounds.play('lowTime');
+    }
+  }
+}
+
 function whoCanMove() {
   // Against the bot I can always move my pieces: on the bot's turn Chessground takes it as a
   // premove (#139) and plays it once the bot has replied.
@@ -313,6 +354,7 @@ function whoCanMove() {
 
 function startNewGame() {
   game = createGame();
+  lowTimeWarned.clear();
   gameElo = botElo;
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
@@ -378,6 +420,7 @@ function resignGame() {
     // In bot mode only the human can press Resign, even on the bot's turn.
     resignedColor = mode === 'bot' ? humanColor : game.turn();
     endGame();
+    sounds.play('end');
   }
 }
 
@@ -451,10 +494,19 @@ undoButton.addEventListener('click', undoMove);
 
 setInterval(() => {
   renderClocks();
+  if (!gameOver) {
+    warnLowTime();
+  }
   if (!gameOver && clock.flagged()) {
     endOnTime();
   }
 }, TICK_MS);
+
+soundButton.addEventListener('click', () => {
+  sounds.setMuted(!sounds.isMuted());
+  renderSoundButton();
+});
+renderSoundButton();
 
 newGameButton.addEventListener('click', startNewGame);
 startNewGame();

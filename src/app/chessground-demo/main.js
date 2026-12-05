@@ -16,6 +16,7 @@ import { createSoundPlayer, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame } from './game.js';
+import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
 
 const INITIAL_SECONDS = 600;
 const TICK_MS = 100;
@@ -55,6 +56,9 @@ const boardElement = byId('board');
 const newGameButton = byId('new-game');
 const resignGameButton = byId('resign');
 const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
+const hintButton = /** @type {HTMLButtonElement} */ (byId('hint'));
+let hintsUsed = 0;
+let hintThinking = false;
 /** @type {Record<ColorName, HTMLElement>} */
 const materialElements = {
   white: byId('white-material'),
@@ -124,6 +128,37 @@ function syncBoard() {
   renderMaterialDifference();
   renderUndo();
   renderOpening();
+  ground.setAutoShapes([]); // a hint arrow is only for the position it was given in
+  renderHint();
+}
+
+function renderHint() {
+  hintButton.hidden = mode !== 'bot';
+  hintButton.disabled = gameOver || hintThinking || game.turn() !== humanColor;
+  hintButton.textContent = hintLabel(hintsUsed, hintThinking);
+}
+
+/** Shows Stockfish's best move for my side as an arrow (QoL 12 of #95). */
+async function showHint() {
+  if (hintButton.disabled) {
+    return;
+  }
+  const fen = game.fen();
+  hintThinking = true;
+  renderHint();
+  bot ??= createStockfishBot();
+  try {
+    const uci = await bot.getBotMove(fen, HINT_LEVEL);
+    if (game.fen() === fen && !gameOver) {
+      hintsUsed += 1;
+      ground.setAutoShapes([hintArrow(uci)]);
+    } // otherwise I moved, undid or started again while it was thinking
+  } catch (error) {
+    console.error(error);
+  } finally {
+    hintThinking = false;
+    renderHint();
+  }
 }
 
 /** @type {import('../../engine/openings.js').OpeningBook | null} */
@@ -241,6 +276,7 @@ function endGame() {
   gameOver = true;
   renderStatus();
   renderUndo();
+  renderHint();
   promotionPicker.close(); // no-op when closed; a pending choice resolves to null
   showGameOver();
 }
@@ -419,6 +455,7 @@ function whoCanMove() {
 function startNewGame() {
   gameOverPanel.close();
   game = createGame();
+  hintsUsed = 0;
   lowTimeWarned.clear();
   gameElo = botElo;
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
@@ -557,6 +594,7 @@ eloSlider.addEventListener('change', () => {
 
 resignGameButton.addEventListener('click', resignGame);
 undoButton.addEventListener('click', undoMove);
+hintButton.addEventListener('click', showHint);
 
 setInterval(() => {
   renderClocks();

@@ -170,9 +170,8 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
      * resignation (a loss). On a failed write the game stays in play and `error` is not set, as
      * that is for failed moves. `code` is the error code of a failed write.
      *
-     * Known limitation: refused while the opponent has rejected my current move. The write would
-     * end the game on top of the rejected PGN, the opponent's referee would reject it again, and
-     * the two sides would diverge. The player makes a valid move first, then resigns.
+     * The write carries the agreed position, so a move the opponent rejected is left out and a
+     * reply of theirs that my record has not caught up with is included.
      *
      * @param {string} gameId
      * @returns {Promise<{ ok: true } | { ok: false, error: string, code?: string }>}
@@ -186,9 +185,12 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       onChange(gameId, 'updated'); // lets the UI disable Resign during the write
       let result;
       try {
-        const record = await writer.resign(entry.mine);
+        const position = settled(entry);
+        const record = await writer.resign(entry.mine, position);
         myCids.add(record.cid);
         entry.mine = record;
+        entry.minePosition = position;
+        entry.rejection = null; // the new record replaces the rejected one (compare setMine)
         result = /** @type {const} */ ({ ok: true });
       } catch (error) {
         const coded = asCodedError(error);
@@ -339,13 +341,13 @@ function phase(entry) {
 }
 
 /**
- * Resign needs a game in play with no rejected move (see resign()) and no resign being written.
+ * Resign needs a game in play (my turn or theirs) and no resign being written.
  *
  * @param {Entry} entry
  */
 function canResign(entry) {
   const current = phase(entry);
-  return (current === 'myTurn' || current === 'theirTurn') && !entry.rejection && !entry.resigning;
+  return (current === 'myTurn' || current === 'theirTurn') && !entry.resigning;
 }
 
 /** @param {Entry} entry @returns {OnlineGame} */

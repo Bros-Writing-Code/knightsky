@@ -67,7 +67,7 @@ The `OnlineGame` view:
 | `phase` | `waiting` (not accepted yet), `myTurn`, `theirTurn`, `sending`, `ended` |
 | `outcome` | `{ termination, result }` from my side when ended, else `null` |
 | `drawOffered` | The opponent's record is `drawOffered`. |
-| `canResign` | My turn or theirs, no rejection of my current move, and no resign being written. |
+| `canResign` | My turn or theirs, and no resign being written. |
 | `rejection` | `{ reason, message? }`: the opponent rejected my current move. The board has already rolled back. |
 | `refused` | The reject reason I sent about the opponent's latest record, if any |
 | `error` | CodedError of my last failed move write |
@@ -123,4 +123,3 @@ Draws, resign, game end, clocks and game lists build on the store: add a store m
 
 - A page reload can send a second reject for the same bad version.
 - An unparsable PGN and an illegal last move are both rejected as `illegalMove`.
-- Resign is refused while the opponent rejects my current move.

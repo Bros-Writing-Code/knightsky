@@ -62,7 +62,6 @@ const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const promotionDialog = /** @type {HTMLDialogElement} */ (byId('promotion-dialog'));
 const statusElement = byId('status');
 const boardElement = byId('board');
-const resignDialog = /** @type {HTMLDialogElement} */ (byId('resign-dialog'));
 const newGameButton = /** @type {HTMLButtonElement} */ (byId('new-game'));
 const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
 const onlineSection = byId('online');
@@ -315,7 +314,6 @@ function showGame(next, orientation) {
   game = next;
   gameId = gameId + 1;
   promotionDialog.close(); // a pending choice resolves to null and is discarded
-  resignDialog.close(); // a pending confirmation is discarded
   clock.reset();
   gameOver = false;
   timeLoser = null;
@@ -421,12 +419,9 @@ function renderOnlineGame() {
   renderResignButton();
 }
 
-/** Resign is available in local games, and in online games in play (see canResign). */
+/** Resign is enabled in local games, and in online games while my turn or theirs (canResign). */
 function renderResignButton() {
   resignGameButton.disabled = mode === 'online' && !online?.get(onlineGameId)?.canResign;
-  if (resignGameButton.disabled) {
-    resignDialog.close(); // a pending confirmation no longer applies
-  }
 }
 
 /** Lists the online games, keeping keyboard focus on the same game across redraws. */
@@ -517,7 +512,6 @@ function stopOnline() {
   online = null;
   unread.clear();
   onlineNotice.textContent = '';
-  resignDialog.close(); // a pending confirmation is discarded
   if (mode === 'online') {
     startNewGame();
   }
@@ -526,35 +520,13 @@ function stopOnline() {
 
 function resignGame() {
   if (mode === 'online') {
-    // Online resignation is final and visible to the opponent, so ask first.
-    const id = onlineGameId;
-    resignDialog.returnValue = '';
-    resignDialog.addEventListener(
-      'close',
-      () => {
-        if (
-          resignDialog.returnValue !== 'resign' ||
-          mode !== 'online' ||
-          onlineGameId !== id ||
-          !online
-        ) {
-          return;
-        }
-        ground.stop();
-        online.resign(id).then((result) => {
-          if (!result.ok) {
-            const why =
-              result.code === 'NotImplemented'
-                ? 'online resign is not available yet'
-                : result.error;
-            onlineNotice.textContent = `Could not resign: ${why}.`;
-          }
-          renderOnlineGame(); // re-syncs the board and the button
-        });
-      },
-      { once: true },
-    );
-    resignDialog.showModal();
+    ground.stop();
+    online?.resign(onlineGameId).then((result) => {
+      if (!result.ok) {
+        onlineNotice.textContent = `Could not resign: ${result.error}.`;
+      }
+      renderOnlineGame(); // re-syncs the board and the button
+    });
     return;
   }
   if (!gameOver) {

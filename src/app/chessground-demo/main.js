@@ -8,6 +8,7 @@ import './style.css';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { renderCoordinates } from '../board/coordinates.js';
+import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
@@ -100,6 +101,7 @@ const ground = Chessground(boardElement, {
   premovable: { enabled: false },
 });
 const promotionPicker = createPromotionPicker(boardElement);
+const gameOverPanel = createGameOverPanel(boardElement);
 const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
 const soundButton = byId('sound');
 const LOW_TIME_MS = 10000;
@@ -185,6 +187,49 @@ function statusText() {
   return inCheck ? `${text}, in check` : text;
 }
 
+/**
+ * Who won and how, for the game-over panel (QoL 10 of #95).
+ * @returns {{ winner: ColorName | null, result: string, reason: string }}
+ */
+function gameOverSummary() {
+  if (timeLoser) {
+    return winnerSummary(OPPONENTS[timeLoser], 'on time');
+  }
+  if (resignedColor) {
+    return winnerSummary(OPPONENTS[resignedColor], 'by resignation');
+  }
+  const { winner, drawReason } = game.status();
+  if (winner) {
+    return winnerSummary(winner, 'by checkmate');
+  }
+  const reason = drawReason ? DRAW_TEXTS[drawReason].replace(/^Draw /, '').replace(/\.$/, '') : '';
+  return { winner: null, result: 'Draw', reason };
+}
+
+/**
+ * @param {ColorName} winner
+ * @param {string} reason
+ */
+function winnerSummary(winner, reason) {
+  return { winner, result: `${COLOR_LABELS[winner]} wins`, reason };
+}
+
+function showGameOver() {
+  const { winner, result, reason } = gameOverSummary();
+  gameOverPanel.show({ result, reason, pgn: game.pgn(resultToken(winner)), onRematch: rematch });
+}
+
+/** Same mode and bot strength, colors swapped. */
+function rematch() {
+  if (mode === 'bot') {
+    humanColor = OPPONENTS[humanColor];
+    for (const button of byId('color-options').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.color === humanColor));
+    }
+  }
+  startNewGame();
+}
+
 function renderStatus() {
   statusElement.textContent = statusText();
 }
@@ -197,6 +242,7 @@ function endGame() {
   renderStatus();
   renderUndo();
   promotionPicker.close(); // no-op when closed; a pending choice resolves to null
+  showGameOver();
 }
 
 function endOnTime() {
@@ -353,6 +399,7 @@ function whoCanMove() {
 }
 
 function startNewGame() {
+  gameOverPanel.close();
   game = createGame();
   lowTimeWarned.clear();
   gameElo = botElo;
@@ -405,6 +452,7 @@ function undoMove() {
   }
   botRequest += 1; // drop a bot reply still being worked out
   promotionPicker.close();
+  gameOverPanel.close();
   ground.cancelMove();
   ground.cancelPremove();
   game.undo(plies);

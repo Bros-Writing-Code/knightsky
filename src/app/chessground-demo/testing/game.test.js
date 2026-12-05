@@ -200,4 +200,13 @@ describe('createGame', () => {
       expect(createGame().whyNoMoves('e2')).toBeNull();
     });
   });
+
+  describe('pgn', () => {
+    it('writes the moves in SAN with move numbers and the result', () => {
+      const game = createGame();
+      playAll(game, FOOLS_MATE);
+      expect(game.pgn('0-1')).toBe('1. f3 e5 2. g4 Qh4# 0-1');
+      expect(createGame().pgn()).toBe('*');
+    });
+  });
 });

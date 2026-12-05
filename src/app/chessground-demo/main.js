@@ -8,6 +8,7 @@ import './style.css';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { renderCoordinates } from '../board/coordinates.js';
+import { alertKing } from '../board/kingAlert.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
@@ -93,6 +94,7 @@ let botRequest = 0;
 const ground = Chessground(boardElement, {
   orientation: 'white',
   coordinates: false, // drawn bigger by renderCoordinates()
+  events: { select: onSelect },
   movable: { free: false, events: { after: onMove } },
   premovable: { enabled: false },
 });
@@ -207,6 +209,24 @@ function askPromotion(square) {
     color: game.turn(),
     orientation: ground.state.orientation,
   });
+}
+
+/**
+ * When the player picks up a piece that can't move because of check or a pin, blinks the king
+ * so it doesn't just look broken (QoL 8 of #95). Only on that side's own turn: on the bot's
+ * turn a pick-up is a premove.
+ * @param {Key} square
+ */
+function onSelect(square) {
+  const turn = game.turn();
+  const piece = ground.state.pieces.get(square);
+  if (gameOver || piece?.color !== turn || whoCanMove() !== turn || !game.whyNoMoves(square)) {
+    return;
+  }
+  const king = [...ground.state.pieces].find(([, p]) => p.role === 'king' && p.color === turn);
+  if (king) {
+    alertKing(boardElement, king[0], ground.state.orientation);
+  }
 }
 
 /**

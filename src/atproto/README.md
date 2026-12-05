@@ -28,8 +28,8 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 | `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`; a change set to `undefined` removes that field. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version, and with `InvalidRecord` if `changes` touches `opponent`, `color` or `challenge`. A write identical to the current record is a no-op on the PDS: it succeeds even from an old `myRecord` and returns the current version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
 | `postMove(myRecord, { pgn, state, clock? })` | Takes `appendMove`'s value and writes `pgn`, the FEN of `state`, and the status in one update: `ended` with `gameEndFields` if the move ends the game, otherwise `active` (which also withdraws or declines a draw offer). | #62 |
-| `offerDraw(myRecord, { pgn, state })` / `acceptDraw(myRecord)` | `drawOffered` with the current `pgn` and `fen` (so an offer made on my turn isn't taken as declined), or `ended` / `agreement` / `draw`. | #116 |
-| `resign(myRecord)` | `ended` / `resignation` / `loss`. | #117 |
+| `offerDraw(myRecord, { pgn, state })` / `acceptDraw(myRecord, { pgn, state })` | `drawOffered`, or `ended` / `agreement` / `draw`. Both also write the current `pgn` and `fen`, so a record isn't one move behind the opponent's (which would look like a declined offer or a changed move). | #116 |
+| `resign(myRecord, { pgn, state })` | `ended` / `resignation` / `loss`, with the current `pgn` and `fen` for the same reason. | #117 |
 | `inviteLink(gameUri)` / `parseInviteLink(url)` | Builds or reads `<site>/?game=<invitation AT-URI>`. | #68, #115 |
 | `gameEndFields(state, myColor)` | The `status`, `termination` and `result` to write when the engine says the game is over, or `null`. Maps engine draw reasons to Lexicon values. | #118 |
 
@@ -113,6 +113,8 @@ This continues the invite test with `postMove`, `updateGame` and `reject`, again
 
    ```js
    const { watchGames } = await import(base + 'watchGames.js');
+   const { replayPGN } = await import(base + '../engine/index.js');
+   const current = (pgn) => ({ pgn, state: replayPGN(pgn).value }); // the game as B last saw it
    const onChange = (id, change) => console.log(change.type, change.game, change.rejection ?? '');
    const watcher = watchGames({ myDid: session.sub, onChange, onError: console.error });
    let mine = await writer.acceptInvite(invitation);
@@ -130,9 +132,9 @@ This continues the invite test with `postMove`, `updateGame` and `reject`, again
    await writer.reject(mine, 'badPrev').catch((e) => e.code); // InvalidSubject
    ```
 
-5. In window B, `mine = await writer.offerDraw(mine);`. A logs `opponentUpdated` with `status: 'drawOffered'`.
+5. In window B, `mine = await writer.offerDraw(mine, current('1. e4'));`. A logs `opponentUpdated` with `status: 'drawOffered'`.
 6. In window A, once `theirs().value.status` is `'drawOffered'`, `await writer.reject(theirs(), 'badFEN', 'manual test');` returns `{ uri, cid, value }`, and B logs `rejected` with that rejection. B only reports a reject of its current version, so do this before the next step.
-7. In window B, `mine = await writer.resign(mine);`. A logs `opponentUpdated` with `status: 'ended'`, `termination: 'resignation'` and `result: 'loss'`.
+7. In window B, `mine = await writer.resign(mine, current('1. e4'));`. A logs `opponentUpdated` with `status: 'ended'`, `termination: 'resignation'` and `result: 'loss'`.
 8. Clean up with step 6 of [Testing Invites by Hand](#testing-invites-by-hand).
 
 ## Lexicon

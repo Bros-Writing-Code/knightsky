@@ -128,6 +128,26 @@ describe('respondToOpponent (#116, #118)', () => {
     });
   });
 
+  it('accepts a draw acceptance or resignation that brings their record up to my last move', () => {
+    // I moved 2. Nf3 and offered a draw; it's their turn. acceptDraw() and resign() write my
+    // latest move into their record, so both records hold the same game.
+    const offered = white('1. e4 e5 2. Nf3', { status: 'drawOffered' });
+    const ended = (pgn, termination, result) =>
+      theirs(pgn, { color: 'black', status: 'ended', termination, result });
+    expect(respondToOpponent(offered, ended('1. e4 e5 2. Nf3', 'agreement', 'draw'))).toEqual({
+      type: 'end',
+      fields: { status: 'ended', termination: 'agreement', result: 'draw' },
+    });
+    expect(respondToOpponent(offered, ended('1. e4 e5 2. Nf3', 'resignation', 'loss'))).toEqual({
+      type: 'end',
+      fields: { status: 'ended', termination: 'resignation', result: 'win' },
+    });
+    // A record that leaves out my last move looks like a changed move, so it's rejected.
+    expect(respondToOpponent(offered, ended('1. e4 e5', 'agreement', 'draw'))).toMatchObject({
+      reason: 'badPrev',
+    });
+  });
+
   it('confirms a game end already on the board (I made the last move)', () => {
     // I'm black and mated White; their record marks the game ended.
     const mate = '1. f3 e5 2. g4 Qh4#';

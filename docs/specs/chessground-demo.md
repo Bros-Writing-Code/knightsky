@@ -23,7 +23,7 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
 | Sign in with Bluesky | |
-| Online games of the signed-in player (see [Online games](#online-games)) | Online clocks, draw and resign buttons (#64, #116, #117) |
+| Online games of the signed-in player (see [Online games](#online-games)) | Online clocks and draw buttons (#64, #116) |
 
 ## What the page looks like
 
@@ -196,7 +196,7 @@ The top of the page has a handle field and a **Sign in with Bluesky** button. `m
 
 Once signed in, `main.js` loads `src/app/online/onlineGames.js` (with the Jetstream listener) and lists the player's ongoing games under **Your online games**. Each item shows the opponent's handle and `waiting for them to accept`, `your move`, `their move`, `sending your move` or `game over`. A game with an opponent move the player has not opened is marked `(new move)`.
 
-Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game and Resign are disabled for online games, and the clocks are blank, as online games are untimed for now.
+Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game is disabled for online games. Resign asks for confirmation, then ends the game as a loss for you; it is available on your turn or theirs, but not while your last move is rejected. The clocks are blank, as online games are untimed for now.
 
 Every opponent update goes through the referee. A bad update gets a reject record and the board keeps the agreed position. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. Signing out stops the watcher and returns to a local game.
 
@@ -266,6 +266,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Online: a move appears at once, the game shows `their move`, and the opponent's browser shows it within a few seconds.
 - [ ] Online: an opponent move in a game that isn't open marks it `(new move)` and is announced.
 - [ ] Online: signing out hides the list and returns to Player vs Player.
+- [ ] Online (needs #73): Resign → confirm ends the game with `You lose by resignation.`; the opponent sees `You win by resignation.` Cancel does nothing.
 
 ## Before deploying or comparing
 

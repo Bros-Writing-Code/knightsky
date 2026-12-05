@@ -9,10 +9,7 @@
  * See docs/specs/multi-game-listener.md.
  */
 import { subscribeEvents } from '@atcute/jetstream';
-import { Lexicons } from '@atproto/lexicon';
-import gameLexicon from './lexicons/app/knightsky/game.json';
-import rejectLexicon from './lexicons/app/knightsky/reject.json';
-import strongRefLexicon from './lexicons/com/atproto/repo/strongRef.json';
+import { lexicons } from './lexicons.js';
 import { DID, GAME, REJECT, asCodedError, codedError, createPdsReader, parseAtUri } from './pds.js';
 
 const JETSTREAM = 'wss://jetstream.us-west.bsky.network';
@@ -25,14 +22,6 @@ const FAILURES_BEFORE_FRESH_START = 5;
 // the live tip, so events the server already sent the old socket are still in flight; this covers
 // them, and the overlap is deduplicated by CID.
 const OVERLAP_MS = 5000;
-
-// Records from other repos are untrusted, so every record is checked before it is reported.
-// JSON imports are typed loosely (`lexicon: number`, not `1`), hence the cast.
-const lexicons = new Lexicons(
-  /** @type {import('@atproto/lexicon').LexiconDoc[]} */ (
-    /** @type {unknown} */ ([strongRefLexicon, gameLexicon, rejectLexicon])
-  ),
-);
 
 /**
  * @typedef {import('./pds.js').FetchedRecord} StoredRecord
@@ -794,6 +783,7 @@ function isAcceptance(ctx, game, version) {
 
 /**
  * Checks a record against its lexicon, reporting each invalid version once as InvalidRecord.
+ * Records from other repos are untrusted, so every record is checked before it is reported.
  *
  * @param {Context} ctx
  * @param {Game | null} game

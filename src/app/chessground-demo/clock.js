@@ -10,11 +10,13 @@ export const COLORS = ['white', 'black'];
  * so it stays correct even if nobody asks for it for a while.
  *
  * @param {Object} options
- * @param {number} options.initialSeconds - Time each side starts with.
+ * @param {number} options.initialSeconds - Time each side starts with. Infinity for no clock.
+ * @param {number} [options.incrementSeconds] - Added to a side's time after each of its moves.
  * @param {() => number} options.now - Returns the current time in milliseconds.
  */
-export function createClock({ initialSeconds, now }) {
-  const initialMs = initialSeconds * MS_PER_SECOND;
+export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
+  let initialMs = initialSeconds * MS_PER_SECOND;
+  let incrementMs = incrementSeconds * MS_PER_SECOND;
   const fullTime = () => ({ white: initialMs, black: initialMs });
   let left = fullTime();
   /** @type {ColorName | null} */
@@ -39,12 +41,16 @@ export function createClock({ initialSeconds, now }) {
 
   return {
     /**
-     * Charges the running side, then counts down for `color`.
+     * Charges the running side, then counts down for `color`. When the turn passes to the
+     * other side, the side that just moved gets the increment.
      *
      * @param {ColorName} color
      */
     start(color) {
       charge();
+      if (running && running !== color) {
+        left[running] += incrementMs;
+      }
       running = color;
       startedAt = now();
     },
@@ -55,8 +61,16 @@ export function createClock({ initialSeconds, now }) {
       running = null;
     },
 
-    /** Gives both sides full time and stops the clock. */
-    reset() {
+    /**
+     * Gives both sides full time and stops the clock, optionally with a new time control.
+     *
+     * @param {{ initialSeconds: number, incrementSeconds: number }} [timeControl]
+     */
+    reset(timeControl) {
+      if (timeControl) {
+        initialMs = timeControl.initialSeconds * MS_PER_SECOND;
+        incrementMs = timeControl.incrementSeconds * MS_PER_SECOND;
+      }
       left = fullTime();
       running = null;
     },

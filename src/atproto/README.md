@@ -28,8 +28,8 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 | `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`; a change set to `undefined` removes that field. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version, and with `InvalidRecord` if `changes` touches `opponent`, `color` or `challenge`. A write identical to the current record is a no-op on the PDS: it succeeds even from an old `myRecord` and returns the current version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
 | `postMove(myRecord, { pgn, state, clock? })` | Takes `appendMove`'s value and writes `pgn`, the FEN of `state`, and the status in one update: `ended` with `gameEndFields` if the move ends the game, otherwise `active` (which also withdraws or declines a draw offer). | #62 |
-| `offerDraw(myRecord, { pgn, state })` / `acceptDraw(myRecord)` | `drawOffered` with the current `pgn` and `fen` (so an offer made on my turn isn't taken as declined), or `ended` / `agreement` / `draw`. | #116 |
-| `resign(myRecord)` | `ended` / `resignation` / `loss`. | #117 |
+| `offerDraw(myRecord, { pgn, state })` / `acceptDraw(myRecord, { pgn, state })` | `drawOffered`, or `ended` / `agreement` / `draw`. Both also write the current `pgn` and `fen`, so a record isn't one move behind the opponent's (which would look like a declined offer or a changed move). | #116 |
+| `resign(myRecord, { pgn, state })` | `ended` / `resignation` / `loss`, with the current `pgn` and `fen` for the same reason. | #117 |
 | `inviteLink(gameUri)` / `parseInviteLink(url)` | Builds or reads `<site>/?game=<invitation AT-URI>`. | #68, #115 |
 | `gameEndFields(state, myColor)` | The `status`, `termination` and `result` to write when the engine says the game is over, or `null`. Maps engine draw reasons to Lexicon values. | #118 |
 
@@ -113,6 +113,8 @@ This continues the invite test with `postMove`, `updateGame` and `reject`, again
 
    ```js
    const { watchGames } = await import(base + 'watchGames.js');
+   const { replayPGN } = await import(base + '../engine/index.js');
+   const current = (pgn) => ({ pgn, state: replayPGN(pgn).value }); // the game as B last saw it
    const onChange = (id, change) => console.log(change.type, change.game, change.rejection ?? '');
    const watcher = watchGames({ myDid: session.sub, onChange, onError: console.error });
    let mine = await writer.acceptInvite(invitation);
@@ -130,9 +132,9 @@ This continues the invite test with `postMove`, `updateGame` and `reject`, again
    await writer.reject(mine, 'badPrev').catch((e) => e.code); // InvalidSubject
    ```
 
-5. In window B, `mine = await writer.offerDraw(mine);`. A logs `opponentUpdated` with `status: 'drawOffered'`.
+5. In window B, `mine = await writer.offerDraw(mine, current('1. e4'));`. A logs `opponentUpdated` with `status: 'drawOffered'`.
 6. In window A, once `theirs().value.status` is `'drawOffered'`, `await writer.reject(theirs(), 'badFEN', 'manual test');` returns `{ uri, cid, value }`, and B logs `rejected` with that rejection. B only reports a reject of its current version, so do this before the next step.
-7. In window B, `mine = await writer.resign(mine);`. A logs `opponentUpdated` with `status: 'ended'`, `termination: 'resignation'` and `result: 'loss'`.
+7. In window B, `mine = await writer.resign(mine, current('1. e4'));`. A logs `opponentUpdated` with `status: 'ended'`, `termination: 'resignation'` and `result: 'loss'`.
 8. Clean up with step 6 of [Testing Invites by Hand](#testing-invites-by-hand).
 
 ## Lexicon
@@ -294,6 +296,8 @@ It finds your games in your own repo, reads each opponent's side from their PDS,
 The module checks records against the lexicons but knows nothing about chess. [`src/app/online/`](../app/online/) referees opponent records with the engine and writes the player's moves; see [ADR 0010](../../docs/adr/0010-online-games-store.md). [pds.js](./pds.js) holds the public PDS reads it uses.
 
 See the [spec](../../docs/specs/multi-game-listener.md) for the design and its trade-offs.
+
+When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecord` to `respondToOpponent()` in [respond.js](./respond.js) (#116, #118). It checks their record with the engine and returns one decision: `move` (show it; `end` is set if it ended the game, `drawOffered` if they offered a draw with it), `drawOffered`, `end` (write `fields` with `updateGame()`), `reject` (call `reject(opponentRecord, reason, message)`) or `none`. It writes nothing itself.
 
 ## Friend Leaderboard
 

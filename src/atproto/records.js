@@ -179,41 +179,50 @@ export function createRecordWriter(session) {
      *   validated PGN when offering on my turn) and its engine state
      */
     offerDraw(myRecord, { pgn, state }) {
-      return writer.updateGame(myRecord, {
-        pgn,
-        fen: GameStatetoFEN(state),
-        status: 'drawOffered',
-      });
+      return writer.updateGame(myRecord, withGame({ pgn, state }, { status: 'drawOffered' }));
     },
 
     /**
      * #116: accepts the opponent's draw offer. Only valid while the opponent's record has
-     * `status: 'drawOffered'`; otherwise the opponent rejects it with noDrawOffer.
+     * `status: 'drawOffered'`; otherwise the opponent rejects it with noDrawOffer. Like
+     * offerDraw(), it also writes the current game: the offer usually comes with the opponent's
+     * move, and without it my record would hold one move fewer, which their client rejects as a
+     * changed move.
      *
      * @param {FetchedRecord} myRecord
+     * @param {{ pgn: string, state: import('../engine/types.js').GameState }} game the current game
+     *   (the opponent's latest, validated PGN) and its engine state
      */
-    acceptDraw(myRecord) {
-      return writer.updateGame(myRecord, {
-        status: 'ended',
-        termination: 'agreement',
-        result: 'draw',
-      });
+    acceptDraw(myRecord, game) {
+      const end = { status: 'ended', termination: 'agreement', result: 'draw' };
+      return writer.updateGame(myRecord, withGame(game, end));
     },
 
     /**
-     * #117: resigns the game.
+     * #117: resigns the game. Also writes the current game, for the same reason as acceptDraw():
+     * resigning on my turn would otherwise leave my record one move behind the opponent's.
      *
      * @param {FetchedRecord} myRecord
+     * @param {{ pgn: string, state: import('../engine/types.js').GameState }} game the current game
+     *   and its engine state
      */
-    resign(myRecord) {
-      return writer.updateGame(myRecord, {
-        status: 'ended',
-        termination: 'resignation',
-        result: 'loss',
-      });
+    resign(myRecord, game) {
+      const end = { status: 'ended', termination: 'resignation', result: 'loss' };
+      return writer.updateGame(myRecord, withGame(game, end));
     },
   };
   return writer;
+}
+
+/**
+ * Status fields plus the current game (`pgn` and its `fen`), so a status change also brings my
+ * record up to date with the opponent's latest move.
+ *
+ * @param {{ pgn: string, state: import('../engine/types.js').GameState }} game
+ * @param {Record<string, string>} fields
+ */
+function withGame({ pgn, state }, fields) {
+  return { pgn, fen: GameStatetoFEN(state), ...fields };
 }
 
 /**

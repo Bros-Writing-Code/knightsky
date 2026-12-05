@@ -29,7 +29,7 @@ const START = /** @type {Position} */ ({
  * @typedef {import('../../atproto/records.js').RejectReason} RejectReason
  * @typedef {import('./referee.js').Position} Position
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
- *   'postMove' | 'reject'>} Writer
+ *   'postMove' | 'reject' | 'resign'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
  *   waiting: the invitation is not accepted yet; sending: my move is being written.
  * @typedef {{
@@ -40,6 +40,7 @@ const START = /** @type {Position} */ ({
  *   phase: Phase,
  *   outcome: { termination: string, result: GameResult } | null,
  *   drawOffered: boolean,
+ *   canResign: boolean,
  *   rejection: { reason: string, message?: string } | null,
  *   refused: RejectReason | null,
  *   error: CodedError | null,
@@ -57,6 +58,7 @@ const START = /** @type {Position} */ ({
  *   refused: RejectReason | null,
  *   judged: Set<string>,
  *   error: CodedError | null,
+ *   resigning: boolean,
  * }} Entry `mine` is my latest record, including writes the stream has not echoed yet;
  *   `opponent`/`theirs` the latest opponent record that passed the referee; `judged` the CIDs of
  *   opponent versions refereed this session, so each bad version gets one reject record.
@@ -133,6 +135,10 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
      */
     async move(gameId, uci) {
       const entry = entries.get(gameId);
+      // While a resign is being written, a move would be based on the same `mine` and go stale.
+      if (entry?.resigning) {
+        return { ok: false, error: 'You are resigning this game' };
+      }
       if (!entry || phase(entry) !== 'myTurn') {
         return { ok: false, error: 'It is not your move' };
       }
@@ -157,6 +163,44 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
         onChange(gameId, 'updated');
       }
       return entry.error ? { ok: false, error: entry.error.message } : { ok: true };
+    },
+
+    /**
+     * Resigns a game that is in play (my turn or theirs): writes my record as ended by
+     * resignation (a loss). On a failed write the game stays in play and `error` is not set, as
+     * that is for failed moves. `code` is the error code of a failed write.
+     *
+     * The write carries the agreed position, so a move the opponent rejected is left out and a
+     * reply of theirs that my record has not caught up with is included.
+     *
+     * @param {string} gameId
+     * @returns {Promise<{ ok: true } | { ok: false, error: string, code?: string }>}
+     */
+    async resign(gameId) {
+      const entry = entries.get(gameId);
+      if (!entry || !canResign(entry)) {
+        return { ok: false, error: 'This game cannot be resigned now' };
+      }
+      entry.resigning = true;
+      onChange(gameId, 'updated'); // lets the UI disable Resign during the write
+      let result;
+      try {
+        const position = settled(entry);
+        const record = await writer.resign(entry.mine, position);
+        myCids.add(record.cid);
+        entry.mine = record;
+        entry.minePosition = position;
+        entry.rejection = null; // the new record replaces the rejected one (compare setMine)
+        result = /** @type {const} */ ({ ok: true });
+      } catch (error) {
+        const coded = asCodedError(error);
+        result = { ok: /** @type {const} */ (false), error: coded.message, code: coded.code };
+      }
+      entry.resigning = false;
+      if (!stopped) {
+        onChange(gameId, 'updated');
+      }
+      return result;
     },
 
     /** Watches a game started in this tab, given my record's AT-URI (after createInvite or acceptInvite). */
@@ -228,6 +272,7 @@ function createEntry({ gameId, opponentDid, myRecord }) {
     refused: null,
     judged: new Set(),
     error: null,
+    resigning: false,
   };
 }
 
@@ -295,6 +340,16 @@ function phase(entry) {
   return position.state.currentTurn === entry.mine.value.color[0] ? 'myTurn' : 'theirTurn';
 }
 
+/**
+ * Resign needs a game in play (my turn or theirs) and no resign being written.
+ *
+ * @param {Entry} entry
+ */
+function canResign(entry) {
+  const current = phase(entry);
+  return (current === 'myTurn' || current === 'theirTurn') && !entry.resigning;
+}
+
 /** @param {Entry} entry @returns {OnlineGame} */
 function view(entry) {
   const position = entry.pending ?? settled(entry);
@@ -307,6 +362,7 @@ function view(entry) {
     phase: phase(entry),
     outcome: outcome(entry, position.state),
     drawOffered: entry.opponent?.value.status === 'drawOffered',
+    canResign: canResign(entry),
     rejection: rejection ? { reason: rejection.reason, message: rejection.message } : null,
     refused: entry.refused,
     error: entry.error,

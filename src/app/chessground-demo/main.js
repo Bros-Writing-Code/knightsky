@@ -6,6 +6,7 @@ import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
+import { renderCoordinates } from '../board/coordinates.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
@@ -89,6 +90,7 @@ let botRequest = 0;
 
 const ground = Chessground(boardElement, {
   orientation: 'white',
+  coordinates: false, // drawn bigger by renderCoordinates()
   movable: { free: false, events: { after: onMove } },
   premovable: { enabled: false },
 });
@@ -286,6 +288,7 @@ function startNewGame() {
     orientation: mode === 'bot' ? humanColor : 'white',
     premovable: { enabled: mode === 'bot' },
   });
+  renderCoordinates(boardElement, ground.state.orientation);
   syncBoard();
   renderStatus();
   renderClocks();

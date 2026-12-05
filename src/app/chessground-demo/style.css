@@ -34,3 +34,9 @@ main {
   display: flex;
   gap: 8px;
 }
+
+.material {
+  margin-left: 8px;
+  color: #666666;
+  font-size: 18px;
+}

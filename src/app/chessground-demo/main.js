@@ -6,6 +6,7 @@ import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import { createStockfishBot } from '../../bot/stockfish.js';
+import { materialSummary, renderMaterial } from '../board/material.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame } from './game.js';
 
@@ -43,6 +44,11 @@ const statusElement = byId('status');
 const boardElement = byId('board');
 const newGameButton = byId('new-game');
 const resignGameButton = byId('resign');
+/** @type {Record<ColorName, HTMLElement>} */
+const materialElements = {
+  white: byId('white-material'),
+  black: byId('black-material'),
+};
 /** @type {Record<ColorName, HTMLElement>} */
 const clockElements = {
   white: byId('white-clock'),
@@ -90,6 +96,15 @@ function syncBoard() {
     lastMove,
     movable: { color: whoCanMove(), dests },
   });
+  renderMaterialDifference();
+}
+
+/** Shows the material difference beside each player (#137). */
+function renderMaterialDifference() {
+  const summary = materialSummary(game.state());
+  for (const color of COLORS) {
+    renderMaterial(materialElements[color], summary[color]);
+  }
 }
 
 /**

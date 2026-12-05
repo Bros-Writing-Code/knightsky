@@ -72,6 +72,14 @@ export function createGame(startFen) {
 
     isPromotion,
 
+    /**
+     * @returns {import('../../engine/types.js').GameState} The engine's state, for shared board
+     *   features such as the material difference. States are never modified, so this is a snapshot.
+     */
+    state() {
+      return state;
+    },
+
     legalMoves() {
       /** @type {Map<string, string[]>} */
       const targets = new Map();

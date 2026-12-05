@@ -1,0 +1,157 @@
+// @ts-check
+/**
+ * respond.js — decides what to do when the opponent's game record changes (#116, #118). Pass
+ * both records from the game watcher's `opponentUpdated` change; it checks the opponent's
+ * record with the engine and returns one decision for the UI to carry out. It writes nothing:
+ * the caller uses updateGame(), reject() or the board. The opponent's record is untrusted, so
+ * every claim is checked: the move against the engine, the FEN against the replayed game, an
+ * agreement against my standing offer, and an ending against the board where it can be.
+ */
+import { GameStatetoFEN, nextMove, replayPGN } from '../engine/index.js';
+import { drawState, endFieldsFromOpponent, gameEndFields } from './records.js';
+
+/**
+ * @typedef {import('./pds.js').FetchedRecord} FetchedRecord
+ * @typedef {import('./records.js').RejectReason} RejectReason
+ * @typedef {import('./records.js').GameEndFields} GameEndFields
+ * @typedef {import('../engine/types.js').GameState} GameState
+ * @typedef {(
+ *   | { type: 'none' }
+ *   | { type: 'move', uci: string, san: string, pgn: string, state: GameState, drawOffered: boolean, end: GameEndFields | null }
+ *   | { type: 'drawOffered' }
+ *   | { type: 'end', fields: GameEndFields }
+ *   | { type: 'reject', reason: RejectReason, message: string }
+ * )} Response
+ *   - 'move': a valid new opponent move. Show it; `drawOffered` is true if they offered a draw
+ *     with it; `end` is set if it ended the game (write it with updateGame()).
+ *   - 'drawOffered': no new move, but their draw offer stands; show "Accept draw".
+ *   - 'end': the game ended without a new move (resignation, accepted draw); write `fields`
+ *     to my record with updateGame().
+ *   - 'reject': the record is invalid; call reject(opponentRecord, reason, message).
+ */
+
+/** Rejections for nextMove error codes. */
+const REJECT_FOR = /** @type {const} */ ({
+  CHANGED_MOVE: 'badPrev',
+  TOO_MANY_MOVES: 'badPrev',
+  INVALID_PGN: 'illegalMove',
+  GAME_OVER: 'illegalMove',
+});
+
+/**
+ * What to do after the opponent's record changed.
+ *
+ * @param {FetchedRecord} myRecord my record for the game (its `pgn` is the game as I last had it)
+ * @param {FetchedRecord | null} opponentRecord their record, or null if they haven't one yet
+ * @returns {Response}
+ */
+export function respondToOpponent(myRecord, opponentRecord) {
+  const mine = myRecord.value;
+  const theirs = opponentRecord?.value;
+  if (!theirs || mine.status === 'ended') {
+    return { type: 'none' };
+  }
+  const update = nextMove(mine.pgn ?? '', theirs.pgn ?? '');
+  if (!update.ok) {
+    if (update.code === 'NO_NEW_MOVE' || (update.code === 'GAME_OVER' && sameGame(mine, theirs))) {
+      // GAME_OVER with the same moves: my last move ended the game (e.g. I mated them) and their
+      // record now confirms it.
+      return noNewMove(mine, theirs);
+    }
+    if (update.code === 'INVALID_PREVIOUS') {
+      throw new Error(`My own record has an invalid PGN: ${update.error}`);
+    }
+    return reject(REJECT_FOR[update.code], update.error);
+  }
+  const { uci, san, color, state } = update.value;
+  if (color === mine.color[0]) {
+    return reject('wrongTurn', `${san} was played for my side`);
+  }
+  if (theirs.fen !== GameStatetoFEN(state)) {
+    return reject('badFEN', 'The FEN does not match the game after their move');
+  }
+  const end = gameEndFields(state, mine.color);
+  if (theirs.status === 'ended' && !sameEnd(endFieldsFromOpponent(theirs), end)) {
+    return reject('illegalMove', 'The game end they claim does not match the board');
+  }
+  return {
+    type: 'move',
+    uci,
+    san,
+    pgn: theirs.pgn,
+    state,
+    drawOffered: theirs.status === 'drawOffered',
+    end,
+  };
+}
+
+/**
+ * The response when their record has the same moves as mine: a draw offer, an accepted draw,
+ * a resignation, or nothing new.
+ *
+ * @param {Record<string, any>} mine
+ * @param {Record<string, any>} theirs
+ * @returns {Response}
+ */
+function noNewMove(mine, theirs) {
+  if (theirs.status === 'drawOffered') {
+    return drawState(mine, theirs) === 'theyOffered' ? { type: 'drawOffered' } : { type: 'none' };
+  }
+  if (theirs.status !== 'ended') {
+    return { type: 'none' };
+  }
+  const fields = endFieldsFromOpponent(theirs);
+  if (theirs.termination === 'agreement') {
+    return drawState(mine, theirs) === 'agreed'
+      ? { type: 'end', fields: /** @type {GameEndFields} */ (fields) }
+      : reject('noDrawOffer', 'They claim a draw agreement, but I made no standing offer');
+  }
+  if (theirs.termination === 'resignation') {
+    return theirs.result === 'loss'
+      ? { type: 'end', fields: /** @type {GameEndFields} */ (fields) }
+      : reject('illegalMove', 'A resignation must be a loss for the player who resigns');
+  }
+  // Checkmate or a draw rule must be visible on the board after the last move.
+  const replay = replayPGN(theirs.pgn ?? '');
+  const board = replay.ok ? gameEndFields(replay.value, mine.color) : null;
+  if (board && sameEnd(fields, board)) {
+    return { type: 'end', fields: board };
+  }
+  // Other endings (e.g. a timeout) need clock data this module doesn't check.
+  return board === null && !['checkmate', 'stalemate'].includes(theirs.termination)
+    ? { type: 'none' }
+    : reject('illegalMove', 'The game end they claim does not match the board');
+}
+
+/**
+ * Whether both records hold exactly the same valid game.
+ *
+ * @param {Record<string, any>} mine
+ * @param {Record<string, any>} theirs
+ */
+function sameGame(mine, theirs) {
+  const [a, b] = [replayPGN(mine.pgn ?? ''), replayPGN(theirs.pgn ?? '')];
+  return (
+    a.ok &&
+    b.ok &&
+    a.value.moveHistory.length === b.value.moveHistory.length &&
+    GameStatetoFEN(a.value) === GameStatetoFEN(b.value)
+  );
+}
+
+/**
+ * @param {GameEndFields | null} a
+ * @param {GameEndFields | null} b
+ */
+function sameEnd(a, b) {
+  return a?.termination === b?.termination && a?.result === b?.result;
+}
+
+/**
+ * @param {RejectReason} reason
+ * @param {string} message
+ * @returns {Response}
+ */
+function reject(reason, message) {
+  return { type: 'reject', reason, message };
+}

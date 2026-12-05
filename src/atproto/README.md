@@ -305,6 +305,8 @@ See the [spec](../../docs/specs/multi-game-listener.md) for the design and its t
 
 A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). Only games between two players on the list count, so a second account that isn't my mutual can't be used to farm Elo. It's a "friend Elo", not a global rating. Each repo read is capped at 200 records.
 
+The home page shows it with `mountLeaderboard(did)` in [leaderboard.js](../app/knightsky/leaderboard.js) (#74): one row per player with rank, name, Elo (with a "?" while provisional) and W-L-D, my own row highlighted. It shows a message instead of the table when I have no mutuals or loading fails, and a note when some friends' repos couldn't be read.
+
 ## Game Watcher Tests
 
 Run the tests with `npm test -- src/atproto/testing/watchGames.test.js src/atproto/testing/pds.test.js`.

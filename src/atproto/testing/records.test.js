@@ -12,7 +12,19 @@ import {
   inviteLink,
   parseInviteLink,
 } from '../records.js';
-import { AFTER_E4, ALICE, BOB, CAROL, CID, GAME, REJECT, START_FEN, game, uri } from './fakes.js';
+import {
+  AFTER_E4,
+  ALICE,
+  BOB,
+  CAROL,
+  CID,
+  GAME,
+  REJECT,
+  START_FEN,
+  game,
+  rejection,
+  uri,
+} from './fakes.js';
 
 const GAME_URI = uri(ALICE, GAME, '3m2aaaaaaaa22');
 const SITE = 'https://bros-writing-code.github.io/knightsky/';
@@ -216,15 +228,6 @@ describe('endFieldsFromOpponent (#118)', () => {
 describe('createRecordWriter', () => {
   const session = /** @type {any} */ ({ sub: ALICE });
 
-  it.each(['updateGame', 'reject'])(
-    '%s rejects with NotImplemented until it is built',
-    async (name) => {
-      await expect(createRecordWriter(session)[name]()).rejects.toMatchObject({
-        code: 'NotImplemented',
-      });
-    },
-  );
-
   it.each([
     [
       'offerDraw',
@@ -243,6 +246,163 @@ describe('createRecordWriter', () => {
     const updateGame = vi.spyOn(writer, 'updateGame').mockResolvedValue(written);
     await expect(writer[name](MY_RECORD, ...args)).resolves.toBe(written);
     expect(updateGame).toHaveBeenCalledWith(MY_RECORD, changes);
+  });
+
+  /**
+   * A session whose PDS answers every request with `status` and `body`, or throws `body` if it is
+   * an Error.
+   *
+   * @param {number} [status]
+   * @param {any} [body]
+   */
+  function signedIn(status = 200, body = { uri: GAME_URI, cid: CID[1] }) {
+    const fetchHandler = vi.fn(async () => {
+      if (body instanceof Error) {
+        throw body;
+      }
+      return new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json', 'RateLimit-Reset': '1800000000' },
+      });
+    });
+    const writer = createRecordWriter(/** @type {any} */ ({ sub: ALICE, fetchHandler }));
+    /** The path and JSON input of request `n`. */
+    const sent = (n = 0) => {
+      const [path, init] = fetchHandler.mock.calls[n];
+      expect(init.method).toBe('POST');
+      return { path, input: JSON.parse(init.body) };
+    };
+    return { writer, fetchHandler, sent };
+  }
+
+  describe('updateGame', () => {
+    it('replaces my record only if it is still the version I read', async () => {
+      const { writer, sent } = signedIn();
+      await expect(writer.updateGame(MY_RECORD, { status: 'drawOffered' })).resolves.toEqual({
+        uri: GAME_URI,
+        cid: CID[1],
+        value: game({ status: 'drawOffered' }),
+      });
+      expect(sent()).toEqual({
+        path: '/xrpc/com.atproto.repo.putRecord',
+        input: {
+          repo: ALICE,
+          collection: GAME,
+          rkey: '3m2aaaaaaaa22',
+          record: game({ status: 'drawOffered' }),
+          swapRecord: CID[0],
+        },
+      });
+    });
+
+    it('removes a field whose change is undefined', async () => {
+      const clock = { initialMs: 60000, incrementMs: 0, remainingMs: 60000 };
+      const { writer, sent } = signedIn();
+      await writer.updateGame({ ...MY_RECORD, value: game({ clock }) }, { clock: undefined });
+      expect(sent().input.record).toEqual(game());
+    });
+
+    it('rejects with StaleRecord when my record changed since I read it', async () => {
+      const { writer } = signedIn(400, { error: 'InvalidSwap', message: 'Record was at bafy…' });
+      await expect(writer.updateGame(MY_RECORD, { status: 'active' })).rejects.toMatchObject({
+        code: 'StaleRecord',
+        uri: GAME_URI,
+        cid: CID[0],
+      });
+    });
+
+    it.each([
+      ['ended without termination and result', { status: 'ended' }],
+      ['ended without result', { status: 'ended', termination: 'checkmate' }],
+      ['a result while active', { result: 'win' }],
+      ['a value outside the Lexicon', { status: 'paused' }],
+      ['an empty FEN', { fen: '' }],
+      ['a change to color', { color: 'black' }],
+      ['a change to opponent', { opponent: BOB }],
+      ['a change to challenge', { challenge: undefined }],
+    ])('rejects %s with InvalidRecord and writes nothing', async (_name, changes) => {
+      const { writer, fetchHandler } = signedIn();
+      await expect(
+        writer.updateGame(MY_RECORD, /** @type {any} */ (changes)),
+      ).rejects.toMatchObject({ code: 'InvalidRecord' });
+      expect(fetchHandler).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the opponent', { ...MY_RECORD, uri: uri(BOB, GAME, '3m2aaaaaaaa22') }],
+      ['a reject record', { ...MY_RECORD, uri: uri(ALICE, REJECT, '3m2aaaaaaaa22') }],
+    ])('rejects a record of %s with NotMyRecord', async (_name, record) => {
+      const { writer, fetchHandler } = signedIn();
+      await expect(writer.updateGame(record, { status: 'active' })).rejects.toMatchObject({
+        code: 'NotMyRecord',
+      });
+      expect(fetchHandler).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['RateLimited', 429, { error: 'RateLimitExceeded' }, { status: 429, resetAt: 1800000000000 }],
+      ['HttpError', 500, { error: 'InternalServerError' }, { status: 500 }],
+      [
+        'NetworkError',
+        200,
+        new FetchRequestError(new Request('https://alice.pds.test/'), undefined, undefined, {
+          cause: new TypeError('Failed to fetch'),
+        }),
+        {},
+      ],
+    ])('reports a failed write as %s', async (code, status, body, fields) => {
+      const { writer } = signedIn(status, body);
+      await expect(writer.updateGame(MY_RECORD, { status: 'active' })).rejects.toMatchObject({
+        code,
+        ...fields,
+      });
+    });
+  });
+
+  describe('reject', () => {
+    const theirs = { uri: uri(BOB, GAME, '3m2bbbbbbbb22'), cid: CID[2], value: game() };
+
+    it("writes a reject record about that exact version of the opponent's record", async () => {
+      const written = { uri: uri(ALICE, REJECT, '3m2cccccccc22'), cid: CID[3] };
+      const { writer, sent } = signedIn(200, written);
+      await expect(writer.reject(theirs, 'illegalMove', 'Nf3 is not legal')).resolves.toEqual({
+        ...written,
+        value: rejection(theirs.uri, CID[2], { message: 'Nf3 is not legal' }),
+      });
+      expect(sent()).toEqual({
+        path: '/xrpc/com.atproto.repo.createRecord',
+        input: {
+          repo: ALICE,
+          collection: REJECT,
+          record: rejection(theirs.uri, CID[2], { message: 'Nf3 is not legal' }),
+        },
+      });
+    });
+
+    it('leaves out the message when there is none', async () => {
+      const { writer, sent } = signedIn();
+      await writer.reject(theirs, 'badFEN');
+      expect(sent().input.record).toEqual(rejection(theirs.uri, CID[2], { reason: 'badFEN' }));
+    });
+
+    it('rejects a message longer than the Lexicon allows with InvalidRecord', async () => {
+      const { writer, fetchHandler } = signedIn();
+      await expect(writer.reject(theirs, 'badFEN', 'x'.repeat(201))).rejects.toMatchObject({
+        code: 'InvalidRecord',
+      });
+      expect(fetchHandler).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['my own game', MY_RECORD],
+      ['a reject record', { ...theirs, uri: uri(BOB, REJECT, '3m2bbbbbbbb22') }],
+    ])('rejects %s as the subject with InvalidSubject', async (_name, record) => {
+      const { writer, fetchHandler } = signedIn();
+      await expect(writer.reject(record, 'illegalMove')).rejects.toMatchObject({
+        code: 'InvalidSubject',
+      });
+      expect(fetchHandler).not.toHaveBeenCalled();
+    });
   });
 
   /**

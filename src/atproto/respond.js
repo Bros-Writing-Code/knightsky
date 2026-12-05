@@ -51,6 +51,10 @@ export function respondToOpponent(myRecord, opponentRecord) {
   if (!theirs || mine.status === 'ended') {
     return { type: 'none' };
   }
+  if (theirs.status === 'ended' && !hasEndFields(theirs)) {
+    // The Lexicon can't require these, so a record from another client may lack them.
+    return reject('illegalMove', 'An ended game needs a termination and a result');
+  }
   const update = nextMove(mine.pgn ?? '', theirs.pgn ?? '');
   if (!update.ok) {
     if (update.code === 'NO_NEW_MOVE' || (update.code === 'GAME_OVER' && sameGame(mine, theirs))) {
@@ -121,6 +125,19 @@ function noNewMove(mine, theirs) {
   return board === null && !['checkmate', 'stalemate'].includes(theirs.termination)
     ? { type: 'none' }
     : reject('illegalMove', 'The game end they claim does not match the board');
+}
+
+/**
+ * Whether an ended record says how and for whom it ended, as endFieldsFromOpponent() needs.
+ *
+ * @param {Record<string, any>} value
+ */
+function hasEndFields({ termination, result }) {
+  return (
+    typeof termination === 'string' &&
+    termination !== '' &&
+    ['win', 'loss', 'draw'].includes(result)
+  );
 }
 
 /**

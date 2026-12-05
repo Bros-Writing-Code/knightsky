@@ -163,6 +163,15 @@ describe('respondToOpponent (#116, #118)', () => {
     });
   });
 
+  it('rejects an ended record without a termination or result instead of crashing', () => {
+    for (const missing of [{ termination: 'resignation' }, { result: 'loss' }, {}]) {
+      const ended = theirs('1. e4 e5', { color: 'black', status: 'ended', ...missing });
+      expect(respondToOpponent(white('1. e4 e5'), ended)).toMatchObject({ reason: 'illegalMove' });
+      // The same with a new move: I'm white after 1. e4, and they ended the game with 1... e5.
+      expect(respondToOpponent(white('1. e4'), ended)).toMatchObject({ reason: 'illegalMove' });
+    }
+  });
+
   it('leaves endings it cannot check, like a timeout, to the caller', () => {
     const timeout = theirs('1. e4 e5', {
       color: 'black',

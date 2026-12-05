@@ -77,4 +77,29 @@ describe('createClock', () => {
     clock.stop();
     expect(clock.remaining('white')).toBe(0);
   });
+
+  it('adds the increment to the side that just moved', () => {
+    let time = 0;
+    const clock = createClock({ initialSeconds: 180, incrementSeconds: 2, now: () => time });
+    clock.start('white');
+    time += 5000;
+    clock.start('black'); // White moved: -5 s, +2 s
+    expect(clock.remaining('white')).toBe(180000 - 5000 + 2000);
+    clock.start('black'); // same side again (e.g. after an undo): no increment
+    expect(clock.remaining('black')).toBe(180000);
+  });
+
+  it('switches time control on reset', () => {
+    const { clock } = setup();
+    clock.reset({ initialSeconds: 60, incrementSeconds: 0 });
+    expect(clock.remaining('white')).toBe(60000);
+  });
+
+  it('never flags without a clock', () => {
+    let time = 0;
+    const clock = createClock({ initialSeconds: Infinity, now: () => time });
+    clock.start('white');
+    time += 1e9;
+    expect(clock.flagged()).toBeNull();
+  });
 });

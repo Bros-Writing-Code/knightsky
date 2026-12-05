@@ -24,9 +24,10 @@
               "illegalMove",
               "badFEN",
               "noDrawOffer",
-              "badClock"
+              "badClock",
+              "badTermination"
             ],
-            "description": "wrongTurn: opponent moved out of turn; badPrev: history does not extend the last accepted history by exactly one ply; illegalMove: the appended move is illegal; badFEN: supplied FEN differs from the position computed from PGN; noDrawOffer: the update accepts a draw by agreement that the rejecting player has not offered; badClock: the clock or a timeout claim does not match the agreed time control and observed timing."
+            "description": "wrongTurn: opponent moved out of turn; badPrev: history does not extend the last accepted history by exactly one ply; illegalMove: the appended move is illegal; badFEN: supplied FEN differs from the position computed from PGN; noDrawOffer: the update accepts a draw by agreement that the rejecting player has not offered; badClock: the clock or a timeout claim does not match the agreed time control and observed timing; badTermination: an ended record's termination or result does not match the replayed position or the game's events."
           },
           "message": {
             "type": "string",

@@ -5,11 +5,14 @@ import {
   legalMoves as engineLegalMoves,
   isInCheck,
   GameStatetoFEN,
+  moveToUCI,
+  replayPGN,
 } from '../../engine/index.js';
 
 /** @typedef {import('../../engine/types.js').Result<string>} MoveResult */
 /** @typedef {import('../../engine/types.js').GameStatus} GameStatus */
 /** @typedef {import('../../engine/types.js').DrawReason} DrawReason */
+/** @typedef {import('../../engine/types.js').GameState} GameState */
 
 /**
  * @typedef {Object} Status
@@ -32,8 +35,25 @@ const DEFAULT_PROMOTION = 'q';
  * @param {string} [startFen] - Starting position. Defaults to the normal start.
  */
 export function createGame(startFen) {
-  let state = createEngineGame(startFen);
+  return wrap(createEngineGame(startFen));
+}
 
+/**
+ * Rebuilds a game from PGN text, such as an online game's agreed history.
+ *
+ * @param {string} pgn - e.g. "1. e4 e5"; "" for no moves.
+ * @throws {Error} If the PGN does not replay.
+ */
+export function loadGame(pgn) {
+  const replayed = replayPGN(pgn);
+  if (!replayed.ok) {
+    throw new Error(replayed.error);
+  }
+  return wrap(replayed.value);
+}
+
+/** @param {GameState} state */
+function wrap(state) {
   /** @returns {ColorName} */
   function turn() {
     return COLOR_NAMES[state.currentTurn];
@@ -71,6 +91,16 @@ export function createGame(startFen) {
     turn,
 
     isPromotion,
+
+    /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
+    lastMove() {
+      const last = state.moveHistory.at(-1);
+      if (!last) {
+        return undefined;
+      }
+      const uci = moveToUCI(last);
+      return [uci.slice(0, 2), uci.slice(2, 4)];
+    },
 
     legalMoves() {
       /** @type {Map<string, string[]>} */

@@ -60,6 +60,8 @@ const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
 const hintButton = /** @type {HTMLButtonElement} */ (byId('hint'));
 let hintsUsed = 0;
 let hintThinking = false;
+/** Bumped every time the board is redrawn, so a hint can tell it is still for this position. */
+let boardVersion = 0;
 /** @type {Record<ColorName, HTMLElement>} */
 const materialElements = {
   white: byId('white-material'),
@@ -128,6 +130,7 @@ function syncBoard() {
   renderMaterialDifference();
   renderUndo();
   renderOpening();
+  boardVersion += 1;
   ground.setAutoShapes([]); // a hint arrow is only for the position it was given in
   resignConfirm.reset(); // a move cancels a half-finished resign
   renderHint();
@@ -144,16 +147,17 @@ async function showHint() {
   if (hintButton.disabled) {
     return;
   }
-  const fen = game.fen();
+  // Not the FEN: a new game starts from the same FEN, so a hint from the old game would match.
+  const version = boardVersion;
   hintThinking = true;
   renderHint();
   bot ??= createStockfishBot();
   try {
-    const uci = await bot.getBotMove(fen, HINT_LEVEL);
-    if (game.fen() === fen && !gameOver) {
+    const uci = await bot.getBotMove(game.fen(), HINT_LEVEL);
+    if (version === boardVersion && !gameOver && game.turn() === humanColor) {
       hintsUsed += 1;
       ground.setAutoShapes([hintArrow(uci)]);
-    } // otherwise I moved, undid or started again while it was thinking
+    } // otherwise a move, undo or new game happened while it was thinking
   } catch (error) {
     console.error(error);
   } finally {

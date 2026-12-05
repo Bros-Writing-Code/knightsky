@@ -5,9 +5,10 @@ import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
-import { createStockfishBot } from '../../bot/stockfish.js';
+import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
+import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame } from './game.js';
 
@@ -41,6 +42,9 @@ const DRAW_TEXTS = {
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
 const statusElement = byId('status');
+const opponentElement = byId('opponent');
+const eloSlider = /** @type {HTMLInputElement} */ (byId('bot-elo'));
+const eloValue = byId('bot-elo-value');
 const boardElement = byId('board');
 const newGameButton = byId('new-game');
 const resignGameButton = byId('resign');
@@ -71,8 +75,11 @@ let resignedColor = null;
 let mode = 'pvp';
 /** @type {ReturnType<typeof createStockfishBot> | null} */
 let bot = null;
-/** @type {"easy" | "medium" | "hard" | "max"} */
+/** @type {import('./botStrength.js').StrengthChoice} */
 let botLvl = 'easy';
+/** The slider's Elo (#141), remembered for the session; `gameElo` is what this game uses. */
+let botElo = loadElo(sessionStorageOrUndefined());
+let gameElo = botElo;
 /** @type {ColorName | "white" | "black"} */
 let humanColor = 'white';
 /** @type {number} */
@@ -208,7 +215,7 @@ async function playBotMove() {
   const thisRequest = botRequest;
   bot ??= createStockfishBot();
   try {
-    const uci = await bot.getBotMove(game.fen(), botLvl);
+    const uci = await bot.getBotMove(game.fen(), botLevel(botLvl, gameElo));
     if (thisGame !== gameId || thisRequest !== botRequest || gameOver) {
       return;
     } // new game, undo, or game ended while thinking
@@ -265,6 +272,8 @@ function whoCanMove() {
 
 function startNewGame() {
   game = createGame();
+  gameElo = botElo;
+  opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
   promotionPicker.close(); // a pending choice resolves to null and is discarded
   clock.reset();
@@ -364,6 +373,35 @@ HumanOptions?.addEventListener('click', (event) => {
     other.setAttribute('aria-pressed', String(other === button));
   }
   startNewGame();
+});
+
+/** @returns {Storage | undefined} sessionStorage, or undefined where the browser blocks it. */
+function sessionStorageOrUndefined() {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function renderElo() {
+  eloSlider.value = String(botElo);
+  eloValue.textContent = String(botElo);
+}
+
+eloSlider.min = String(ELO_RANGE.min);
+eloSlider.max = String(ELO_RANGE.max);
+renderElo();
+eloSlider.addEventListener('input', () => {
+  botElo = clampElo(Number(eloSlider.value));
+  eloValue.textContent = String(botElo);
+});
+eloSlider.addEventListener('change', () => {
+  saveElo(sessionStorageOrUndefined(), botElo);
+  // Playing at a chosen Elo: start again at the new strength, like picking another level.
+  if (mode === 'bot' && botLvl === 'elo') {
+    startNewGame();
+  }
 });
 
 resignGameButton.addEventListener('click', resignGame);

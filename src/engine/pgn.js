@@ -410,6 +410,18 @@ export function replayPGN(pgn) {
 }
 
 /**
+ * The moves of a PGN game in UCI, from the standard starting position. For engine modules that
+ * walk a game move by move, such as opening detection; not part of the public API.
+ *
+ * @param {string} pgn - e.g. "1. e4 e5 2. Nf3".
+ * @returns {Result<string[]>} e.g. { ok: true, value: ['e2e4', 'e7e5', 'g1f3'] }
+ */
+export function pgnMoves(pgn) {
+  const parsed = parsePGN(pgn);
+  return parsed.ok ? { ok: true, value: parsed.value.ucis } : parsed;
+}
+
+/**
  * Adds one move to a PGN game and returns the new PGN text with the new
  * position. The whole PGN is checked first, and the output is always in
  * canonical form ("1. e4 e5 2. Nf3"), so comments and tags are dropped.

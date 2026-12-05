@@ -144,9 +144,9 @@ export function createGame(startFen) {
       return true;
     },
 
-    /** @returns {number} How many moves have been played. */
-    plyCount() {
-      return history.length;
+    /** @returns {string[]} Every move played so far, in UCI. */
+    moves() {
+      return history.map(({ uci }) => uci);
     },
 
     /** @returns {string | undefined} The last move played, in UCI, if any. */

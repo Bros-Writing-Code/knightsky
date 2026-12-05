@@ -14,7 +14,7 @@
 export { START_FEN, createGame, getPiece, toGrid, replayMoves } from './game.js';
 
 // Moves
-export { legalMovesFrom, legalMoves, isValidMove } from './game.js';
+export { legalMovesFrom, legalMoves, isValidMove, whyNoMoves } from './game.js';
 export { applyMove } from './gameState.js';
 
 // Game status

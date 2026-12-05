@@ -5,6 +5,7 @@ import {
   legalMoves as engineLegalMoves,
   isInCheck,
   whyNoMoves as engineWhyNoMoves,
+  toSAN,
   GameStatetoFEN,
 } from '../../engine/index.js';
 
@@ -25,6 +26,16 @@ import {
 /** @type {Record<'w' | 'b', ColorName>} */
 const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
+
+/**
+ * @param {string[]} sans - Moves in SAN, from the starting position.
+ * @param {string} result
+ * @returns {string} e.g. "1. e4 e5 2. Nf3 1-0"
+ */
+function formatMovetext(sans, result) {
+  const moves = sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san));
+  return [...moves, result].join(' ');
+}
 
 /**
  * @param {import('../../engine/types.js').GameState} state
@@ -161,6 +172,16 @@ export function createGame(startFen) {
      */
     whyNoMoves(square) {
       return engineWhyNoMoves(state, engineSquare(square));
+    },
+
+    /**
+     * The game as PGN movetext, e.g. "1. e4 e5 2. Nf3 1-0", for Copy PGN (QoL 10 of #95).
+     * @param {string} [result] - "1-0", "0-1", "1/2-1/2" or "*" to end with.
+     * @returns {string}
+     */
+    pgn(result = '*') {
+      const sans = history.map(({ state: before, uci }) => toSAN(before, uci));
+      return formatMovetext(sans, result);
     },
 
     /** @returns {string[]} Every move played so far, in UCI. */

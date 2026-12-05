@@ -1,0 +1,49 @@
+main.home {
+  flex-direction: column;
+  gap: 24px;
+}
+.leaderboard {
+  max-width: 560px;
+}
+.leaderboard h2 {
+  margin: 0 0 4px;
+  font:
+    700 22px 'Space Grotesk',
+    sans-serif;
+}
+.leaderboard table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.leaderboard th,
+.leaderboard td {
+  padding: 10px 8px;
+  text-align: left;
+  border-bottom: 1px solid #2c2242;
+}
+.leaderboard th {
+  color: #a89dc0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.leaderboard td:first-child,
+.leaderboard th:first-child {
+  width: 2.5em;
+  color: #a89dc0;
+}
+.leaderboard td:nth-child(3),
+.leaderboard td:nth-child(4),
+.leaderboard th:nth-child(3),
+.leaderboard th:nth-child(4) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.leaderboard tr.me td {
+  color: #d8ccff;
+  font-weight: 600;
+}
+.leaderboard small {
+  margin-top: 12px;
+}

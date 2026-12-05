@@ -4,6 +4,7 @@ import {
   applyMove,
   legalMoves as engineLegalMoves,
   isInCheck,
+  whyNoMoves as engineWhyNoMoves,
   GameStatetoFEN,
 } from '../../engine/index.js';
 
@@ -24,6 +25,27 @@ import {
 /** @type {Record<'w' | 'b', ColorName>} */
 const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
+
+/**
+ * @param {import('../../engine/types.js').GameState} state
+ * @returns {Status} Whether the game is over, and why.
+ */
+function statusOf(state) {
+  return {
+    status: state.status,
+    winner: state.winner ? COLOR_NAMES[state.winner] : null,
+    drawReason: state.drawReason,
+    inCheck: isInCheck(state),
+  };
+}
+
+/**
+ * @param {string} square - e.g. "e2"
+ * @returns {{ row: number, col: number }} The engine's square, with row 0 = rank 8.
+ */
+function engineSquare(square) {
+  return { row: 8 - Number(square[1]), col: square.charCodeAt(0) - 'a'.charCodeAt(0) };
+}
 
 /**
  * Groups UCI moves by origin square, as Chessground's `dests` wants them.
@@ -61,18 +83,6 @@ export function createGame(startFen) {
   /** @returns {ColorName} */
   function turn() {
     return COLOR_NAMES[state.currentTurn];
-  }
-
-  /**
-   * @returns {Status} Whether the game is over, and why.
-   */
-  function status() {
-    return {
-      status: state.status,
-      winner: state.winner ? COLOR_NAMES[state.winner] : null,
-      drawReason: state.drawReason,
-      inCheck: isInCheck(state),
-    };
   }
 
   /**
@@ -144,6 +154,15 @@ export function createGame(startFen) {
       return true;
     },
 
+    /**
+     * Why the piece on a square can't move, for the board to explain (QoL 8 of #95).
+     * @param {string} square - e.g. "d2"
+     * @returns {'check' | 'pinned' | null}
+     */
+    whyNoMoves(square) {
+      return engineWhyNoMoves(state, engineSquare(square));
+    },
+
     /** @returns {string[]} Every move played so far, in UCI. */
     moves() {
       return history.map(({ uci }) => uci);
@@ -154,6 +173,9 @@ export function createGame(startFen) {
       return history.at(-1)?.uci;
     },
 
-    status,
+    /** @returns {Status} Whether the game is over, and why. */
+    status() {
+      return statusOf(state);
+    },
   };
 }

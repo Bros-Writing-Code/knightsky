@@ -25,7 +25,7 @@
       >
       <a href="https://atproto.com">What is the AT Protocol?</a>
     </header>
-    <main>
+    <main class="home">
       <section class="card" aria-label="Account">
         <div id="checking" role="status">Checking your session…</div>
         <div id="signed-in" hidden>
@@ -38,6 +38,26 @@
         <div id="home-error" hidden role="alert">
           Could not check your session. <a href="./">Return to sign in</a>.
         </div>
+      </section>
+      <section class="card leaderboard" aria-labelledby="leaderboard-title" hidden id="leaderboard">
+        <h2 id="leaderboard-title">Friend leaderboard</h2>
+        <p>Your mutual follows, ranked by Elo from games you both recorded.</p>
+        <div id="leaderboard-status" role="status"></div>
+        <table id="leaderboard-table" hidden>
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Player</th>
+              <th scope="col">Elo</th>
+              <th scope="col">W-L-D</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-rows"></tbody>
+        </table>
+        <small id="leaderboard-legend" hidden
+          >A "?" means fewer than 5 games, so the rating is still settling.</small
+        >
+        <small id="leaderboard-note" hidden></small>
       </section>
     </main>
     <footer>

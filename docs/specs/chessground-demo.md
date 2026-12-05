@@ -20,7 +20,7 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Status line | |
 | Choosing a promotion piece with a picker on the board, like lichess | |
 | Player vs Player, or the bot at four levels (Easy, Medium, Hard, Max) or any Elo from 1320 to 3190 | |
-| Material difference, readable coordinates and the opening name (#95) | |
+| Captured pieces and material lead, readable coordinates and the opening name (#95) | |
 | Undo and premoves against the bot (#95) | |
 | Feedback when a piece can't move (check or pin), move sounds, a game-over panel with Rematch, flip board, hints against the bot, time control choice, two-click resign (#95) | |
 | Play White or Play Black against the bot | |
@@ -116,7 +116,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `game.status()` | `{ status, winner, drawReason, inCheck }` |
 | `game.undo(plies)` | Takes back the last `plies` moves. Returns `false`, changing nothing, if fewer were played |
 | `game.moves()` / `game.lastMove()` | Every move played so far in UCI, and the last one |
-| `game.state()` | The engine's game state, for the shared board features in `src/app/board/` |
+| `game.states()` | Every engine game state from the start to now, for the captured pieces in `src/app/board/material.js` |
 
 `status` and `drawReason` use the values already defined in `src/engine/types.js`. `winner` is `'white'`, `'black'`, or `null`.
 
@@ -197,7 +197,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 **Resign** takes two clicks: the first shows "Confirm resign?" for 3 seconds, and a move cancels it.
 
-**Shared board features** in `src/app/board/`, so the online Play screen can reuse them: `material.js` (the pieces each side is up and "+N", from the engine's `materialCount`), `coordinates.js` (chess.com-style coordinates; Chessground's own are turned off), and `promotion.js`. The opening name comes from the engine's `openingAfterMoves()`, with the opening book loaded after the board so it isn't part of the first page load.
+**Shared board features** in `src/app/board/`, so the online Play screen can reuse them: `material.js` (the pieces each side captured and "+N" for the side ahead), `coordinates.js` (chess.com-style coordinates; Chessground's own are turned off), and `promotion.js`. The opening name comes from the engine's `openingAfterMoves()`, with the opening book loaded after the board so it isn't part of the first page load.
 
 **Mode and color buttons:** choosing Player vs Player, a bot level, Play White, or Play Black starts a new game. Against the bot, the board turns so the person's side is at the bottom, and the bot moves first when the person plays Black. Player vs Player always has White at the bottom.
 
@@ -256,7 +256,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Promotion cancelled: same moves, then press ✕, Esc or click elsewhere on the board. The pawn goes back to a7, the black knight is back on b8, and it is still White's move.
 - [ ] Promotion by keyboard only: the queen has focus, the arrow keys move along the column, and Enter chooses.
 - [ ] Timeout during promotion: pick 1+0, reach the promotion, and leave the picker open. The picker closes, the pawn goes back, and the board freezes.
-- [ ] Material: after `1. e4 d5 2. exd5`, White shows ♟ +1. After the promotion above, White shows the knight and the extra pieces.
+- [ ] Material: after `1. e4 d5 2. exd5`, White shows ♟ +1. After `1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nxe4`, White shows ♟ and Black shows ♙ (level, no +N).
 - [ ] Coordinates: rank numbers sit top-left in the left column and file letters bottom-right in the bottom row, and they flip when playing Black.
 - [ ] Opening: after `1. e4 e5 2. Nf3 Nc6 3. Bc4` the page shows `C50 · Italian Game`.
 - [ ] Undo against the bot: play two moves, press Undo, and both your move and the bot's reply are gone, with your clock running.

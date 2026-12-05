@@ -11,7 +11,7 @@ import { createConfirmButton } from '../board/confirmButton.js';
 import { renderCoordinates } from '../board/coordinates.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
-import { materialSummary, renderMaterial } from '../board/material.js';
+import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { createSoundPlayer, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
@@ -178,9 +178,9 @@ function renderOpening() {
   openingElement.textContent = opening ? `${opening.eco} · ${opening.name}` : '';
 }
 
-/** Shows the material difference beside each player (#137). */
+/** Shows each player's captured pieces and lead beside them (#137). */
 function renderMaterialDifference() {
-  const summary = materialSummary(game.state());
+  const summary = capturedSummary(game.states());
   for (const color of COLORS) {
     renderMaterial(materialElements[color], summary[color]);
   }

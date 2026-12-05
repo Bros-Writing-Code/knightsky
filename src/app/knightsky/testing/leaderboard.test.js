@@ -105,12 +105,12 @@ describe('mountLeaderboard', () => {
     expect(elements['leaderboard-note'].textContent).toContain('2 friends');
   });
 
-  it('explains an empty leaderboard instead of showing only me', async () => {
+  it('explains an empty leaderboard (no mutuals have played) instead of showing only me', async () => {
     const load = vi.fn().mockResolvedValue({ players: [ME], unreachable: [] });
     await mountLeaderboard('did:example:me', { load });
     expect(elements['leaderboard-table'].hidden).toBe(true);
     expect(elements['leaderboard-legend'].hidden).toBe(true);
-    expect(elements['leaderboard-status'].textContent).toContain('No mutual follows yet');
+    expect(elements['leaderboard-status'].textContent).toContain('No friends on Knightsky yet');
   });
 
   it('shows an error instead of throwing when loading fails', async () => {

@@ -7,6 +7,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import { createStockfishBot } from '../../bot/stockfish.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
+import { createPromotionPicker } from '../board/promotion.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame } from './game.js';
 
@@ -39,7 +40,6 @@ const DRAW_TEXTS = {
  */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-const promotionDialog = /** @type {HTMLDialogElement} */ (byId('promotion-dialog'));
 const statusElement = byId('status');
 const boardElement = byId('board');
 const newGameButton = byId('new-game');
@@ -85,6 +85,7 @@ const ground = Chessground(boardElement, {
   movable: { free: false, events: { after: onMove } },
   premovable: { enabled: false },
 });
+const promotionPicker = createPromotionPicker(boardElement);
 
 /** Makes the board match the game. */
 function syncBoard() {
@@ -159,7 +160,7 @@ function endGame() {
   gameOver = true;
   renderStatus();
   renderUndo();
-  promotionDialog.close(); // no-op when closed; a pending choice resolves to null
+  promotionPicker.close(); // no-op when closed; a pending choice resolves to null
 }
 
 function endOnTime() {
@@ -168,19 +169,15 @@ function endOnTime() {
 }
 
 /**
- * Asks the player which piece to promote to.
- * @returns {Promise<PromotionPiece | null>} The choice, or null if the dialog was dismissed.
+ * Asks the player which piece to promote to, with the picker on the board (#140).
+ * @param {Key} square - The promotion square.
+ * @returns {Promise<PromotionPiece | null>} The choice, or null if cancelled.
  */
-function askPromotion() {
-  return new Promise((resolve) => {
-    // Reset first so a choice from an earlier promotion cannot leak in.
-    promotionDialog.returnValue = '';
-    promotionDialog.addEventListener(
-      'close',
-      () => resolve(/** @type {PromotionPiece | null} */ (promotionDialog.returnValue || null)),
-      { once: true },
-    );
-    promotionDialog.showModal();
+function askPromotion(square) {
+  return promotionPicker.ask({
+    square,
+    color: game.turn(),
+    orientation: ground.state.orientation,
   });
 }
 
@@ -194,7 +191,7 @@ async function onMove(from, to) {
     return;
   }
   const thisGame = gameId;
-  const choice = await askPromotion();
+  const choice = await askPromotion(to);
   if (choice === null || gameOver || gameId !== thisGame) {
     // Chessground already moved the pawn, so put the real position back.
     syncBoard();
@@ -269,7 +266,7 @@ function whoCanMove() {
 function startNewGame() {
   game = createGame();
   gameId = gameId + 1;
-  promotionDialog.close(); // a pending choice resolves to null and is discarded
+  promotionPicker.close(); // a pending choice resolves to null and is discarded
   clock.reset();
   gameOver = false;
   timeLoser = null;
@@ -314,7 +311,7 @@ function undoMove() {
     return;
   }
   botRequest += 1; // drop a bot reply still being worked out
-  promotionDialog.close();
+  promotionPicker.close();
   ground.cancelMove();
   ground.cancelPremove();
   game.undo(plies);

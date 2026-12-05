@@ -30,11 +30,6 @@ main {
   color: #000000;
 }
 
-#promotion-dialog form {
-  display: flex;
-  gap: 8px;
-}
-
 .material {
   margin-left: 8px;
   color: #666666;

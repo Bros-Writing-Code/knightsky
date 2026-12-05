@@ -256,6 +256,8 @@ The module checks records against the lexicons but knows nothing about chess, so
 
 See the [spec](../../docs/specs/multi-game-listener.md) for the design and its trade-offs.
 
+When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecord` to `respondToOpponent()` in [respond.js](./respond.js) (#116, #118). It checks their record with the engine and returns one decision: `move` (show it; `end` is set if it ended the game, `drawOffered` if they offered a draw with it), `drawOffered`, `end` (write `fields` with `updateGame()`), `reject` (call `reject(opponentRecord, reason, message)`) or `none`. It writes nothing itself.
+
 ## Game Watcher Tests
 
 Run the tests with `npm test -- src/atproto/testing/watchGames.test.js src/atproto/testing/pds.test.js`.

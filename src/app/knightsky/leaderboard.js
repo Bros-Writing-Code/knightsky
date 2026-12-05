@@ -69,7 +69,7 @@ export async function mountLeaderboard(did, { load = getFriendLeaderboard } = {}
   const { players, unreachable } = result;
   if (players.length <= 1) {
     status.textContent =
-      'No friends on Knightsky yet. Mutual follows show up here after their first game.';
+      'No friends on Knightsky yet. Your Bluesky mutuals show up here after their first game.';
     return;
   }
   element('leaderboard-rows').replaceChildren(...formatLeaderboard(players).map(tableRow));

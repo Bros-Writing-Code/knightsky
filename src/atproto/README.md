@@ -303,7 +303,7 @@ See the [spec](../../docs/specs/multi-game-listener.md) for the design and its t
 | `getFriendLeaderboard(myDid, options?)` | Returns `{ players, unreachable }`. Each player has `did`, `handle` (not for me), `displayName?`, `isMe`, `rating`, `wins`, `losses`, `draws`, `games` and `provisional` (under 5 games). Ranked by rating, then games, then DID. `unreachable` lists players whose repo couldn't be read. | #70 |
 | `findMutuals(did, options?)` in [mutuals.js](./mutuals.js) | Mutuals from Bluesky's public AppView: up to `limit` (default 50), reading at most `maxPages` pages (default 10) of each list. | #70 |
 
-A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). It's a "friend Elo" from the games a client can read, not a global rating. Each repo read is capped at 200 records, and at most 50 opponents outside the list are read to confirm games.
+A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). Only games between two players on the list count, so a second account that isn't my mutual can't be used to farm Elo. It's a "friend Elo", not a global rating. Each repo read is capped at 200 records.
 
 ## Game Watcher Tests
 

@@ -20,23 +20,26 @@
 ## Decision
 
 1. **No backend.** The browser reads mutuals from Bluesky's public AppView and each player's games from their own PDS, then computes everything locally on each view.
-2. **Count only confirmed games.** A game counts when both records exist and agree: each names the other's owner as the opponent, the colors differ, the termination matches and the results are opposite. The accepting player's `challenge` link pairs the two records. Opponents outside the friend list are read too, so their games can be confirmed.
+2. **Count only confirmed games.** A game counts when both records exist and agree: each names the other's owner as the opponent, the colors differ, the termination matches and the results are opposite. The accepting player's `challenge` link pairs the two records.
 3. **Rank by Elo.** Everyone starts at 1200; confirmed games are replayed oldest first (ordered by the challenger's record key, a timestamp) with K = 32. Wins, losses and draws are shown next to the rating, and fewer than 5 games is marked provisional. Ties are broken by games played, then DID, so the order is stable.
-4. **Cap the reads.** At most 50 mutuals, 200 records per repo and 50 outside opponents. A repo that can't be read is skipped and reported, instead of failing the whole leaderboard.
+4. **Count only games between players on the list** (me and my mutuals). Otherwise a friend could raise their rating by playing, or faking, games against a second account they control, since both records would agree. A second account only counts if I follow it and it follows me back.
+5. **Cap the reads.** At most 50 mutuals and 200 records per repo. A repo that can't be read is skipped and reported, instead of failing the whole leaderboard.
 
 ## Consequences
 
 **Positive**
 
 - No server to build, host or trust; it fits the project's "your data in your repo" design.
-- Faked wins don't count: a win needs the loser's own record to concede it.
+- Faked wins don't count: a win needs the loser's own record to concede it, and the loser must be on my list.
+- Only repos on the list are read, so it loads faster than reading every opponent.
 - Elo rewards beating strong players, not just playing many games.
 
 **Negative**
 
 - It's a "friend Elo": ratings come from the games a client can read, so two players may see slightly different numbers, and it isn't comparable with lichess or chess.com ratings.
-- Every view re-reads up to about 100 repos, so it takes a few seconds and depends on those PDSs being reachable.
+- Every view re-reads up to about 50 repos, so it takes a few seconds and depends on those PDSs being reachable.
 - The caps can leave out mutuals or older games for very active players.
+- Games against people who aren't my mutuals don't count, even real ones, so a friend's rating here can differ from what they see on their own leaderboard.
 - A game the loser never marks as ended doesn't count for the winner either.
 
 ## Alternatives considered
@@ -45,4 +48,5 @@
 | :--- | :--- |
 | Rank by wins, then win rate | Simpler, but rewards playing many games over beating strong players. Wins/losses/draws are still shown next to the rating. |
 | Trust each player's own results | Anyone could post fake wins to their own repo. |
+| Count games against anyone a friend played (reading their opponents' repos to confirm) | More games count, but a friend could farm Elo from a second account (raised by James on #142). |
 | A server that stores ratings | One global rating, but needs hosting and becomes a central authority, which the project avoids. |

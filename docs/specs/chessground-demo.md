@@ -22,6 +22,7 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Player vs Player, or the bot at four levels (Easy, Medium, Hard, Max) or any Elo from 1320 to 3190 | |
 | Material difference, readable coordinates and the opening name (#95) | |
 | Undo and premoves against the bot (#95) | |
+| Feedback when a piece can't move (check or pin), move sounds, a game-over panel with Rematch, flip board, hints against the bot, time control choice, two-click resign (#95) | |
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
 | Sign in with Bluesky (shows who is signed in; not used by the game yet) | |
@@ -158,7 +159,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `clock.remaining(color)` | Milliseconds left, never below 0 |
 | `clock.flagged()` | The side that ran out of time, or `null` |
 
-`main.js` keeps the starting time in one constant, `INITIAL_SECONDS`. It redraws the times about every 100 ms and shows them as `m:ss`.
+`main.js` takes the starting time and increment from the chosen time control (`timeControl.js`). It redraws the times about every 100 ms and shows them as `m:ss`.
 
 ## What happens during a game
 
@@ -181,6 +182,20 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 **Undo (bot mode):** takes back the person's last move and the bot's reply, so it is the person's turn again (only the person's move if the bot is still thinking). It never goes back past the person's first move, and isn't offered after a resignation or a loss on time. Time already used stays used, like a takeback on lichess.
 
 **Bot Elo:** the Bot Elo button plays Stockfish at the slider's Elo, shown as approximate ("vs Stockfish ≈1800") because it isn't on the lichess or chess.com scale. Moving the slider during a Bot Elo game starts a new game at the new strength. The choice is kept for the browser session.
+
+**Can't-move feedback:** picking up a piece that can't move because the king is in check or the piece is pinned blinks the king's square red and gives the board a small shake (no shake with reduced motion). The engine's `whyNoMoves()` tells a pinned piece from one that is just blocked.
+
+**Sounds:** move, capture, check, castle, promotion, game end and low time (once per side under 10 s), as short Web Audio tones. The Sound button mutes them for the session.
+
+**Game over:** a panel over the board gives the result and reason, with Rematch (same mode and bot strength, colors swapped), Copy PGN and Close (or Esc).
+
+**Flip board:** the button or the F key turns the board; each player's row (name, clock, material) follows its side. Playing Black against the bot now also puts Black's row at the bottom.
+
+**Hint (bot mode):** on my turn, Hint shows Stockfish's best move (full strength, 0.5 s) as a blue arrow, cleared on the next move. The button counts hints used.
+
+**Time control:** 1+0, 3+0, 3+2, 5+0, 10+0 (default), 15+10 or no clock, remembered for the session. The side that just moved gets the increment. Changing it starts a new game.
+
+**Resign** takes two clicks: the first shows "Confirm resign?" for 3 seconds, and a move cancels it.
 
 **Shared board features** in `src/app/board/`, so the online Play screen can reuse them: `material.js` (the pieces each side is up and "+N", from the engine's `materialCount`), `coordinates.js` (chess.com-style coordinates; Chessground's own are turned off), and `promotion.js`. The opening name comes from the engine's `openingAfterMoves()`, with the opening book loaded after the board so it isn't part of the first page load.
 
@@ -240,17 +255,24 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Promotion, `1. a4 b5 2. axb5 a6 3. bxa6 h6 4. a7 h5 5. axb8`: a column of pieces drops from b8. Choosing the knight puts a white knight on b8.
 - [ ] Promotion cancelled: same moves, then press ✕, Esc or click elsewhere on the board. The pawn goes back to a7, the black knight is back on b8, and it is still White's move.
 - [ ] Promotion by keyboard only: the queen has focus, the arrow keys move along the column, and Enter chooses.
-- [ ] Timeout during promotion: set `INITIAL_SECONDS` to 30, reach the promotion, and leave the picker open. The picker closes, the pawn goes back, and the board freezes. Change it back afterward.
+- [ ] Timeout during promotion: pick 1+0, reach the promotion, and leave the picker open. The picker closes, the pawn goes back, and the board freezes.
 - [ ] Material: after `1. e4 d5 2. exd5`, White shows ♟ +1. After the promotion above, White shows the knight and the extra pieces.
 - [ ] Coordinates: rank numbers sit top-left in the left column and file letters bottom-right in the bottom row, and they flip when playing Black.
 - [ ] Opening: after `1. e4 e5 2. Nf3 Nc6 3. Bc4` the page shows `C50 · Italian Game`.
 - [ ] Undo against the bot: play two moves, press Undo, and both your move and the bot's reply are gone, with your clock running.
 - [ ] Premove against the bot: play `1. e4`, then queue `d2d4` while the bot thinks. It plays right after the bot's reply.
+- [ ] Can't-move feedback: after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn blinks Black's king red.
+- [ ] Sounds: moves, captures and check each make a sound; Sound off silences them.
+- [ ] Game over: after Fool's Mate the panel says `Black wins / by checkmate`; Copy PGN gives `1. f3 e5 2. g4 Qh4# 0-1`; Rematch starts a new game.
+- [ ] Flip: F turns the board and swaps the Black and White rows.
+- [ ] Hint against the bot: Hint shows a blue arrow, which goes away after my move.
+- [ ] Time control: with 3+2, each move adds 2 seconds to the side that moved; No clock hides the clocks.
+- [ ] Resign: one click shows `Confirm resign?`; a second click within 3 seconds resigns.
 - [ ] Bot Elo: choose Bot Elo, move the slider to 2400, and the page shows `vs Stockfish ≈2400`. After a reload the slider is still at 2400.
 - [ ] Check, `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`: the king is highlighted and the status says `Black to move, in check`.
 - [ ] Checkmate, `1. f3 e5 2. g4 Qh4#`: the status says `Checkmate. Black wins.` The board and clocks freeze.
 - [ ] Threefold repetition, `1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8`: the status says `Draw by threefold repetition.`
-- [ ] Timeout: set `INITIAL_SECONDS` to 5, play one move for White, and wait. The status says `White wins on time.` Change it back afterward.
+- [ ] Timeout: pick 1+0, play one move for White, and wait. The status says `White wins on time.`
 - [ ] Background tab: play one move, switch tabs for 30 seconds, and come back. About 30 seconds should be gone.
 - [ ] New Game resets the board, clocks, and status line, even after a game has ended.
 - [ ] Resign in Player vs Player: after `1. e4`, Resign says `White wins by resignation.` The board and clocks freeze.

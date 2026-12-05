@@ -7,6 +7,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
+import { createConfirmButton } from '../board/confirmButton.js';
 import { renderCoordinates } from '../board/coordinates.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
@@ -128,6 +129,7 @@ function syncBoard() {
   renderUndo();
   renderOpening();
   ground.setAutoShapes([]); // a hint arrow is only for the position it was given in
+  resignConfirm.reset(); // a move cancels a half-finished resign
   renderHint();
 }
 
@@ -594,7 +596,12 @@ eloSlider.addEventListener('change', () => {
   }
 });
 
-resignGameButton.addEventListener('click', resignGame);
+// Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
+const resignConfirm = createConfirmButton(resignGameButton, {
+  label: 'Resign',
+  confirmLabel: 'Confirm resign?',
+  onConfirm: resignGame,
+});
 undoButton.addEventListener('click', undoMove);
 hintButton.addEventListener('click', showHint);
 

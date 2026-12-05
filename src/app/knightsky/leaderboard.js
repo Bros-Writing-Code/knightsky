@@ -53,9 +53,11 @@ export async function mountLeaderboard(did, { load = getFriendLeaderboard } = {}
   const status = element('leaderboard-status');
   const table = element('leaderboard-table');
   const note = element('leaderboard-note');
+  const legend = element('leaderboard-legend');
   status.textContent = 'Loading your friends…';
   status.hidden = false;
   table.hidden = true;
+  legend.hidden = true;
   note.hidden = true;
   let result;
   try {
@@ -67,12 +69,13 @@ export async function mountLeaderboard(did, { load = getFriendLeaderboard } = {}
   const { players, unreachable } = result;
   if (players.length <= 1) {
     status.textContent =
-      'No friends yet. Players you follow who follow you back show up here once you play them.';
+      'No mutual follows yet. People you follow on Bluesky who follow you back show up here.';
     return;
   }
   element('leaderboard-rows').replaceChildren(...formatLeaderboard(players).map(tableRow));
   status.hidden = true;
   table.hidden = false;
+  legend.hidden = false;
   if (unreachable.length > 0) {
     const friends = unreachable.length === 1 ? '1 friend' : `${unreachable.length} friends`;
     note.textContent = `Could not read games from ${friends}, so some ratings may be missing games.`;

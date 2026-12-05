@@ -48,7 +48,12 @@ describe('mountLeaderboard', () => {
   let elements;
   beforeEach(() => {
     elements = {};
-    for (const id of ['leaderboard-status', 'leaderboard-table', 'leaderboard-note']) {
+    for (const id of [
+      'leaderboard-status',
+      'leaderboard-table',
+      'leaderboard-note',
+      'leaderboard-legend',
+    ]) {
       elements[id] = { hidden: false, textContent: '' };
     }
     elements['leaderboard-rows'] = {
@@ -86,6 +91,7 @@ describe('mountLeaderboard', () => {
     expect(rows.map((tr) => tr.className)).toEqual(['', 'me', '']);
     expect(elements['leaderboard-status'].hidden).toBe(true);
     expect(elements['leaderboard-table'].hidden).toBe(false);
+    expect(elements['leaderboard-legend'].hidden).toBe(false);
     expect(elements['leaderboard-note'].hidden).toBe(true);
   });
 
@@ -103,7 +109,8 @@ describe('mountLeaderboard', () => {
     const load = vi.fn().mockResolvedValue({ players: [ME], unreachable: [] });
     await mountLeaderboard('did:example:me', { load });
     expect(elements['leaderboard-table'].hidden).toBe(true);
-    expect(elements['leaderboard-status'].textContent).toContain('No friends yet');
+    expect(elements['leaderboard-legend'].hidden).toBe(true);
+    expect(elements['leaderboard-status'].textContent).toContain('No mutual follows yet');
   });
 
   it('shows an error instead of throwing when loading fails', async () => {

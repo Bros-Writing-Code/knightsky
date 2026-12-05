@@ -58,6 +58,9 @@ const newGameButton = byId('new-game');
 const resignGameButton = byId('resign');
 const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
 const hintButton = /** @type {HTMLButtonElement} */ (byId('hint'));
+/** Both clocks before each move of this game, so Undo can put the times back (#138). */
+/** @type {Record<ColorName, number>[]} */
+const clockHistory = [];
 let hintsUsed = 0;
 let hintThinking = false;
 /** Bumped every time the board is redrawn, so a hint can tell it is still for this position. */
@@ -382,12 +385,14 @@ function play(from, to, promotion = '') {
     return;
   }
   const piecesBefore = pieceCount(game.fen());
+  const clocksBefore = clock.snapshot();
   const result = game.move(from + to + promotion);
   if (result.ok === false) {
     console.error(result.error);
     syncBoard();
     return;
   }
+  clockHistory.push(clocksBefore);
   syncBoard();
   const { status, inCheck } = game.status();
   sounds.play(
@@ -459,6 +464,7 @@ function whoCanMove() {
 
 function startNewGame() {
   gameOverPanel.close();
+  clockHistory.length = 0;
   game = createGame();
   hintsUsed = 0;
   lowTimeWarned.clear();
@@ -523,7 +529,11 @@ function undoMove() {
   ground.cancelPremove();
   game.undo(plies);
   gameOver = false;
-  // Time already used stays used, like a takeback on lichess; my clock runs again.
+  // Both clocks go back to their times before the undone moves (#138), then mine runs again.
+  const [times] = clockHistory.splice(clockHistory.length - plies);
+  if (times) {
+    clock.restore(times);
+  }
   clock.start(humanColor);
   syncBoard();
   renderStatus();

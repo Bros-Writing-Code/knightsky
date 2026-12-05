@@ -62,6 +62,26 @@ export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
     },
 
     /**
+     * Both sides' remaining time right now, to put back later with restore() (#138 undo).
+     *
+     * @returns {Record<ColorName, number>}
+     */
+    snapshot() {
+      return { white: remaining('white'), black: remaining('black') };
+    },
+
+    /**
+     * Puts back times from snapshot() and stops the clock; start() then runs it again without
+     * adding an increment.
+     *
+     * @param {Record<ColorName, number>} times
+     */
+    restore(times) {
+      left = { ...times };
+      running = null;
+    },
+
+    /**
      * Gives both sides full time and stops the clock, optionally with a new time control.
      *
      * @param {{ initialSeconds: number, incrementSeconds: number }} [timeControl]

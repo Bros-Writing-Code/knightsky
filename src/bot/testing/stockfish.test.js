@@ -1,9 +1,9 @@
-import { createRequire } from 'node:module';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { SQUARES, toSquare } from '../../engine/0x88helper.js';
 import { moveGenerator } from '../../engine/moveGeneration.js';
 import { FENtoGameState, moveToUCI } from '../../engine/notation.js';
 import { createStockfishBot, resolveLevel, LEVELS, ELO_RANGE, SKILL_RANGE } from '../stockfish.js';
+import { nodeTransport } from './nodeTransport.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -250,21 +250,6 @@ describe('Stockfish adapter (fake engine)', () => {
     await expect(bot.getBotMove(START)).rejects.toThrow(/terminated/);
   });
 });
-
-/** Runs the real Stockfish WASM build in Node, through the npm package. */
-function nodeTransport() {
-  const require = createRequire(import.meta.url);
-  const init = require('stockfish');
-  let onLine = () => {};
-  const engine = init('lite-single', (line) => onLine(line));
-  return {
-    send: (command) => engine.processCommand(command),
-    listen: (callback) => {
-      onLine = callback;
-    },
-    terminate: () => engine.terminate(),
-  };
-}
 
 /** Every legal UCI move in a position, from our own engine. */
 function legalMoves(fen) {

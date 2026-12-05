@@ -172,6 +172,33 @@ describe('respondToOpponent (#116, #118)', () => {
     }
   });
 
+  it('rejects a draw-rule claim the board does not show', () => {
+    for (const termination of ['fiftyMoveRule', 'threefoldRepetition', 'insufficientMaterial']) {
+      const claim = theirs('1. e4 e5', {
+        color: 'black',
+        status: 'ended',
+        termination,
+        result: 'draw',
+      });
+      expect(respondToOpponent(white('1. e4 e5'), claim)).toMatchObject({ reason: 'illegalMove' });
+    }
+  });
+
+  it('confirms a draw rule that is on the board', () => {
+    // Both sides shuffle knights back and forth: the start position appears a third time.
+    const repeated = '1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8';
+    const claim = theirs(repeated, {
+      color: 'black',
+      status: 'ended',
+      termination: 'threefoldRepetition',
+      result: 'draw',
+    });
+    expect(respondToOpponent(white(repeated), claim)).toEqual({
+      type: 'end',
+      fields: { status: 'ended', termination: 'threefoldRepetition', result: 'draw' },
+    });
+  });
+
   it('leaves endings it cannot check, like a timeout, to the caller', () => {
     const timeout = theirs('1. e4 e5', {
       color: 'black',

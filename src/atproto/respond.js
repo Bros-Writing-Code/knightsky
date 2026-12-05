@@ -39,6 +39,20 @@ const REJECT_FOR = /** @type {const} */ ({
 });
 
 /**
+ * Endings the board alone decides, so a claim of one is checked by replaying the game. Any other
+ * termination (a timeout, or one added to the Lexicon later) is left to the caller.
+ */
+const BOARD_TERMINATIONS = [
+  'checkmate',
+  'stalemate',
+  'insufficientMaterial',
+  'threefoldRepetition',
+  'fivefoldRepetition',
+  'fiftyMoveRule',
+  'seventyFiveMoveRule',
+];
+
+/**
  * What to do after the opponent's record changed.
  *
  * @param {FetchedRecord} myRecord my record for the game (its `pgn` is the game as I last had it)
@@ -122,7 +136,7 @@ function noNewMove(mine, theirs) {
     return { type: 'end', fields: board };
   }
   // Other endings (e.g. a timeout) need clock data this module doesn't check.
-  return board === null && !['checkmate', 'stalemate'].includes(theirs.termination)
+  return board === null && !BOARD_TERMINATIONS.includes(theirs.termination)
     ? { type: 'none' }
     : reject('illegalMove', 'The game end they claim does not match the board');
 }

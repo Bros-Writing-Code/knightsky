@@ -3,6 +3,7 @@ import {
   PROVISIONAL_GAMES,
   START_RATING,
   confirmGames,
+  getFriendLeaderboard,
   rateGames,
   readFinishedGames,
 } from '../leaderboard.js';
@@ -239,5 +240,130 @@ describe('rateGames (#70)', () => {
 
   it('returns nothing for no games', () => {
     expect(rateGames([]).size).toBe(0);
+  });
+});
+
+describe('getFriendLeaderboard (#70)', () => {
+  const DAVE = 'did:plc:dave';
+  /** One game's two records between `a` (challenger) and `b`, `a` playing white and winning. */
+  function gameBetween(a, b, rkey, { aResult = 'win' } = {}) {
+    const opposite = { win: 'loss', loss: 'win', draw: 'draw' };
+    const challenger = {
+      uri: uri(a, GAME, rkey),
+      cid: 'bafyA',
+      value: game({
+        opponent: b,
+        color: 'white',
+        status: 'ended',
+        termination: 'checkmate',
+        result: aResult,
+      }),
+    };
+    const accepted = {
+      uri: uri(b, GAME, `${rkey.slice(0, -1)}3`),
+      cid: 'bafyB',
+      value: game({
+        opponent: a,
+        color: 'black',
+        status: 'ended',
+        termination: 'checkmate',
+        result: opposite[aResult],
+        challenge: { uri: challenger.uri, cid: challenger.cid },
+      }),
+    };
+    return { [a]: [challenger], [b]: [accepted] };
+  }
+  /** Merges per-repo record lists. */
+  const repos = (...parts) => {
+    /** @type {Record<string, any[]>} */
+    const all = {};
+    for (const part of parts) {
+      for (const [did, records] of Object.entries(part)) {
+        all[did] = [...(all[did] ?? []), ...records];
+      }
+    }
+    return all;
+  };
+  /** A fake AppView where `me` follows and is followed by `friends`. */
+  const appView = (friends) => {
+    const list = friends.map((did) => ({ did, handle: `${did.slice(8, 13)}.test` }));
+    /** @type {typeof fetch} */
+    return async (href) =>
+      Response.json(String(href).includes('getFollows?') ? { follows: list } : { followers: list });
+  };
+  /** A reader over `recordsByDid`; DIDs in `down` throw like an unreachable PDS. */
+  const reader = (recordsByDid, down = []) => ({
+    async *listRecords(/** @type {string} */ did) {
+      if (down.includes(did)) {
+        throw Object.assign(new Error('down'), { code: 'NetworkError' });
+      }
+      yield* recordsByDid[did] ?? [];
+    },
+  });
+
+  it('ranks me and my mutuals by Elo from confirmed games', async () => {
+    const records = repos(
+      gameBetween(BOB, ALICE, '3kaaaaaaaaaa2'),
+      gameBetween(BOB, CAROL, '3kbbbbbbbbbb2'),
+    );
+    const { players, unreachable } = await getFriendLeaderboard(ALICE, {
+      fetch: appView([BOB, CAROL]),
+      reader: reader(records),
+    });
+    expect(players.map((p) => p.did)).toEqual([BOB, CAROL, ALICE]);
+    expect(players[0]).toMatchObject({ wins: 2, losses: 0, games: 2, isMe: false });
+    expect(players.find((p) => p.isMe)).toMatchObject({ did: ALICE, losses: 1 });
+    expect(players[0].rating).toBeGreaterThan(START_RATING);
+    expect(unreachable).toEqual([]);
+  });
+
+  it('reads opponents outside the list to confirm games, without listing them', async () => {
+    // Bob beat Dave, who isn't my mutual: the game counts for Bob, but Dave isn't shown.
+    const { players } = await getFriendLeaderboard(ALICE, {
+      fetch: appView([BOB]),
+      reader: reader(gameBetween(BOB, DAVE, '3kaaaaaaaaaa2')),
+    });
+    expect(players.map((p) => p.did)).toEqual([BOB, ALICE]);
+    expect(players[0]).toMatchObject({ wins: 1, games: 1 });
+  });
+
+  it('ignores a win the opponent never confirmed', async () => {
+    const { [BOB]: bobsClaim } = gameBetween(BOB, CAROL, '3kaaaaaaaaaa2');
+    const { players } = await getFriendLeaderboard(ALICE, {
+      fetch: appView([BOB, CAROL]),
+      reader: reader({ [BOB]: bobsClaim }),
+    });
+    expect(players.every((p) => p.games === 0 && p.rating === START_RATING)).toBe(true);
+  });
+
+  it('keeps going when a repo is unreachable, and reports it', async () => {
+    const { players, unreachable } = await getFriendLeaderboard(ALICE, {
+      fetch: appView([BOB, CAROL]),
+      reader: reader(gameBetween(BOB, ALICE, '3kaaaaaaaaaa2'), [CAROL]),
+    });
+    expect(players).toHaveLength(3);
+    expect(players.find((p) => p.did === CAROL)).toMatchObject({ games: 0, provisional: true });
+    expect(unreachable).toEqual([CAROL]);
+  });
+
+  it('lists everyone at the starting rating when no games are confirmed, ties by DID', async () => {
+    const { players } = await getFriendLeaderboard(ALICE, {
+      fetch: appView([BOB]),
+      reader: reader({}),
+    });
+    // Equal rating and games: ordered by DID (Alice's sorts before Bob's), the same every time.
+    expect(players).toEqual([
+      { did: ALICE, isMe: true, ...unratedEntry() },
+      { did: BOB, handle: `${BOB.slice(8, 13)}.test`, isMe: false, ...unratedEntry() },
+    ]);
+  });
+
+  const unratedEntry = () => ({
+    rating: START_RATING,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    games: 0,
+    provisional: true,
   });
 });

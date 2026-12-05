@@ -1,10 +1,12 @@
 // @ts-check
 /**
  * leaderboard.js — the friend leaderboard (#70): reads the finished games of a player and their
- * Bluesky mutuals from their own repos. Records are untrusted, so malformed ones are skipped and
- * reads are capped.
+ * Bluesky mutuals from their own repos, counts only games both players' records agree on, and
+ * rates everyone with Elo. Runs entirely in the browser: no backend. Records are untrusted, so
+ * malformed ones are skipped and reads are capped.
  */
-import { DID, GAME, parseAtUri } from './pds.js';
+import { findMutuals } from './mutuals.js';
+import { DID, GAME, createPdsReader, parseAtUri } from './pds.js';
 
 /**
  * @typedef {import('./pds.js').FetchedRecord} FetchedRecord
@@ -17,6 +19,15 @@ import { DID, GAME, parseAtUri } from './pds.js';
  *   winner: 'white' | 'black' | null,
  *   termination: string,
  * }} ConfirmedGame
+ * @typedef {{ did: string, handle?: string, displayName?: string, isMe: boolean }} Player
+ * @typedef {Player & PlayerRating} LeaderboardRow
+ * @typedef {{
+ *   fetch?: typeof fetch,
+ *   reader?: Pick<PdsReader, 'listRecords'>,
+ *   limit?: number,
+ *   maxGames?: number,
+ *   maxOpponents?: number,
+ * }} LeaderboardOptions
  * @typedef {{
  *   rating: number,
  *   wins: number,
@@ -202,4 +213,57 @@ export function rateGames(games) {
     });
   }
   return ratings;
+}
+
+/**
+ * The friend leaderboard for `myDid` (#70, for the #74 view): me and my Bluesky mutuals, ranked
+ * by Elo from the games both players' records agree on. Opponents outside the list are read too,
+ * so games against them can be confirmed; they count toward ratings but aren't listed.
+ *
+ * A repo that can't be read doesn't fail the whole leaderboard: its player keeps the starting
+ * rating and is listed in `unreachable`, so the UI can say some results are missing.
+ *
+ * Ranked by rating, then games played, then DID, so ties always come out in the same order. My
+ * own entry has no handle (the Bluesky lists don't include me); use getProfile() to show it.
+ *
+ * @param {string} myDid
+ * @param {LeaderboardOptions} [options] `limit` mutuals (default 50), `maxGames` per repo
+ *   (default 200), `maxOpponents` outside the list read for confirmation (default 50)
+ * @returns {Promise<{ players: LeaderboardRow[], unreachable: string[] }>}
+ */
+export async function getFriendLeaderboard(myDid, options = {}) {
+  const { fetch, limit = 50, maxGames = 200, maxOpponents = 50 } = options;
+  const reader = options.reader ?? createPdsReader({ fetch });
+  const mutuals = await findMutuals(myDid, { fetch, limit });
+  /** @type {Player[]} */
+  const players = [{ did: myDid, isMe: true }, ...mutuals.map((m) => ({ ...m, isMe: false }))];
+  /** @type {string[]} */
+  const unreachable = [];
+  const readAll = (/** @type {string[]} */ dids) =>
+    Promise.all(
+      dids.map((did) =>
+        readFinishedGames(reader, did, { maxGames }).catch(() => {
+          unreachable.push(did);
+          return [];
+        }),
+      ),
+    );
+  const listed = new Set(players.map((player) => player.did));
+  const friendGames = (await readAll([...listed])).flat();
+  const opponents = [...new Set(friendGames.map((record) => record.value.opponent))]
+    .filter((did) => !listed.has(did))
+    .slice(0, maxOpponents);
+  const opponentGames = (await readAll(opponents)).flat();
+  const ratings = rateGames(confirmGames([...friendGames, ...opponentGames]));
+  const rows = players.map((player) => ({ ...player, ...(ratings.get(player.did) ?? unrated()) }));
+  rows.sort(
+    (a, b) =>
+      b.rating - a.rating || b.games - a.games || (a.did < b.did ? -1 : a.did > b.did ? 1 : 0),
+  );
+  return { players: rows, unreachable: unreachable.filter((did) => listed.has(did)) };
+}
+
+/** @returns {PlayerRating} the entry for a player with no confirmed games */
+function unrated() {
+  return { rating: START_RATING, wins: 0, losses: 0, draws: 0, games: 0, provisional: true };
 }

@@ -8,32 +8,94 @@ Authors: James Keys and Adarsh Shetkar
 
 | Function | What it does |
 | --- | --- |
-| `initAuth()` | Call once on page load. Finishes a sign in redirect if the URL has one, otherwise restores the saved session. Returns the session, or `undefined` when nobody is signed in. |
+| `initAuth()` | Call once on page load. Finishes a sign in redirect if the URL has one, otherwise restores the saved session. Returns the session, or `undefined` when nobody is signed in. Throws `ScopeNotGranted` (after signing out) if the session lacks the app's scope. |
 | `signIn(handle)` | Sends the browser to the player's PDS to approve the sign in. The page comes back through `initAuth()`. |
 | `getProfile(did)` | Looks up `{ handle, displayName? }` from Bluesky's public AppView. Needs no sign in and throws if the lookup fails. |
 | `signOut(session)` | Signs the session out. |
 | `onSessionDeleted(callback)` | Runs when the library deletes a session (happens on any sign out attempt, even if failed). |
 
-The session only carries the DID (`session.sub`), so use `getProfile` to show a name. Only the `atproto` scope is requested for now. Locally the library's loopback client is used. In production `client-metadata.json` is generated from `SITE_URL`, see [Deployment](../../docs/deployment.md).
+The session only carries the DID (`session.sub`), so use `getProfile` to show a name. The scope (set in [scope.js](./scope.js)) lets the app create, update and delete only `app.knightsky.game` and `app.knightsky.reject` records. Locally the library's loopback client is used. In production `client-metadata.json` is generated from `SITE_URL`, see [Deployment](../../docs/deployment.md).
 
 ## Writing Records
 
-[records.js](./records.js) writes the signed-in player's own records. Chess logic stays in the engine: `postMove` and `gameEndFields` only turn the engine's `GameState` into record fields. The network functions are stubs that reject with `NotImplemented` until their issues land.
+[records.js](./records.js) writes the signed-in player's own records. Chess logic stays in the engine: `postMove` and `gameEndFields` only turn the engine's `GameState` into record fields. `createInvite` and `acceptInvite` are built; `updateGame` and `reject` are stubs that reject with `NotImplemented` until #73 lands.
 
 | Function | What it does | Issue |
 | --- | --- | --- |
 | `createRecordWriter(session)` | Returns the writer below for the session from `initAuth()`. | #119 |
-| `createInvite({ opponent, color, clock? })` | Writes an invitation; returns `{ uri, cid, link }`. `opponent` is a DID (`getProfile(handle)` returns it). | #63 |
-| `acceptInvite(invitation)` | Writes an acceptance of the challenger's record: other color, same clock, `challenge` set. | #114 |
+| `createInvite({ opponent, color, clock? })` | Writes an invitation; returns `{ uri, cid, value, link }`. `opponent` is a DID (`getProfile(handle)` returns it). | #63 |
+| `acceptInvite(invitation)` | Writes an acceptance of the challenger's record: other color, same clock, `challenge` set. The acceptance's record key is derived from the invitation's key and the challenger's DID, so a player has at most one acceptance per invitation. If the player already accepted it, returns that acceptance and writes nothing, even after the game has started or ended (watchGames does not re-add an ended game, so the UI must show it as over). Otherwise refuses (`InvalidRecord`) anything but an unanswered invitation to the player with no moves. Returns `{ uri, cid, value }`. | #114 |
 | `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
 | `postMove(myRecord, { pgn, state, clock? })` | Takes `appendMove`'s value and writes `pgn`, the FEN of `state`, and the status in one update: `ended` with `gameEndFields` if the move ends the game, otherwise `active` (which also withdraws or declines a draw offer). | #62 |
-| `offerDraw(myRecord)` / `acceptDraw(myRecord)` | `drawOffered`, or `ended` / `agreement` / `draw`. | #116 |
+| `offerDraw(myRecord, { pgn, state })` / `acceptDraw(myRecord)` | `drawOffered` with the current `pgn` and `fen` (so an offer made on my turn isn't taken as declined), or `ended` / `agreement` / `draw`. | #116 |
 | `resign(myRecord)` | `ended` / `resignation` / `loss`. | #117 |
 | `inviteLink(gameUri)` / `parseInviteLink(url)` | Builds or reads `<site>/?game=<invitation AT-URI>`. | #68, #115 |
 | `gameEndFields(state, myColor)` | The `status`, `termination` and `result` to write when the engine says the game is over, or `null`. Maps engine draw reasons to Lexicon values. | #118 |
 
 Write errors are CodedErrors: `NetworkError`, `RateLimited`, `HttpError`, `InvalidRecord` (doesn't match the Lexicon, including `ended` without `termination` and `result`) or `StaleRecord`. After `createInvite` or `acceptInvite`, call `watchGames`' `add(uri)` so the new game is watched.
+
+### Testing Invites by Hand
+
+There is no invite or accept screen yet (#68, #115), so this uses the browser console and two Bluesky accounts. It writes real public records and deletes them at the end.
+
+1. Run `npm run dev` and open `http://127.0.0.1:5173/` (not `localhost`) in a normal window and in a private window. Sign in as account A in one and account B in the other. The consent screen should list only `app.knightsky.game` and `app.knightsky.reject`.
+2. In each console, set `base` to `/@fs/` followed by the absolute path of this folder, e.g. `/@fs/C:/code/knightsky/src/atproto/` or `/@fs/Users/you/knightsky/src/atproto/`. Vite serves files outside the app folder that way.
+3. In window A (the challenger), create an invite and watch for the answer. Use B's handle:
+
+   ```js
+   const base = '/@fs/PATH/TO/REPO/src/atproto/';
+   const { initAuth, getProfile } = await import(base + 'auth.js');
+   const { createRecordWriter } = await import(base + 'records.js');
+   const { watchGames } = await import(base + 'watchGames.js');
+   const session = await initAuth();
+   const writer = createRecordWriter(session);
+   const onChange = (id, change) => console.log(change.type, change.game);
+   const watcher = watchGames({ myDid: session.sub, onChange, onError: console.error });
+   const { did } = await getProfile('B.bsky.social');
+   const invite = await writer.createInvite({ opponent: did, color: 'white' });
+   watcher.add(invite.uri);
+   invite.link;
+   ```
+
+4. In window B (the accepter), accept it. Paste the link from step 3 into the code rather than opening it; nothing reads `?game=` yet:
+
+   ```js
+   const base = '/@fs/PATH/TO/REPO/src/atproto/';
+   const { initAuth } = await import(base + 'auth.js');
+   const { createRecordWriter, parseInviteLink } = await import(base + 'records.js');
+   const { createPdsReader } = await import(base + 'pds.js');
+   const session = await initAuth();
+   const writer = createRecordWriter(session);
+   const invitation = await createPdsReader().getRecord(parseInviteLink('PASTE LINK'));
+   await writer.acceptInvite(invitation);
+   ```
+
+5. Check that:
+   - B gets `{ uri, cid, value }`, and window A logs `opponentUpdated` with B's acceptance within a few seconds.
+   - Accepting again in B returns the same `uri` and writes nothing.
+   - With a fresh invite (reload both windows and repeat steps 3 and 4, but replace the last line of step 4), `await Promise.all([writer.acceptInvite(invitation), writer.acceptInvite(invitation)])` returns the same `uri` twice. One `createRecord` fails with 500: the PDS refusing the duplicate.
+
+   Red `401` lines on a session's first request to its PDS are the library's normal DPoP nonce retry, and a red `400` on `getRecord` means "no acceptance yet". Both are expected. The page has already called `initAuth()`; calling it again from the console is fine for testing.
+
+6. Clean up in both windows. This deletes the signed-in account's `app.knightsky.game` records, up to 100 per run (run it again until `records` is empty), so use test accounts:
+
+   ```js
+   const path = `/xrpc/com.atproto.repo.listRecords?repo=${session.sub}&collection=app.knightsky.game&limit=100`;
+   const { records } = await (await session.fetchHandler(path)).json();
+   for (const { uri } of records) {
+     const body = JSON.stringify({
+       repo: session.sub,
+       collection: 'app.knightsky.game',
+       rkey: uri.split('/').pop(),
+     });
+     await session.fetchHandler('/xrpc/com.atproto.repo.deleteRecord', {
+       method: 'POST',
+       headers: { 'content-type': 'application/json' },
+       body,
+     });
+   }
+   ```
 
 ## Lexicon
 

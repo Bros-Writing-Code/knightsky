@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { confirmGames, readFinishedGames } from '../leaderboard.js';
+import {
+  PROVISIONAL_GAMES,
+  START_RATING,
+  confirmGames,
+  rateGames,
+  readFinishedGames,
+} from '../leaderboard.js';
 import { ALICE, BOB, CAROL, GAME, game, uri } from './fakes.js';
 
 /**
@@ -163,5 +169,75 @@ describe('confirmGames (#70)', () => {
     const older = pair('3kaaaaaaaaaa2');
     const games = confirmGames([...newer, ...older, ...older]);
     expect(games.map((game) => game.startedAt)).toEqual(['3kaaaaaaaaaa2', '3kbbbbbbbbbb2']);
+  });
+});
+
+describe('rateGames (#70)', () => {
+  let n = 0;
+  /** A confirmed game; `winner` is 'white', 'black' or null for a draw. */
+  const played = (white, black, winner) => {
+    n += 1;
+    return { uri: `at://x/${n}`, startedAt: String(n), white, black, winner, termination: 'x' };
+  };
+
+  it('moves ratings by 16 after one game between equal players', () => {
+    const ratings = rateGames([played(ALICE, BOB, 'white')]);
+    expect(ratings.get(ALICE)).toEqual({
+      rating: START_RATING + 16,
+      wins: 1,
+      losses: 0,
+      draws: 0,
+      games: 1,
+      provisional: true,
+    });
+    expect(ratings.get(BOB)).toMatchObject({ rating: START_RATING - 16, losses: 1 });
+  });
+
+  it('leaves equal players unchanged after a draw', () => {
+    const ratings = rateGames([played(ALICE, BOB, null)]);
+    expect(ratings.get(ALICE)).toMatchObject({ rating: START_RATING, draws: 1 });
+    expect(ratings.get(BOB)).toMatchObject({ rating: START_RATING, draws: 1 });
+  });
+
+  it('gives more for beating a stronger player than a weaker one', () => {
+    // Alice wins twice against Bob first, so she is stronger. Then Carol beats Alice, and,
+    // separately, Carol beats Bob from the same starting rating.
+    const beatStrong = rateGames([
+      played(ALICE, BOB, 'white'),
+      played(ALICE, BOB, 'white'),
+      played(CAROL, ALICE, 'white'),
+    ]).get(CAROL);
+    const beatWeak = rateGames([
+      played(ALICE, BOB, 'white'),
+      played(ALICE, BOB, 'white'),
+      played(CAROL, BOB, 'white'),
+    ]).get(CAROL);
+    expect(beatStrong?.rating).toBeGreaterThan(/** @type {number} */ (beatWeak?.rating));
+  });
+
+  it('replays games oldest first, so order matters', () => {
+    const a = rateGames([played(ALICE, BOB, 'white'), played(BOB, CAROL, 'white')]);
+    const b = rateGames([played(BOB, CAROL, 'white'), played(ALICE, BOB, 'white')]);
+    expect(a.get(CAROL)?.rating).not.toBe(b.get(CAROL)?.rating);
+  });
+
+  it('keeps the total of all ratings the same (points move, none are made)', () => {
+    const ratings = rateGames([
+      played(ALICE, BOB, 'white'),
+      played(BOB, CAROL, null),
+      played(CAROL, ALICE, 'black'),
+    ]);
+    const total = [...ratings.values()].reduce((sum, { rating }) => sum + rating, 0);
+    expect(Math.abs(total - 3 * START_RATING)).toBeLessThanOrEqual(1); // rounding only
+  });
+
+  it('stops marking a rating provisional after enough games', () => {
+    const games = Array.from({ length: PROVISIONAL_GAMES }, () => played(ALICE, BOB, null));
+    expect(rateGames(games.slice(1)).get(ALICE)?.provisional).toBe(true);
+    expect(rateGames(games).get(ALICE)?.provisional).toBe(false);
+  });
+
+  it('returns nothing for no games', () => {
+    expect(rateGames([]).size).toBe(0);
   });
 });

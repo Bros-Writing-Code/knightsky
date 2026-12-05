@@ -17,12 +17,30 @@ import { DID, GAME, parseAtUri } from './pds.js';
  *   winner: 'white' | 'black' | null,
  *   termination: string,
  * }} ConfirmedGame
+ * @typedef {{
+ *   rating: number,
+ *   wins: number,
+ *   losses: number,
+ *   draws: number,
+ *   games: number,
+ *   provisional: boolean,
+ * }} PlayerRating
+ *   `rating` is rounded to a whole number; `provisional` is true with fewer than PROVISIONAL_GAMES
+ *   games, since a rating built on a few games mostly reflects the starting value.
+ *
  *   `uri` and `startedAt` come from the challenger's record: its URI, and its record key (a
  *   TID, so sorting by it sorts games by when they were created). `winner` is null for a draw.
  */
 
 /** Results a finished game record may claim, from its owner's side. */
 const RESULTS = new Set(['win', 'loss', 'draw']);
+
+/** Everyone's rating before their first counted game. */
+export const START_RATING = 1200;
+/** How far one game moves a rating (the K-factor). 32 is the usual value for new players. */
+const K_FACTOR = 32;
+/** Ratings from fewer games than this are marked provisional. */
+export const PROVISIONAL_GAMES = 5;
 
 /** The result the other player's record must claim. */
 const OPPOSITE = { win: 'loss', loss: 'win', draw: 'draw' };
@@ -131,4 +149,57 @@ function pairGame(challenger, accepted) {
     winner: a.result === 'draw' ? null : /** @type {'white' | 'black'} */ (challengerWon),
     termination: a.termination,
   };
+}
+
+/**
+ * Elo ratings from confirmed games (#70), with each player's record. Everyone starts at
+ * START_RATING and the games are replayed oldest first, so each result is weighed against the
+ * ratings the two players had at the time: beating a stronger player gains more than beating a
+ * weaker one. Only the given games count, so this is a "friend Elo" for the games a client can
+ * read, not a global rating.
+ *
+ * @param {ConfirmedGame[]} games from confirmGames(), oldest first
+ * @returns {Map<string, PlayerRating>} keyed by DID, for every player in `games`
+ */
+export function rateGames(games) {
+  /** @type {Map<string, { rating: number, wins: number, losses: number, draws: number }>} */
+  const players = new Map();
+  const player = (/** @type {string} */ did) => {
+    let entry = players.get(did);
+    if (!entry) {
+      entry = { rating: START_RATING, wins: 0, losses: 0, draws: 0 };
+      players.set(did, entry);
+    }
+    return entry;
+  };
+  for (const { white, black, winner } of games) {
+    const [w, b] = [player(white), player(black)];
+    const expectedWhite = 1 / (1 + 10 ** ((b.rating - w.rating) / 400));
+    const scoreWhite = winner === 'white' ? 1 : winner === 'black' ? 0 : 0.5;
+    const change = K_FACTOR * (scoreWhite - expectedWhite);
+    w.rating += change;
+    b.rating -= change;
+    if (winner === null) {
+      w.draws += 1;
+      b.draws += 1;
+    } else {
+      const [won, lost] = winner === 'white' ? [w, b] : [b, w];
+      won.wins += 1;
+      lost.losses += 1;
+    }
+  }
+  /** @type {Map<string, PlayerRating>} */
+  const ratings = new Map();
+  for (const [did, { rating, wins, losses, draws }] of players) {
+    const played = wins + losses + draws;
+    ratings.set(did, {
+      rating: Math.round(rating),
+      wins,
+      losses,
+      draws,
+      games: played,
+      provisional: played < PROVISIONAL_GAMES,
+    });
+  }
+  return ratings;
 }

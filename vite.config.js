@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { OAUTH_SCOPE } from './src/atproto/scope.js';
 
 // package.json is the only place the version lives; the page footer reads it from here.
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -39,7 +40,7 @@ function clientMetadata() {
         client_name: 'Knightsky',
         client_uri: base,
         redirect_uris: [base],
-        scope: 'atproto',
+        scope: OAUTH_SCOPE,
         grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'],
         token_endpoint_auth_method: 'none',
@@ -57,13 +58,21 @@ function clientMetadata() {
 
 export default defineConfig({
   plugins: [appVersion(), clientMetadata()],
-  // The app being built. Change this when the demo is replaced (#13).
-  root: 'src/app/chessground-demo',
+  root: 'src/app',
   base: siteUrl ? new URL(siteUrl).pathname : '/',
   // Serve the Stockfish files straight from src/bot/assets/ at /stockfish/...
   // so they aren't duplicated. The path is relative to root.
-  publicDir: '../../bot/assets',
+  publicDir: '../bot/assets',
+  // OAuth's local sign-in redirects to 127.0.0.1, but "localhost" may only bind to IPv6 (::1).
+  server: { host: '127.0.0.1' },
   build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./src/app/index.html', import.meta.url)),
+        home: fileURLToPath(new URL('./src/app/home.html', import.meta.url)),
+        demo: fileURLToPath(new URL('./src/app/chessground-demo/index.html', import.meta.url)),
+      },
+    },
     // Fixed output folder, so the deploy job never cares which app is built.
     outDir: fileURLToPath(new URL('./dist', import.meta.url)),
     emptyOutDir: true, // needed because outDir is outside root

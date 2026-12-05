@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knightsky — Profile</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0F0B1A}
+a{color:#B9A2FF}a:hover{color:#D8CCFF}
+</style>
+</helmet>
+<div style="min-height: 1080px; width: 100%; box-sizing: border-box; background: #0F0B1A; color: #EEEAF7; font-family: Inter, system-ui, sans-serif">
+  <header style="border-bottom: 1px solid #1F1830">
+    <nav style="max-width: 1280px; margin: 0 auto; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px" aria-label="Main">
+      <a href="Home.dc.html" style="display: flex; align-items: center; gap: 10px; color: #EEEAF7; text-decoration: none">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#A98BFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 21h10"></path><path d="M8 18h8l-1-5 2-2-3-6-4 1-3 4 3 1-2 7z"></path><circle cx="18.5" cy="4" r="1"></circle></svg>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">Knightsky</span>
+      </a>
+      <div style="display: flex; gap: 4px; flex-wrap: wrap">
+        <a href="Game.dc.html" style="padding: 10px 14px; border-radius: 8px; color: #C6BEDA; text-decoration: none; font-size: 15px; font-weight: 500">Play</a>
+        <a href="Home.dc.html" style="padding: 10px 14px; border-radius: 8px; color: #C6BEDA; text-decoration: none; font-size: 15px; font-weight: 500">My games</a>
+      </div>
+      <div style="flex: 1 1 120px; display: flex; justify-content: flex-end">
+        <a href="Profile.dc.html" aria-label="Your profile" style="width: 40px; height: 40px; border-radius: 50%; background: #4B3A8A; color: #EEEAF7; display: flex; align-items: center; justify-content: center; font-weight: 600; text-decoration: none; box-shadow: 0 0 0 2px #A98BFF">J</a>
+      </div>
+    </nav>
+  </header>
+
+  <main style="max-width: 1280px; margin: 0 auto; padding: 0 32px 64px; box-sizing: border-box">
+    <section style="position: relative; margin-top: 24px; border-radius: 16px; overflow: hidden; background: #181227; border: 1px solid #2C2242">
+      <div style="height: 160px; background-color: #201833; background-image: radial-gradient(#54409A 1px, transparent 1px); background-size: 22px 22px" aria-hidden="true"></div>
+      <div style="padding: 0 32px 28px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px; margin-top: -48px">
+        <div style="width: 112px; height: 112px; border-radius: 50%; background: #4B3A8A; border: 4px solid #181227; display: flex; align-items: center; justify-content: center; font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 700; flex: none">J</div>
+        <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-bottom: 4px">
+          <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700">James</h1>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; color: #A89DC0; font-size: 15px">
+            <span>@james.bsky.social</span>
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; background: #0F0B1A; border: 1px solid #2C2242; border-radius: 6px; padding: 3px 8px">did:plc:[YOUR DID]</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; padding-bottom: 4px">
+          <button type="button" style="height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid #6E6285; background: transparent; color: #EEEAF7; font: inherit; font-weight: 500; cursor: pointer">Edit profile</button>
+          <a href="Home.dc.html" style="display: flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 10px; background: #A98BFF; color: #120A24; font-weight: 600; text-decoration: none">New game</a>
+        </div>
+      </div>
+      <p style="margin: 0; padding: 0 32px 28px; color: #C6BEDA; font-size: 15px; line-height: 1.6; max-width: 720px">Profile name, avatar and bio come from your atproto profile record — edit them here or in any Atmosphere app.</p>
+    </section>
+
+    <div style="margin-top: 32px; display: flex; flex-wrap: wrap; gap: 32px">
+      <div style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 32px">
+        <section aria-labelledby="record" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px">
+          <h2 id="record" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Record</h2>
+          <div style="background: #181227; border: 1px solid #2C2242; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #A89DC0; font-size: 13px; font-weight: 500">Games</span>
+            <strong style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700">[N]</strong>
+          </div>
+          <div style="background: #181227; border: 1px solid #2C2242; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #A89DC0; font-size: 13px; font-weight: 500">Won</span>
+            <strong style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; color: #7FD8A6">[W]</strong>
+          </div>
+          <div style="background: #181227; border: 1px solid #2C2242; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #A89DC0; font-size: 13px; font-weight: 500">Drawn</span>
+            <strong style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700">[D]</strong>
+          </div>
+          <div style="background: #181227; border: 1px solid #2C2242; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #A89DC0; font-size: 13px; font-weight: 500">Lost</span>
+            <strong style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; color: #FFB08A">[L]</strong>
+          </div>
+        </section>
+
+        <section aria-labelledby="recent" style="display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+            <h2 id="recent" style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700">Recent games</h2>
+            <a href="#export" style="font-size: 14px">Export all as PGN</a>
+          </div>
+          <div style="background: #181227; border: 1px solid #2C2242; border-radius: 14px; overflow-x: auto">
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px">
+              <thead>
+                <tr style="text-align: left; color: #A89DC0">
+                  <th style="padding: 14px 20px; font-weight: 500">Opponent</th>
+                  <th style="padding: 14px 12px; font-weight: 500">Opening</th>
+                  <th style="padding: 14px 12px; font-weight: 500">Moves</th>
+                  <th style="padding: 14px 12px; font-weight: 500">Result</th>
+                  <th style="padding: 14px 20px; font-weight: 500; text-align: right">Ended</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{games}}" as="g" hint-placeholder-count="5">
+                  <tr style="border-top: 1px solid #1F1830">
+                    <td style="padding: 14px 20px"><a href="Game.dc.html" style="color: #EEEAF7; font-weight: 600; text-decoration: none">{{g.opp}}</a></td>
+                    <td style="padding: 14px 12px; color: #C6BEDA">{{g.opening}}</td>
+                    <td style="padding: 14px 12px; color: #C6BEDA; font-family: 'JetBrains Mono', monospace">{{g.moves}}</td>
+                    <td style="padding: 14px 12px"><span style="font-weight: 600; padding: 4px 10px; border-radius: 999px; background: {{g.bg}}; color: {{g.fg}}">{{g.result}}</span></td>
+                    <td style="padding: 14px 20px; color: #A89DC0; text-align: right">{{g.when}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+        <section aria-labelledby="repo" style="background: #181227; border: 1px solid #2C2242; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+          <h2 id="repo" style="margin: 0; font-size: 16px; font-weight: 600">Your data</h2>
+          <p style="margin: 0; color: #A89DC0; font-size: 14px; line-height: 1.55">Knightsky keeps nothing on a server. Games, challenges and settings live in your repository.</p>
+          <dl style="margin: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+            <div style="display: flex; flex-direction: column; gap: 2px"><dt style="color: #A89DC0">PDS</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace">[YOUR PDS HOST]</dd></div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><dt style="color: #A89DC0">Collections</dt><dd style="margin: 0; font-family: 'JetBrains Mono', monospace; line-height: 1.6">app.knightsky.game<br>app.knightsky.move<br>app.knightsky.challenge</dd></div>
+          </dl>
+          <a href="#export" style="font-size: 14px">Download a copy of your games</a>
+        </section>
+
+        <a href="Main.dc.html" style="display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 10px; border: 1px solid #6E6285; color: #EEEAF7; font-weight: 500; text-decoration: none">Sign out</a>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tag = (r) => r === 'Won' ? ['#173A2A', '#7FD8A6'] : r === 'Lost' ? ['#3A2218', '#FFB08A'] : ['#1F1830', '#C6BEDA'];
+    const games = [
+      { opp: 'Kai Mercer', opening: 'Ruy López', moves: '41', result: 'Won', when: '2 days ago' },
+      { opp: 'Ana Ruiz', opening: 'Slav Defense', moves: '58', result: 'Drawn', when: '5 days ago' },
+      { opp: 'Computer · level 5', opening: 'French Defense', moves: '33', result: 'Lost', when: '1 week ago' },
+      { opp: 'Lena Vos', opening: 'London System', moves: '27', result: 'Won', when: '2 weeks ago' },
+      { opp: 'Theo Park', opening: 'Sicilian, Najdorf', moves: '46', result: 'Lost', when: '3 weeks ago' }
+    ].map((g) => { const [bg, fg] = tag(g.result); return { ...g, bg, fg }; });
+    return { games };
+  }
+}
+</script>
+</body>
+</html>

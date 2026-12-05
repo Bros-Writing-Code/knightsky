@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knightsky — Home</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <span class="brand"
+        ><svg
+          width="28"
+          height="28"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M7 21h10M8 18h8l-1-5 2-2-3-6-4 1-3 4 3 1-2 7z" />
+          <circle cx="18.5" cy="4" r="1" /></svg
+        >Knightsky</span
+      >
+      <a href="https://atproto.com">What is the AT Protocol?</a>
+    </header>
+    <main>
+      <section class="card" aria-label="Account">
+        <div id="checking" role="status">Checking your session…</div>
+        <div id="signed-in" hidden>
+          <h1>Signed in</h1>
+          <p>Signed in as <strong id="account"></strong></p>
+          <p>Your account is connected. The home page is coming soon.</p>
+          <p id="signout-error" role="alert"></p>
+          <button id="logout" class="guest" type="button">Sign out</button>
+        </div>
+        <div id="home-error" hidden role="alert">
+          Could not check your session. <a href="./">Return to sign in</a>.
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span>Knightsky is open source and runs entirely in your browser.</span
+      ><span>Built on the AT Protocol</span>
+    </footer>
+    <script type="module">
+      import { mountHome } from './knightsky/home.js';
+      mountHome();
+    </script>
+  </body>
+</html>

@@ -66,7 +66,10 @@ describe('getRecord', () => {
       },
     ],
     [() => new Response('{}', { status: 500 }), { code: 'HttpError', status: 500 }],
-    [() => Promise.reject(new TypeError('offline')), { code: 'NetworkError' }],
+    [
+      () => Promise.reject(new TypeError('offline')),
+      { code: 'NetworkError', message: `Could not reach the PDS for ${ALICE}` },
+    ],
   ])('maps a failed request to a coded error (%#)', async (respond, expected) => {
     const { network, reader } = setup();
     network.failOnce(respond, (url) => url.pathname.startsWith('/xrpc/'));

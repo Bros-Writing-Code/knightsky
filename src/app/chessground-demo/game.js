@@ -26,6 +26,27 @@ const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
 
 /**
+ * Groups UCI moves by origin square, as Chessground's `dests` wants them.
+ *
+ * @param {string[]} ucis
+ * @returns {Map<string, string[]>} Target squares for each origin square.
+ */
+function targetsByOrigin(ucis) {
+  /** @type {Map<string, string[]>} */
+  const targets = new Map();
+  for (const uci of ucis) {
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const tos = targets.get(from) ?? [];
+    if (!tos.includes(to)) {
+      tos.push(to);
+    }
+    targets.set(from, tos);
+  }
+  return targets;
+}
+
+/**
  * Creates a game that wraps the engine's game state.
  * The state is kept so threefold repetition can see earlier positions.
  *
@@ -33,6 +54,9 @@ const DEFAULT_PROMOTION = 'q';
  */
 export function createGame(startFen) {
   let state = createEngineGame(startFen);
+  /** Earlier states, one per move played, with the move that left each one (for undo, #138). */
+  /** @type {{ state: typeof state, uci: string }[]} */
+  const history = [];
 
   /** @returns {ColorName} */
   function turn() {
@@ -81,18 +105,7 @@ export function createGame(startFen) {
     },
 
     legalMoves() {
-      /** @type {Map<string, string[]>} */
-      const targets = new Map();
-      for (const uci of engineLegalMoves(state)) {
-        const from = uci.slice(0, 2);
-        const to = uci.slice(2, 4);
-        const tos = targets.get(from) ?? [];
-        if (!tos.includes(to)) {
-          tos.push(to);
-        }
-        targets.set(from, tos);
-      }
-      return targets;
+      return targetsByOrigin(engineLegalMoves(state));
     },
 
     /**
@@ -111,8 +124,34 @@ export function createGame(startFen) {
       if (!result.ok) {
         return { ok: false, error: result.error };
       }
+      history.push({ state, uci: toPlay });
       state = result.value;
       return { ok: true, value: GameStatetoFEN(state) };
+    },
+
+    /**
+     * Takes back the last `plies` moves (#138). Engine states are never modified, so each
+     * earlier state is an exact snapshot, including what threefold repetition has seen.
+     *
+     * @param {number} [plies] - How many moves to take back. Defaults to 1.
+     * @returns {boolean} Whether that many moves had been played (nothing changes if not).
+     */
+    undo(plies = 1) {
+      if (plies < 1 || plies > history.length) {
+        return false;
+      }
+      state = history.splice(history.length - plies)[0].state;
+      return true;
+    },
+
+    /** @returns {number} How many moves have been played. */
+    plyCount() {
+      return history.length;
+    },
+
+    /** @returns {string | undefined} The last move played, in UCI, if any. */
+    lastMove() {
+      return history.at(-1)?.uci;
     },
 
     status,

@@ -190,7 +190,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 ## Sign in
 
-The top of the page has a handle field and a **Sign in with Bluesky** button. `main.js` calls `initAuth()` on load. Signing in sends the browser to the player's PDS and back. Once signed in, the form is replaced by `Display Name (@handle)` (or the DID if the profile lookup fails) and a **Sign out** button. Errors show in `#login-error`. The game itself doesn't use the session yet. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
+The app's root page offers sign in or guest play. It calls `initAuth()` on load and sends the browser to the player's account provider and back. After sign in, it opens `home.html`, where the temporary home view restores the session and shows `Display Name (@handle)` (or the DID if the profile lookup fails) and a **Sign out** button. Guest play opens the demo with Bot Easy selected. The game itself doesn't use the session yet. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
 
 ## Online games
 

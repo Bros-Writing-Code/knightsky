@@ -17,8 +17,8 @@ import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStreng
 import { COLORS, createClock } from './clock.js';
 import { createGame } from './game.js';
 import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
+import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
 
-const INITIAL_SECONDS = 600;
 const TICK_MS = 100;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -70,10 +70,9 @@ const clockElements = {
   black: byId('black-clock'),
 };
 
-const clock = createClock({
-  initialSeconds: INITIAL_SECONDS,
-  now: () => Date.now(),
-});
+/** The time control (QoL 13 of #95), remembered for the session. */
+let chosenTime = loadTimeControl(sessionStorageOrUndefined());
+const clock = createClock({ ...chosenTime, now: () => Date.now() });
 /** @type {ReturnType<typeof createGame>} */
 let game;
 let gameOver = false;
@@ -461,7 +460,10 @@ function startNewGame() {
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
   promotionPicker.close(); // a pending choice resolves to null and is discarded
-  clock.reset();
+  clock.reset(chosenTime);
+  for (const color of COLORS) {
+    clockElements[color].hidden = chosenTime.initialSeconds === Infinity;
+  }
   gameOver = false;
   timeLoser = null;
   resignedColor = null;
@@ -605,6 +607,15 @@ setInterval(() => {
     endOnTime();
   }
 }, TICK_MS);
+
+const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
+timeSelect.append(...TIME_CONTROLS.map(({ id, label }) => new Option(label, id)));
+timeSelect.value = chosenTime.id;
+timeSelect.addEventListener('change', () => {
+  chosenTime = timeControl(timeSelect.value);
+  saveTimeControl(sessionStorageOrUndefined(), chosenTime.id);
+  startNewGame();
+});
 
 byId('flip').addEventListener('click', flipBoard);
 document.addEventListener('keydown', (event) => {

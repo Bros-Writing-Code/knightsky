@@ -119,7 +119,7 @@ function xrpc(reader, did, method, params) {
 
 /**
  * Calls an XRPC method through `handler`: a GET with `params`, or a POST of `body`. Returns the
- * JSON body. Error responses become RateLimited, RecordNotFound or HttpError, and a
+ * JSON body. Error responses become CodedErrors (see responseError), and a
  * FetchRequestError from `handler` becomes NetworkError; any other error from `handler` (such as
  * an expired login) passes through.
  *
@@ -157,16 +157,17 @@ export async function callXrpc(handler, method, { params, body } = {}) {
 }
 
 /**
- * The CodedError for an XRPC error response: RateLimited, RecordNotFound or HttpError.
+ * The CodedError for an XRPC error response: RateLimited, RecordNotFound, StaleRecord (a write's
+ * `swapRecord` is no longer the record's latest version) or HttpError.
  *
  * @param {Response} response
  * @param {{ error?: string }} json the response's JSON body
  * @param {string} method full XRPC method NSID
- * @param {{ repo?: unknown, collection?: unknown, rkey?: unknown }} target the record the call
- *   was about, from its params or body
+ * @param {{ repo?: unknown, collection?: unknown, rkey?: unknown, swapRecord?: unknown }} target
+ *   the record the call was about, from its params or body
  * @returns {CodedError}
  */
-function responseError(response, json, method, { repo, collection, rkey }) {
+function responseError(response, json, method, { repo, collection, rkey, swapRecord }) {
   if (response.status === 429) {
     return codedError('RateLimited', `The PDS for ${repo} is rate limiting requests`, {
       status: 429,
@@ -176,6 +177,15 @@ function responseError(response, json, method, { repo, collection, rkey }) {
   if (response.status === 400 && json.error === 'RecordNotFound') {
     const uri = `at://${repo}/${collection}/${rkey}`;
     return codedError('RecordNotFound', `${uri} does not exist`, { status: 400, uri });
+  }
+  if (response.status === 400 && json.error === 'InvalidSwap') {
+    const uri = `at://${repo}/${collection}/${rkey}`;
+    const cid = String(swapRecord);
+    return codedError('StaleRecord', `${uri} changed since version ${cid}`, {
+      status: 400,
+      uri,
+      cid,
+    });
   }
   return codedError('HttpError', `${method} failed (${response.status})`, {
     status: response.status,

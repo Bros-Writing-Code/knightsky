@@ -345,20 +345,35 @@ describe('getFriendLeaderboard (#70)', () => {
     expect(players.every((p) => p.games === 0 && p.rating === START_RATING)).toBe(true);
   });
 
-  it('keeps going when a repo is unreachable, and reports it', async () => {
+  it('keeps going when a repo is unreachable, leaves that player out, and reports it', async () => {
     const { players, unreachable } = await getFriendLeaderboard(ALICE, {
       fetch: appView([BOB, CAROL]),
       reader: reader(gameBetween(BOB, ALICE, '3kaaaaaaaaaa2'), [CAROL]),
     });
-    expect(players).toHaveLength(3);
-    expect(players.find((p) => p.did === CAROL)).toMatchObject({ games: 0, provisional: true });
+    expect(players.map((p) => p.did)).toEqual([BOB, ALICE]);
     expect(unreachable).toEqual([CAROL]);
   });
 
+  it('leaves out mutuals with no Knightsky games, but always lists me', async () => {
+    // Bob has one game record, still in progress; Carol and Dave have never played.
+    const active = {
+      uri: uri(BOB, GAME, '3kcccccccccc2'),
+      cid: 'bafyC',
+      value: game({ opponent: DAVE }),
+    };
+    const { players } = await getFriendLeaderboard(ALICE, {
+      fetch: appView([BOB, CAROL, DAVE]),
+      reader: reader({ [BOB]: [active] }),
+    });
+    expect(players.map((p) => p.did)).toEqual([ALICE, BOB]);
+  });
+
   it('lists everyone at the starting rating when no games are confirmed, ties by DID', async () => {
+    // Bob has played (an unconfirmed claim), so he's listed, but nothing is confirmed.
+    const { [BOB]: bobsClaim } = gameBetween(BOB, CAROL, '3kaaaaaaaaaa2');
     const { players } = await getFriendLeaderboard(ALICE, {
       fetch: appView([BOB]),
-      reader: reader({}),
+      reader: reader({ [BOB]: bobsClaim }),
     });
     // Equal rating and games: ordered by DID (Alice's sorts before Bob's), the same every time.
     expect(players).toEqual([

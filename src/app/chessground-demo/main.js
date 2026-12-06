@@ -14,7 +14,7 @@ import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
-import { createSoundPlayer, soundForMove } from '../board/sounds.js';
+import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
@@ -419,7 +419,7 @@ function play(from, to, promotion = '') {
     endOnTime();
     return;
   }
-  const piecesBefore = pieceCount(game.fen());
+  const fenBefore = game.fen();
   const result = game.move(from + to + promotion);
   if (result.ok === false) {
     console.error(result.error);
@@ -431,7 +431,8 @@ function play(from, to, promotion = '') {
   sounds.play(
     soundForMove({
       uci: from + to + promotion,
-      captured: pieceCount(game.fen()) < piecesBefore,
+      captured: pieceCount(game.fen()) < pieceCount(fenBefore),
+      castled: isCastling(fenBefore, from + to),
       inCheck,
       gameOver: status !== 'active',
     }),

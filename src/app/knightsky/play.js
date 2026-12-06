@@ -1,15 +1,17 @@
 import { createBoard } from './board.js';
 import { createBotGame } from './botGame.js';
 import { renderMoveList } from './moveList.js';
+import { mountOnlinePage } from './onlinePage.js';
 import './play.css';
 
 const el = (id) => document.getElementById(id);
 const isBot = new URLSearchParams(location.search).get('mode') === 'bot';
 let controller;
+let onlinePage;
 let gameVersion = 0;
 const dialog = el('promotion-dialog');
 const ground = createBoard(el('board'), {
-  viewOnly: !isBot,
+  viewOnly: false,
   onMove,
 });
 el('flip-board').addEventListener('click', () => ground.toggleOrientation());
@@ -47,6 +49,10 @@ function render(state) {
   renderMoveList(el('move-list'), el('moves-empty'), pgn);
 }
 async function onMove(from, to) {
+  if (!isBot) {
+    await onlinePage?.move(from, to);
+    return;
+  }
   const state = controller.snapshot();
   if (!state.active || state.thinking) {
     render(state);
@@ -115,4 +121,6 @@ if (isBot) {
     el('game-status').textContent = 'Choose settings to start.';
   });
   setInterval(() => controller.tick(), 100);
+} else {
+  onlinePage = mountOnlinePage({ ground, dialog });
 }

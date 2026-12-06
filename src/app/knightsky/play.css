@@ -85,10 +85,50 @@ button {
 }
 .player-card,
 .moves-card,
-.bot-setup {
+.bot-setup,
+.online-games {
   background: #181227;
   border: 1px solid #2c2242;
   border-radius: 14px;
+}
+.online-games {
+  padding: 16px 18px;
+}
+.online-games h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.online-games p {
+  color: #c6beda;
+  font-size: 14px;
+}
+#online-connection:empty {
+  margin: 0;
+}
+.online-games a {
+  color: #d8ccff;
+  text-decoration: underline;
+}
+.online-games ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.online-games button {
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  color: #eeeaf7;
+  background: #201833;
+  border: 1px solid #6e6285;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.online-games button[aria-current='true'] {
+  border-color: #b9a2ff;
 }
 .bot-setup {
   padding: 16px 18px;

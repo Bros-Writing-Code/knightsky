@@ -8,7 +8,7 @@ export function createBoard(element, { viewOnly, onMove }) {
   return Chessground(element, {
     orientation: 'white',
     viewOnly,
-    movable: { free: false, events: { after: onMove } },
+    movable: { free: false, color: undefined, events: { after: onMove } },
     premovable: { enabled: false },
   });
 }

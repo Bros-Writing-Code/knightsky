@@ -1,11 +1,22 @@
-/** Render a read-only list from the PGN produced by the local game. */
+import { applyMove, createGame, moveToUCI, replayPGN, toSAN } from '../../engine/index.js';
+
+/** Render the same canonical moves the engine accepted, without PGN tags or comments. */
 export function renderMoveList(list, emptyMessage, pgn) {
   list.replaceChildren();
-  const moves = pgn
-    .replace(/\d+\.(\.\.)?/g, '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const replayed = replayPGN(pgn);
+  let position = createGame();
+  const moves = [];
+  if (replayed.ok) {
+    for (const move of replayed.value.moveHistory) {
+      const uci = moveToUCI(move);
+      moves.push(toSAN(position, uci));
+      const next = applyMove(position, uci);
+      if (!next.ok) {
+        break;
+      }
+      position = next.value;
+    }
+  }
   for (let i = 0; i < moves.length; i += 2) {
     const row = document.createElement('li');
     row.className = 'move-row';

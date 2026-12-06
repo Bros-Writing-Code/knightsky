@@ -77,11 +77,32 @@ export async function mountLeaderboard(did, { load = getFriendLeaderboard } = {}
   status.hidden = true;
   table.hidden = false;
   legend.hidden = false;
-  if (unreachable.length > 0) {
-    const friends = unreachable.length === 1 ? '1 friend' : `${unreachable.length} friends`;
-    note.textContent = `Could not read games from ${friends}, so some ratings may be missing games.`;
+  const message = unreachableNote(unreachable, did);
+  if (message) {
+    note.textContent = message;
     note.hidden = false;
   }
+}
+
+/**
+ * The note for repos that couldn't be read. Unreadable friends are left off the board, and if
+ * my own repo can't be read, my rating is missing my games.
+ *
+ * @param {string[]} unreachable - DIDs whose repos couldn't be read
+ * @param {string} myDid
+ * @returns {string} The note, or '' when every repo was read.
+ */
+export function unreachableNote(unreachable, myDid) {
+  const friends = unreachable.filter((did) => did !== myDid).length;
+  const parts = [];
+  if (unreachable.includes(myDid)) {
+    parts.push('Could not read your own games, so your rating may be off.');
+  }
+  if (friends > 0) {
+    const who = friends === 1 ? '1 friend' : `${friends} friends`;
+    parts.push(`Could not read games from ${who}, so they are not listed. Try refreshing.`);
+  }
+  return parts.join(' ');
 }
 
 /** @param {LeaderboardLine} line */

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatLeaderboard, mountLeaderboard } from '../leaderboard.js';
+import { formatLeaderboard, mountLeaderboard, unreachableNote } from '../leaderboard.js';
 
 /** A ranked row as getFriendLeaderboard() returns it. */
 const row = (fields) => ({
@@ -40,6 +40,23 @@ describe('formatLeaderboard', () => {
   it('falls back to the DID when a friend has no handle', () => {
     expect(formatLeaderboard([row({ did: 'did:example:nohandle' })])[0].name).toBe(
       'did:example:nohandle',
+    );
+  });
+});
+
+describe('unreachableNote', () => {
+  it('says unreadable friends are left out, and names my own repo separately', () => {
+    expect(unreachableNote([], 'did:me')).toBe('');
+    expect(unreachableNote(['did:a'], 'did:me')).toBe(
+      'Could not read games from 1 friend, so they are not listed. Try refreshing.',
+    );
+    expect(unreachableNote(['did:a', 'did:b'], 'did:me')).toContain('2 friends');
+    expect(unreachableNote(['did:me'], 'did:me')).toBe(
+      'Could not read your own games, so your rating may be off.',
+    );
+    expect(unreachableNote(['did:me', 'did:a'], 'did:me')).toBe(
+      'Could not read your own games, so your rating may be off. ' +
+        'Could not read games from 1 friend, so they are not listed. Try refreshing.',
     );
   });
 });

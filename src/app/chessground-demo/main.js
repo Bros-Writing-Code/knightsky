@@ -12,6 +12,7 @@ import { renderCoordinates } from '../board/coordinates.js';
 import { alertKing } from '../board/kingAlert.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
+import { createSoundPlayer, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
@@ -131,6 +132,11 @@ const ground = Chessground(boardElement, {
   premovable: { enabled: false },
 });
 const promotionPicker = createPromotionPicker(boardElement);
+const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
+const soundButton = byId('sound');
+const LOW_TIME_MS = 10000;
+/** Sides already warned about low time this game. */
+const lowTimeWarned = new Set();
 
 /** Makes the board match the game. */
 function syncBoard() {
@@ -232,6 +238,7 @@ function endGame() {
 function endOnTime() {
   timeLoser = clock.flagged();
   endGame();
+  sounds.play('end');
 }
 
 /**
@@ -249,8 +256,8 @@ function askPromotion(square) {
 
 /**
  * When the player picks up a piece that can't move because of check or a pin, blinks the king
- * so it doesn't just look broken (QoL 8 of #95). Only on that side's own turn: on the bot's
- * turn a pick-up is a premove.
+ * and plays the refused sound, so it doesn't just look broken (QoL 8 of #95). Only on that
+ * side's own turn: on the bot's turn a pick-up is a premove.
  * @param {Key} square
  */
 function onSelect(square) {
@@ -263,6 +270,7 @@ function onSelect(square) {
   if (king) {
     alertKing(boardElement, king[0], ground.state.orientation);
   }
+  sounds.play('refused');
 }
 
 /**
@@ -328,6 +336,7 @@ function play(from, to, promotion = '') {
     endOnTime();
     return;
   }
+  const piecesBefore = pieceCount(game.fen());
   const result = game.move(from + to + promotion);
   if (result.ok === false) {
     console.error(result.error);
@@ -335,6 +344,15 @@ function play(from, to, promotion = '') {
     return;
   }
   syncBoard();
+  const { status, inCheck } = game.status();
+  sounds.play(
+    soundForMove({
+      uci: from + to + promotion,
+      captured: pieceCount(game.fen()) < piecesBefore,
+      inCheck,
+      gameOver: status !== 'active',
+    }),
+  );
   if (game.status().status === 'active') {
     clock.start(game.turn());
     renderStatus();
@@ -343,6 +361,30 @@ function play(from, to, promotion = '') {
     }
   } else {
     endGame();
+  }
+}
+
+/**
+ * @param {string} fen
+ * @returns {number} How many pieces are on the board.
+ */
+function pieceCount(fen) {
+  return fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
+}
+
+function renderSoundButton() {
+  const on = !sounds.isMuted();
+  soundButton.textContent = on ? 'Sound on' : 'Sound off';
+  soundButton.setAttribute('aria-pressed', String(on));
+}
+
+/** Plays the low-time beep once per side per game, when a running clock drops under 10 s. */
+function warnLowTime() {
+  for (const color of COLORS) {
+    if (!lowTimeWarned.has(color) && clock.remaining(color) < LOW_TIME_MS) {
+      lowTimeWarned.add(color);
+      sounds.play('lowTime');
+    }
   }
 }
 
@@ -378,6 +420,7 @@ function startNewGame() {
  */
 function showGame(next, orientation) {
   game = next;
+  lowTimeWarned.clear();
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
   promotionPicker.close(); // a pending choice resolves to null and is discarded
@@ -616,6 +659,7 @@ function resignGame() {
     // In bot mode only the human can press Resign, even on the bot's turn.
     resignedColor = mode === 'bot' ? humanColor : game.turn();
     endGame();
+    sounds.play('end');
   }
 }
 
@@ -687,10 +731,19 @@ undoButton.addEventListener('click', undoMove);
 
 setInterval(() => {
   renderClocks();
+  if (!gameOver) {
+    warnLowTime();
+  }
   if (!gameOver && clock.flagged()) {
     endOnTime();
   }
 }, TICK_MS);
+
+soundButton.addEventListener('click', () => {
+  sounds.setMuted(!sounds.isMuted());
+  renderSoundButton();
+});
+renderSoundButton();
 
 newGameButton.addEventListener('click', startNewGame);
 startNewGame();

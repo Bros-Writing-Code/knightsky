@@ -205,7 +205,7 @@ The app's root page offers sign in or guest play. It calls `initAuth()` on load 
 
 ## Testing
 
-The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
+The testing decisions are in [ADR 0004](../adr/0004-chessground-demo-testing.md) and [ADR 0011](../adr/0011-playwright-e2e-tests.md).
 
 **Unit tests** (`npm test`)
 
@@ -213,33 +213,39 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - **Auth:** `getProfile` returns the profile, throws on an HTTP error, and passes on a network failure (`src/atproto/testing/auth.test.js`, with `fetch` mocked).
 - **Adapter:** 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, `isPromotion` tells a promotion from a normal move, promotion to a rook, bishop or knight (White, Black, and with a capture), and every ending in the status table except time.
 
-**Browser checklist** (`npm run dev`). Each line starts from a new game.
+**Automated browser tests** (`npm run test:e2e`)
 
-- [ ] The board shows the starting position with White at the bottom. Both clocks show 10:00 and aren't running.
-- [ ] Clicking a piece highlights its legal squares. Clicking or dragging to one of them plays the move.
-- [ ] A piece dropped on an illegal square goes back. Neither side can move out of turn.
-- [ ] `1. e4` starts Black's clock, and White's stays at 10:00.
-- [ ] Castling, `1. e4 e5 2. Nf3 Nf6 3. Bc4 Bc5 4. O-O`: the rook moves too.
-- [ ] En passant, `1. e4 a6 2. e5 d5 3. exd6`: the captured pawn disappears.
-- [ ] Promotion, `1. a4 b5 2. axb5 a6 3. bxa6 h6 4. a7 h5 5. axb8`: a dialog asks for the piece. Choosing Knight puts a white knight on b8.
-- [ ] Promotion cancelled: same moves, then press Cancel or Esc. The pawn goes back to a7, the black knight is back on b8, and it is still White's move.
-- [ ] Promotion by keyboard only: Tab moves between the dialog buttons and Enter chooses one.
+Playwright starts the development server and plays the demo in Chromium (`e2e/demo.spec.js`). Each test starts from a new game in Player vs Player unless it says otherwise.
+
+- **Board and clocks:** the starting position with White at the bottom and both clocks stopped at 10:00. Selecting a knight shows its legal squares, and dragging a pawn plays the move. Neither side can move out of turn. An illegal drag is rejected and the piece goes back. `1. e4` starts Black's clock and leaves White's at 10:00.
+- **Special moves:** castling moves the rook too, en passant removes the captured pawn, and check shows `Black to move, in check` and highlights the king.
+- **Game endings:** Fool's Mate shows `Checkmate. Black wins.` and the clocks stop. Resigning after `1. e4` shows `White wins by resignation.`, the clocks stop, and Black's pieces can no longer be selected. Threefold repetition is a draw. New Game after a checkmate resets the board, clocks and status line.
+- **Promotion:** the picker promotes to a knight by mouse and by keyboard only (Tab, then Enter), and Cancel or Esc takes the move back.
+- **Against Stockfish:** with Bot Easy the bot replies and the player can move again. With Play Black the board turns, the bot plays White's first move, and White's pieces can't be selected.
+
+The resign test is the one that proves the board freezes. After checkmate the losing side has no legal moves anyway, so the checkmate test only proves that the clocks stop.
+
+**Manual browser checks** (`npm run dev`)
+
+These checks are not automated because they need a code change, real waiting, a race with the bot, or a real PDS. Start each check from a new game unless it says otherwise.
+
 - [ ] Timeout during promotion: set `INITIAL_SECONDS` to 30, reach the promotion, and leave the dialog open. The dialog closes, the pawn goes back, and the board freezes. Change it back afterward.
-- [ ] Check, `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`: the king is highlighted and the status says `Black to move, in check`.
-- [ ] Checkmate, `1. f3 e5 2. g4 Qh4#`: the status says `Checkmate. Black wins.` The board and clocks freeze.
-- [ ] Threefold repetition, `1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8`: the status says `Draw by threefold repetition.`
 - [ ] Timeout: set `INITIAL_SECONDS` to 5, play one move for White, and wait. The status says `White wins on time.` Change it back afterward.
 - [ ] Background tab: play one move, switch tabs for 30 seconds, and come back. About 30 seconds should be gone.
-- [ ] New Game resets the board, clocks, and status line, even after a game has ended.
-- [ ] Resign in Player vs Player: after `1. e4`, Resign says `White wins by resignation.` The board and clocks freeze.
-- [ ] Bot Easy, Play White: after each of your moves, the bot answers and its clock runs while it thinks.
-- [ ] Bot Easy, Play Black: the board turns with Black at the bottom and the bot plays White's first move. You can't move White's pieces.
+- [ ] Bot Max, Play White: the bot's clock runs while it thinks.
 - [ ] Bot Max: start a game, then press Start New Game while the bot is thinking. The new board stays at the starting position.
 - [ ] Resign against the bot while it's thinking: the bot's side wins and the bot's answer doesn't appear on the board.
 - [ ] Sign in with a Bluesky handle: after approving at the PDS you return to the page, and it shows your name and handle with a Sign out button.
 - [ ] Refresh the page while signed in: you stay signed in.
 - [ ] Sign out: the handle form comes back. A bad handle shows `Sign in failed: ...` in the page.
 - [ ] Sign out: Signing out in one tab signs out of every open tab without reloading any of them.
+- [ ] Before a release, play one short game in Firefox or Safari, since the automated tests run only in Chromium.
+
+**Writing a browser test**
+
+- Read the board with the helpers in `e2e/board.js`. Chessground redraws on the next animation frame, so the status line can change before the board does. It also hides highlight squares it no longer needs (`display: none`) instead of removing them. `markedSquares` handles both.
+- A check that something does not happen proves nothing if it could not happen anyway. Set up a position where it would happen without the code under test.
+- To confirm that a new test catches the bug it is meant to catch, break that code in `main.js` on purpose, make sure the test fails, and then undo the change.
 
 ## Before deploying or comparing
 

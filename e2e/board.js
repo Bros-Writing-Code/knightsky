@@ -59,10 +59,19 @@ export async function clickMove(page, uci) {
  * @param {string} uci - e.g. "b7a8"
  */
 export async function clickSquares(page, uci) {
-  for (const square of [uci.slice(0, 2), uci.slice(2, 4)]) {
-    const { x, y } = await squareCenter(page, square);
-    await page.mouse.click(x, y);
-  }
+  await clickSquare(page, uci.slice(0, 2));
+  await clickSquare(page, uci.slice(2, 4));
+}
+
+/**
+ * Clicks one square, for example to select a piece and see its legal squares.
+ *
+ * @param {Page} page
+ * @param {string} square - e.g. "g1"
+ */
+export async function clickSquare(page, square) {
+  const { x, y } = await squareCenter(page, square);
+  await page.mouse.click(x, y);
 }
 
 /**
@@ -102,4 +111,33 @@ export function boardPieces(page) {
     }
     return pieces;
   });
+}
+
+/**
+ * Lists the squares chessground marks with a class, such as the legal targets
+ * of the selected piece (`move-dest`) or the king in check (`check`).
+ * Uses `cgKey` like boardPieces does.
+ *
+ * Two chessground details matter here:
+ * - It redraws on the next animation frame, not when the game changes, so the
+ *   status line can update before the squares do. Waiting two frames lets any
+ *   pending redraw run first. This also makes an empty result meaningful.
+ * - It hides squares it no longer needs instead of removing them, to reuse
+ *   them later (`display: none`). Hidden squares are leftovers, so they are skipped.
+ *
+ * @param {Page} page
+ * @param {string} className
+ * @returns {Promise<string[]>} Sorted square names, e.g. ["e3", "e4"].
+ */
+export function markedSquares(page, className) {
+  return page.evaluate(async (name) => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextFrame();
+    await nextFrame();
+    const squares = document.querySelectorAll(`cg-board square.${name}`);
+    return [...squares]
+      .filter((square) => /** @type {HTMLElement} */ (square).style.display !== 'none')
+      .map((square) => /** @type {any} */ (square).cgKey)
+      .sort();
+  }, className);
 }

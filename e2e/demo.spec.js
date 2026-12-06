@@ -68,7 +68,8 @@ async function expectFrozen(page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/');
+  // Vite serves src/app, so / is the sign-in page; the demo has its own folder.
+  await page.goto('/chessground-demo/');
   await expect(page.locator('#status')).toHaveText('White to move');
 });
 

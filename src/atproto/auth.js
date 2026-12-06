@@ -36,18 +36,24 @@ function getClient() {
     /** @param {string} sub @param {unknown} cause */
     onSessionDeleted: (sub, cause) => onDeleted(sub, cause),
   };
-  clientPromise ??= LOOPBACK_HOSTS.includes(location.hostname)
-    ? Promise.resolve(new BrowserOAuthClient({ ...options, clientMetadata: loopbackMetadata() }))
-    : BrowserOAuthClient.load({
-        clientId: new URL(`${import.meta.env.BASE_URL}client-metadata.json`, location.origin).href,
-        ...options,
-      });
+  clientPromise ??= (
+    LOOPBACK_HOSTS.includes(location.hostname)
+      ? Promise.resolve(new BrowserOAuthClient({ ...options, clientMetadata: loopbackMetadata() }))
+      : BrowserOAuthClient.load({
+          clientId: new URL(`${import.meta.env.BASE_URL}client-metadata.json`, location.origin)
+            .href,
+          ...options,
+        })
+  ).catch((error) => {
+    clientPromise = null;
+    throw error;
+  });
   return clientPromise;
 }
 
 // The loopback client's scope is read from its client ID, and the library's default is only `atproto`.
 function loopbackMetadata() {
-  const clientId = `${buildLoopbackClientId(location)}&scope=${encodeURIComponent(OAUTH_SCOPE)}`;
+  const clientId = `${buildLoopbackClientId({ hostname: location.hostname, port: location.port, pathname: import.meta.env.BASE_URL })}&scope=${encodeURIComponent(OAUTH_SCOPE)}`;
   return atprotoLoopbackClientMetadata(/** @type {`http://localhost${string}`} */ (clientId));
 }
 

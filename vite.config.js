@@ -58,15 +58,21 @@ function clientMetadata() {
 
 export default defineConfig({
   plugins: [appVersion(), clientMetadata()],
-  // The app being built. Change this when the demo is replaced (#13).
-  root: 'src/app/chessground-demo',
+  root: 'src/app',
   base: siteUrl ? new URL(siteUrl).pathname : '/',
   // Serve the Stockfish files straight from src/bot/assets/ at /stockfish/...
   // so they aren't duplicated. The path is relative to root.
-  publicDir: '../../bot/assets',
+  publicDir: '../bot/assets',
   // OAuth's local sign-in redirects to 127.0.0.1, but "localhost" may only bind to IPv6 (::1).
   server: { host: '127.0.0.1' },
   build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./src/app/index.html', import.meta.url)),
+        home: fileURLToPath(new URL('./src/app/home.html', import.meta.url)),
+        demo: fileURLToPath(new URL('./src/app/chessground-demo/index.html', import.meta.url)),
+      },
+    },
     // Fixed output folder, so the deploy job never cares which app is built.
     outDir: fileURLToPath(new URL('./dist', import.meta.url)),
     emptyOutDir: true, // needed because outDir is outside root

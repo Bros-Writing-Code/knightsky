@@ -7,22 +7,15 @@
  * GameState into record fields. A player can only write their own repo, so every function here
  * changes the player's records, never the opponent's.
  *
- * Status: the shared interface from #119. createInvite (#63) and acceptInvite (#114) are built;
- * updateGame and reject are filled in by #73 and until then reject with NotImplemented.
+ * Status: the shared interface from #119, with createInvite (#63), acceptInvite (#114),
+ * updateGame and reject (#73) built.
  */
-import { Lexicons } from '@atproto/lexicon';
 import { GameStatetoFEN, START_FEN, replayPGN } from '../engine/index.js';
-import gameLexicon from './lexicons/app/knightsky/game.json';
-import rejectLexicon from './lexicons/app/knightsky/reject.json';
-import strongRefLexicon from './lexicons/com/atproto/repo/strongRef.json';
-import { DID, GAME, asCodedError, codedError, parseAtUri, callXrpc } from './pds.js';
+import { lexicons } from './lexicons.js';
+import { DID, GAME, REJECT, asCodedError, callXrpc, codedError, parseAtUri } from './pds.js';
 
-// JSON imports are typed loosely (`lexicon: number`, not `1`), hence the cast.
-const lexicons = new Lexicons(
-  /** @type {import('@atproto/lexicon').LexiconDoc[]} */ (
-    /** @type {unknown} */ ([strongRefLexicon, gameLexicon, rejectLexicon])
-  ),
-);
+/** Fields fixed when the game record is created; updateGame() refuses to change them. */
+const FIXED_GAME_FIELDS = ['$type', 'opponent', 'color', 'challenge'];
 
 /** Record keys are TIDs: 13 base32-sortable characters (see the atproto TID spec). */
 const TID = /^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/;
@@ -71,14 +64,17 @@ const TERMINATION_BY_DRAW_REASON = {
  *
  * Every method returns a promise that rejects with a CodedError: NetworkError, RateLimited,
  * HttpError, InvalidRecord (the write would not match the Lexicon, including `ended` without
- * `termination` and `result`), or StaleRecord (`myRecord` is no longer the latest version, e.g.
- * another tab wrote first; nothing was written).
+ * `termination` and `result`, or either of them without `ended`), StaleRecord (`myRecord` is no
+ * longer the latest version, e.g. another tab wrote first), NotMyRecord (`myRecord` is not a game
+ * record in the player's repo) or InvalidSubject (`opponentRecord` is not an opponent's game
+ * record). Nothing is written when a method rejects, except possibly on NetworkError.
  *
  * After createInvite() or acceptInvite(), call watchGames' add(uri) so the new game is watched.
  *
  * @param {Session} session from initAuth()
  */
 export function createRecordWriter(session) {
+  const did = session.sub;
   const writer = {
     /**
      * #63: writes an invitation (a game record without `challenge`) to the player's repo.
@@ -113,7 +109,10 @@ export function createRecordWriter(session) {
 
     /**
      * #73: replaces `myRecord` with its value plus `changes`. Only succeeds if `myRecord.cid` is
-     * still the latest version; otherwise rejects with StaleRecord.
+     * still the latest version; otherwise rejects with StaleRecord. The exception: a write identical
+     * to the current record is a no-op on the PDS, so it succeeds even from an old `myRecord` and
+     * resolves to the current version. A change set to `undefined` removes that field, e.g.
+     * `{ clock: undefined }`.
      *
      * Prefer the shortcuts below; use this for anything they don't cover, e.g. ending the game
      * with gameEndFields().
@@ -123,7 +122,18 @@ export function createRecordWriter(session) {
      * @returns {Promise<WrittenRecord>}
      */
     async updateGame(myRecord, changes) {
-      throw notImplemented('updateGame', '#73', session, myRecord, changes);
+      const parts = parseAtUri(myRecord?.uri);
+      if (parts?.did !== did || parts.collection !== GAME) {
+        throw codedError('NotMyRecord', `${myRecord?.uri} is not one of your game records`, {
+          uri: myRecord?.uri,
+        });
+      }
+      const fixed = FIXED_GAME_FIELDS.filter((key) => Object.hasOwn(changes, key));
+      if (fixed.length) {
+        throw codedError('InvalidRecord', `updateGame cannot change ${fixed.join(', ')}`);
+      }
+      const value = withoutUndefined({ ...myRecord.value, ...changes, $type: GAME });
+      return replaceGame(session, myRecord, parts.rkey, value);
     },
 
     /**
@@ -135,8 +145,8 @@ export function createRecordWriter(session) {
      * @param {string} [message] optional plain text for the opponent
      * @returns {Promise<WrittenRecord>}
      */
-    async reject(opponentRecord, reason, message) {
-      throw notImplemented('reject', '#73', session, opponentRecord, reason, message);
+    reject(opponentRecord, reason, message) {
+      return writeReject(session, opponentRecord, reason, message);
     },
 
     /**
@@ -166,41 +176,50 @@ export function createRecordWriter(session) {
      *   validated PGN when offering on my turn) and its engine state
      */
     offerDraw(myRecord, { pgn, state }) {
-      return writer.updateGame(myRecord, {
-        pgn,
-        fen: GameStatetoFEN(state),
-        status: 'drawOffered',
-      });
+      return writer.updateGame(myRecord, withGame({ pgn, state }, { status: 'drawOffered' }));
     },
 
     /**
      * #116: accepts the opponent's draw offer. Only valid while the opponent's record has
-     * `status: 'drawOffered'`; otherwise the opponent rejects it with noDrawOffer.
+     * `status: 'drawOffered'`; otherwise the opponent rejects it with noDrawOffer. Like
+     * offerDraw(), it also writes the current game: the offer usually comes with the opponent's
+     * move, and without it my record would hold one move fewer, which their client rejects as a
+     * changed move.
      *
      * @param {FetchedRecord} myRecord
+     * @param {{ pgn: string, state: import('../engine/types.js').GameState }} game the current game
+     *   (the opponent's latest, validated PGN) and its engine state
      */
-    acceptDraw(myRecord) {
-      return writer.updateGame(myRecord, {
-        status: 'ended',
-        termination: 'agreement',
-        result: 'draw',
-      });
+    acceptDraw(myRecord, game) {
+      const end = { status: 'ended', termination: 'agreement', result: 'draw' };
+      return writer.updateGame(myRecord, withGame(game, end));
     },
 
     /**
-     * #117: resigns the game.
+     * #117: resigns the game. Also writes the current game, for the same reason as acceptDraw():
+     * resigning on my turn would otherwise leave my record one move behind the opponent's.
      *
      * @param {FetchedRecord} myRecord
+     * @param {{ pgn: string, state: import('../engine/types.js').GameState }} game the current game
+     *   and its engine state
      */
-    resign(myRecord) {
-      return writer.updateGame(myRecord, {
-        status: 'ended',
-        termination: 'resignation',
-        result: 'loss',
-      });
+    resign(myRecord, game) {
+      const end = { status: 'ended', termination: 'resignation', result: 'loss' };
+      return writer.updateGame(myRecord, withGame(game, end));
     },
   };
   return writer;
+}
+
+/**
+ * Status fields plus the current game (`pgn` and its `fen`), so a status change also brings my
+ * record up to date with the opponent's latest move.
+ *
+ * @param {{ pgn: string, state: import('../engine/types.js').GameState }} game
+ * @param {Record<string, string>} fields
+ */
+function withGame({ pgn, state }, fields) {
+  return { pgn, fen: GameStatetoFEN(state), ...fields };
 }
 
 /**
@@ -362,6 +381,86 @@ export function endFieldsFromOpponent(theirValue) {
 }
 
 /**
+ * Overwrites the player's game record with `value`, only if it is still at `myRecord.cid`.
+ *
+ * @param {Session} session
+ * @param {FetchedRecord} myRecord
+ * @param {string} rkey
+ * @param {object} value the new record, including `$type`
+ * @returns {Promise<WrittenRecord>}
+ */
+async function replaceGame(session, myRecord, rkey, value) {
+  assertValidRecord(GAME, value);
+  const input = {
+    repo: session.sub,
+    collection: GAME,
+    rkey,
+    record: value,
+    swapRecord: myRecord.cid,
+  };
+  const { uri, cid } = await callXrpc(
+    session.fetchHandler.bind(session),
+    'com.atproto.repo.putRecord',
+    { body: input },
+  );
+  return { uri, cid, value };
+}
+
+/**
+ * Throws InvalidRecord unless `value` matches its Lexicon and, for a game record, has
+ * `termination` and `result` exactly when it is `ended` (a rule the Lexicon cannot express).
+ *
+ * @param {string} collection
+ * @param {any} value
+ */
+function assertValidRecord(collection, value) {
+  const cause = lexiconError(collection, value);
+  if (cause !== null) {
+    throw codedError('InvalidRecord', `record does not match the ${collection} lexicon`, { cause });
+  }
+  if (collection !== GAME) {
+    return;
+  }
+  const endFields = ['termination', 'result'].filter((key) => value[key] !== undefined);
+  if (value.status === 'ended' ? endFields.length !== 2 : endFields.length > 0) {
+    throw codedError(
+      'InvalidRecord',
+      'A game record has termination and result exactly when its status is ended',
+    );
+  }
+}
+
+/**
+ * A copy of `object` without its `undefined` fields.
+ *
+ * @param {Record<string, unknown>} object
+ */
+function withoutUndefined(object) {
+  return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
+}
+
+/**
+ * Writes a reject record about `opponentRecord`, after checking it is an opponent's game record.
+ *
+ * @param {Session} session
+ * @param {FetchedRecord} opponentRecord
+ * @param {RejectReason} reason
+ * @param {string} [message]
+ * @returns {Promise<WrittenRecord>}
+ */
+async function writeReject(session, opponentRecord, reason, message) {
+  const parts = parseAtUri(opponentRecord?.uri);
+  if (parts?.collection !== GAME || parts.did === session.sub) {
+    throw codedError('InvalidSubject', `${opponentRecord?.uri} is not an opponent's game`, {
+      uri: opponentRecord?.uri,
+    });
+  }
+  const subject = { uri: opponentRecord.uri, cid: opponentRecord.cid };
+  const value = { $type: REJECT, subject, reason };
+  return createRecord(session, REJECT, message === undefined ? value : { ...value, message });
+}
+
+/**
  * Writes the acceptance of `invitation` at its acceptance key (see acceptanceKey), unless the
  * player already has it.
  *
@@ -389,8 +488,7 @@ async function acceptOnce(session, invitation) {
     challenge: { uri: invitation.uri, cid: invitation.cid },
   };
   try {
-    const { uri, cid } = await createRecord(session, GAME, value, rkey);
-    return { uri, cid, value };
+    return await createRecord(session, GAME, value, rkey);
   } catch (error) {
     // Another tab may have written it first, or the write succeeded but its response was
     // lost. Either way the acceptance is now at `rkey`.
@@ -581,31 +679,19 @@ function fnv1a(text) {
  * @param {string} collection
  * @param {Record<string, unknown>} record
  * @param {string} [rkey]
- * @returns {Promise<{ uri: string, cid: string }>}
+ * @returns {Promise<WrittenRecord>}
  */
 async function createRecord(session, collection, record, rkey) {
-  const cause = lexiconError(collection, record);
-  if (cause !== null) {
-    throw codedError('InvalidRecord', `record does not match the ${collection} lexicon`, { cause });
-  }
+  assertValidRecord(collection, record);
   const body = { repo: session.sub, collection, record, ...(rkey ? { rkey } : {}) };
   const { uri, cid } = await callXrpc(
     session.fetchHandler.bind(session),
     'com.atproto.repo.createRecord',
     { body },
   );
-  return { uri, cid };
+  return { uri, cid, value: record };
 }
 
 function defaultSiteUrl() {
   return new URL(import.meta.env.BASE_URL, location.origin).href;
-}
-
-/**
- * @param {string} name
- * @param {string} issue
- * @param {...unknown} _args ignored; keeps the stubs' parameters in use for the linter
- */
-function notImplemented(name, issue, ..._args) {
-  return codedError('NotImplemented', `records.${name} is not implemented yet (${issue})`);
 }

@@ -50,11 +50,13 @@
 - `Reject record`: The representation of a complaint about an update made by the opponent in a chess game. Offensive updates include things like moving out of turn or making an illegal move. Reject records do not eng the game.
 - `Ongoing game`: A game whose game record in your own repo does not have status `ended`. Includes invitations that haven't been accepted yet and games the opponent has ended but you haven't.
 - `Game ID`: The URI of a game's invitation. Both players use it to refer to the same game.
+- `Agreed history`: The moves both players accept: the longer of my record's PGN and the opponent's last accepted PGN. My record doesn't count while the opponent rejects it.
+- `Referee`: The check a client runs on every new version of the opponent's record before accepting it. Each client is its own referee.
 
 ## Leaderboard Terms
 
 - `Mutual`: An account the player follows on Bluesky that follows them back. A player's mutuals are their `friends`.
-- `Friend leaderboard`: The player and their mutuals, ranked by `friend Elo`. Computed in the browser on each view, with no backend.
+- `Friend leaderboard`: The player and their mutuals who have played on Knightsky, ranked by `friend Elo`. Computed in the browser on each view, with no backend.
 - `Confirmed game`: A finished game whose two game records agree: each names the other player as the opponent, the colors differ, the termination matches and the results are opposite. Only confirmed games between two players on the friend leaderboard count.
 - `Friend Elo`: The rating shown on the friend leaderboard. Everyone starts at 1200 and confirmed games are replayed oldest first. Not comparable with lichess or chess.com ratings, and two players may see different numbers because each sees their own friends.
 - `Provisional`: A friend Elo based on fewer than 5 confirmed games, shown with a "?" because it mostly reflects the starting rating.

@@ -17,6 +17,10 @@ main.home {
   border-collapse: collapse;
   font-size: 15px;
 }
+.leaderboard td:nth-child(2) {
+  /* Long display names and DIDs wrap instead of widening the table. */
+  overflow-wrap: anywhere;
+}
 .leaderboard th,
 .leaderboard td {
   padding: 10px 8px;

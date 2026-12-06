@@ -339,8 +339,8 @@ function askPromotion(square) {
 
 /**
  * When the player picks up a piece that can't move because of check or a pin, blinks the king
- * so it doesn't just look broken (QoL 8 of #95). Only on that side's own turn: on the bot's
- * turn a pick-up is a premove.
+ * and plays the refused sound, so it doesn't just look broken (QoL 8 of #95). Only on that
+ * side's own turn: on the bot's turn a pick-up is a premove.
  * @param {Key} square
  */
 function onSelect(square) {
@@ -353,6 +353,7 @@ function onSelect(square) {
   if (king) {
     alertKing(boardElement, king[0], ground.state.orientation);
   }
+  sounds.play('refused');
 }
 
 /**

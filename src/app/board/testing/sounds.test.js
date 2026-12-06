@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSoundPlayer, soundForMove } from '../sounds.js';
+import { TONES, createSoundPlayer, soundForMove } from '../sounds.js';
 
 const move = (fields) => ({
   uci: 'e2e4',
@@ -22,6 +22,17 @@ describe('soundForMove', () => {
   it('only calls a king move from e1/e8 two files over castling', () => {
     expect(soundForMove(move({ uci: 'e8c8' }))).toBe('castle');
     expect(soundForMove(move({ uci: 'e1f1' }))).toBe('move');
+  });
+});
+
+describe('TONES', () => {
+  it('gives a refused move its own falling tone', () => {
+    const { refused, ...others } = TONES;
+    expect(refused.then).toBeLessThan(refused.frequency);
+    for (const tone of Object.values(others)) {
+      expect(tone).not.toEqual(refused);
+      expect(tone.then === undefined || tone.then > tone.frequency).toBe(true);
+    }
   });
 });
 

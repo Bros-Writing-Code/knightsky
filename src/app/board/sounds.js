@@ -1,15 +1,18 @@
 // @ts-check
 /**
  * sounds.js — short move sounds like lichess (QoL 9 of #95): move, capture, check, castle,
- * promotion, game end and low time, with a mute switch remembered for the session. The sounds
+ * promotion, game end, low time and a refused move, with a mute switch remembered for the session. The sounds
  * are simple tones made with the Web Audio API, so there are no audio files to license or load.
  * Shared by every board page.
  */
 
-/** @typedef {'move' | 'capture' | 'check' | 'castle' | 'promote' | 'end' | 'lowTime'} SoundKind */
+/**
+ * @typedef {'move' | 'capture' | 'check' | 'castle' | 'promote' | 'end' | 'lowTime' | 'refused'}
+ *   SoundKind
+ */
 /** @typedef {{ frequency: number, duration: number, type: OscillatorType, then?: number }} Tone */
 
-/** Each sound: a short tone, optionally followed by a second, higher one. */
+/** Each sound: a short tone, optionally followed by a second one. */
 /** @type {Record<SoundKind, Tone>} */
 export const TONES = {
   move: { frequency: 440, duration: 0.06, type: 'triangle' },
@@ -19,6 +22,8 @@ export const TONES = {
   promote: { frequency: 520, duration: 0.07, type: 'triangle', then: 780 },
   end: { frequency: 392, duration: 0.25, type: 'sine', then: 523 },
   lowTime: { frequency: 880, duration: 0.05, type: 'square' },
+  // A falling tone, the only one that goes down: a piece can't move (check or a pin, #148).
+  refused: { frequency: 220, duration: 0.08, type: 'square', then: 165 },
 };
 
 const STORAGE_KEY = 'knightsky.muted';

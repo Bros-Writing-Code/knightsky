@@ -28,7 +28,7 @@ const START = /** @type {Position} */ ({
  * @typedef {import('../../atproto/records.js').RejectReason} RejectReason
  * @typedef {{ pgn: string, state: GameState }} Position
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
- *   'postMove' | 'reject'>} Writer
+ *   'postMove' | 'offerDraw' | 'acceptDraw' | 'reject'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
  *   waiting: the invitation is not accepted yet; sending: my move is being written.
  * @typedef {{
@@ -158,6 +158,22 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       return entry.error ? { ok: false, error: entry.error.message } : { ok: true };
     },
 
+    /**
+     * #116: offers a draw in a game that is going on. The opponent accepts, or declines by moving.
+     *
+     * @param {string} gameId
+     * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+     */
+    offerDraw: (gameId) => drawAction({ entries, myCids, writer, onChange }, gameId, 'offer'),
+
+    /**
+     * #116: accepts the opponent's standing draw offer, which ends the game as a draw.
+     *
+     * @param {string} gameId
+     * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+     */
+    acceptDraw: (gameId) => drawAction({ entries, myCids, writer, onChange }, gameId, 'accept'),
+
     /** Watches a game started in this tab, given my record's AT-URI (after createInvite or acceptInvite). */
     add: (/** @type {string} */ myRecordUri) => watcher.add(myRecordUri),
 
@@ -167,6 +183,40 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       watcher.stop();
     },
   };
+}
+
+/**
+ * #116: writes a draw offer or acceptance to my record, with the agreed game so my record keeps up
+ * with the opponent's latest move. An offer needs a game that is going on; an acceptance needs
+ * the opponent's standing offer.
+ *
+ * @param {{ entries: Map<string, Entry>, myCids: Set<string>, writer: Writer,
+ *   onChange: (gameId: string, kind: 'moved' | 'updated') => void }} ctx
+ * @param {string} gameId
+ * @param {'offer' | 'accept'} action
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
+async function drawAction({ entries, myCids, writer, onChange }, gameId, action) {
+  const entry = entries.get(gameId);
+  if (!entry) {
+    return { ok: false, error: 'No such game' };
+  }
+  if (action === 'offer' && !['myTurn', 'theirTurn'].includes(phase(entry))) {
+    return { ok: false, error: 'The game is not going on' };
+  }
+  if (action === 'accept' && !view(entry).drawOffered) {
+    return { ok: false, error: 'There is no draw offer to accept' };
+  }
+  try {
+    const write = action === 'offer' ? writer.offerDraw : writer.acceptDraw;
+    const record = await write(entry.mine, settled(entry));
+    myCids.add(record.cid);
+    setMine(entry, record);
+  } catch (error) {
+    return { ok: false, error: asCodedError(error).message };
+  }
+  onChange(gameId, 'updated');
+  return { ok: true };
 }
 
 /**

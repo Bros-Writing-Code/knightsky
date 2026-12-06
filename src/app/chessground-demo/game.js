@@ -6,11 +6,14 @@ import {
   isInCheck,
   whyNoMoves as engineWhyNoMoves,
   GameStatetoFEN,
+  moveToUCI,
+  replayPGN,
 } from '../../engine/index.js';
 
 /** @typedef {import('../../engine/types.js').Result<string>} MoveResult */
 /** @typedef {import('../../engine/types.js').GameStatus} GameStatus */
 /** @typedef {import('../../engine/types.js').DrawReason} DrawReason */
+/** @typedef {import('../../engine/types.js').GameState} GameState */
 
 /**
  * @typedef {Object} Status
@@ -75,11 +78,31 @@ function targetsByOrigin(ucis) {
  * @param {string} [startFen] - Starting position. Defaults to the normal start.
  */
 export function createGame(startFen) {
-  let state = createEngineGame(startFen);
-  /** Earlier states, one per move played, with the move that left each one (for undo, #138). */
-  /** @type {{ state: typeof state, uci: string }[]} */
-  const history = [];
+  return wrap(createEngineGame(startFen));
+}
 
+/**
+ * Rebuilds a game from PGN text, such as an online game's agreed history.
+ *
+ * @param {string} pgn - e.g. "1. e4 e5"; "" for no moves.
+ * @throws {Error} If the PGN does not replay.
+ */
+export function loadGame(pgn) {
+  const replayed = replayPGN(pgn);
+  if (!replayed.ok) {
+    throw new Error(replayed.error);
+  }
+  return wrap(replayed.value);
+}
+
+/**
+ * @param {GameState} state - The position to start from. Undo (#138) can only go back to it: a game
+ *   loaded from PGN has no earlier states to return to.
+ */
+function wrap(state) {
+  /** Earlier states, one per move played, with the move that left each one (for undo, #138). */
+  /** @type {{ state: GameState, uci: string }[]} */
+  const history = [];
   /** @returns {ColorName} */
   function turn() {
     return COLOR_NAMES[state.currentTurn];
@@ -112,6 +135,13 @@ export function createGame(startFen) {
      */
     state() {
       return state;
+    },
+
+    /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
+    lastMove() {
+      const last = state.moveHistory.at(-1);
+      const uci = last && moveToUCI(last);
+      return uci ? [uci.slice(0, 2), uci.slice(2, 4)] : undefined;
     },
 
     legalMoves() {
@@ -166,11 +196,6 @@ export function createGame(startFen) {
     /** @returns {string[]} Every move played so far, in UCI. */
     moves() {
       return history.map(({ uci }) => uci);
-    },
-
-    /** @returns {string | undefined} The last move played, in UCI, if any. */
-    lastMove() {
-      return history.at(-1)?.uci;
     },
 
     /** @returns {Status} Whether the game is over, and why. */

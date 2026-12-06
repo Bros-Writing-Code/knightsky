@@ -214,9 +214,9 @@ function wrap(state) {
       return formatMovetext(sans, result);
     },
 
-    /** @returns {string[]} Every move played so far, in UCI. */
+    /** @returns {string[]} Every move in the game so far, in UCI, including moves loaded from PGN. */
     moves() {
-      return history.map(({ uci }) => uci);
+      return state.moveHistory.map(moveToUCI);
     },
 
     /** @returns {Status} Whether the game is over, and why. */

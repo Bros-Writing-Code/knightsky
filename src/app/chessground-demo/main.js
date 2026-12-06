@@ -7,6 +7,7 @@ import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
+import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { renderCoordinates } from '../board/coordinates.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
@@ -64,6 +65,7 @@ const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
 const statusElement = byId('status');
 const opponentElement = byId('opponent');
+const openingElement = byId('opening');
 const eloSlider = /** @type {HTMLInputElement} */ (byId('bot-elo'));
 const eloValue = byId('bot-elo-value');
 const boardElement = byId('board');
@@ -142,6 +144,23 @@ function syncBoard() {
   });
   renderMaterialDifference();
   renderUndo();
+  renderOpening();
+}
+
+/** @type {import('../../engine/openings.js').OpeningBook | null} */
+let openingBook = null;
+// Loaded after the board, so the book isn't part of the first page load.
+loadOpeningBook()
+  .then((book) => {
+    openingBook = book;
+    renderOpening();
+  })
+  .catch((error) => console.error('Could not load the opening book', error));
+
+/** Shows the opening being played, like "C50 · Italian Game" (#95). */
+function renderOpening() {
+  const opening = openingBook && openingAfterMoves(game.moves(), openingBook);
+  openingElement.textContent = opening ? `${opening.eco} · ${opening.name}` : '';
 }
 
 /** Shows the material difference beside each player (#137). */
@@ -375,7 +394,7 @@ function undoPlies() {
   const plies = game.turn() === humanColor ? 2 : 1;
   // Never undo past my first move: the bot would have to move first again.
   const firstHumanPly = humanColor === 'white' ? 1 : 2;
-  return game.plyCount() - plies >= firstHumanPly - 1 ? plies : 0;
+  return game.moves().length - plies >= firstHumanPly - 1 ? plies : 0;
 }
 
 function renderUndo() {

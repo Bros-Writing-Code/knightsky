@@ -26,7 +26,7 @@
       <a href="https://atproto.com">What is the AT Protocol?</a>
     </header>
     <main>
-      <section class="card" aria-label="Account">
+      <section id="login-view" class="card" aria-label="Account">
         <div id="checking" role="status">Checking your session…</div>
         <div id="signed-out" hidden>
           <h1 id="title">Sign in</h1>
@@ -56,6 +56,99 @@
           >
           <p class="signup">No account? <a href="https://bsky.app">Create one on Bluesky</a></p>
         </div>
+      </section>
+      <section id="invite-view" aria-label="Game invitation" hidden>
+        <div id="invite-loading" class="card invite-message" role="status">
+          <h1>Game invitation</h1>
+          <p>Loading invitation…</p>
+        </div>
+        <div id="invite-error-panel" class="card invite-message" hidden>
+          <h1>Game invitation</h1>
+          <p id="invite-error" role="alert"></p>
+          <button id="invite-retry" class="primary" type="button" hidden>Retry</button>
+        </div>
+        <p id="invite-profile-warning" class="invite-profile-warning" role="status" hidden></p>
+        <div id="invite-content" class="invite-layout" hidden>
+          <figure class="invite-board-preview">
+            <div id="invite-board" role="img" aria-label="Starting chess position"></div>
+            <figcaption id="invite-board-caption">
+              Starting position from the invited player’s side
+            </figcaption>
+          </figure>
+
+          <div class="invite-details">
+            <div class="invite-player">
+              <div id="invite-avatar" class="invite-avatar" aria-hidden="true"></div>
+              <div class="invite-identity">
+                <strong id="inviter-name"></strong>
+                <span id="inviter-handle"></span>
+              </div>
+            </div>
+            <h1 id="invite-title">Game invitation</h1>
+
+            <dl class="invite-terms">
+              <div>
+                <dt>You play</dt>
+                <dd id="invite-color"></dd>
+              </div>
+              <div>
+                <dt>Time control</dt>
+                <dd id="invite-time-control"></dd>
+              </div>
+            </dl>
+
+            <p id="invite-auth-status" class="invite-auth-message" role="status"></p>
+            <p id="invite-auth-error" class="invite-auth-message" role="alert"></p>
+            <p id="invite-account-warning" class="invite-auth-message" role="alert"></p>
+
+            <div id="invite-signed-in" class="invite-actions" hidden>
+              <button
+                id="invite-accept"
+                class="primary"
+                type="button"
+                aria-describedby="invite-auth-status invite-auth-error invite-account-warning"
+                disabled
+              >
+                Accept and play
+              </button>
+              <a id="invite-decline" class="guest" href="./">Decline</a>
+              <p id="invite-account" class="invite-account" hidden>
+                Accepting as <span id="invite-account-handle"></span> ·
+                <button
+                  id="invite-switch-account"
+                  class="invite-account-switch"
+                  type="button"
+                  disabled
+                >
+                  Not you?
+                </button>
+              </p>
+            </div>
+
+            <form id="invite-signin-form" class="invite-actions" hidden>
+              <label for="invite-handle">Sign in with your handle to accept</label>
+              <div class="handle-field">
+                <span aria-hidden="true">@</span>
+                <input
+                  id="invite-handle"
+                  name="handle"
+                  autocomplete="username"
+                  placeholder="alice.bsky.social"
+                  aria-describedby="invite-auth-error"
+                  required
+                  disabled
+                />
+              </div>
+              <button id="invite-signin" class="primary" type="submit" disabled>
+                Sign in to continue
+              </button>
+              <p class="invite-account">
+                No account? <a href="https://bsky.app">Create one on Bluesky</a>
+              </p>
+            </form>
+          </div>
+        </div>
+        <a id="invite-back" class="invite-back" href="./">Back to main page</a>
       </section>
     </main>
     <footer>

@@ -39,11 +39,16 @@
       <p id="opponent"></p>
       <p id="status"></p>
       <p id="opening" aria-live="polite"></p>
-      <p>Black <span id="black-clock"></span> <span id="black-material" class="material"></span></p>
+      <p id="black-row">
+        Black <span id="black-clock"></span> <span id="black-material" class="material"></span>
+      </p>
       <div id="board"></div>
-      <p>White <span id="white-clock"></span> <span id="white-material" class="material"></span></p>
+      <p id="white-row">
+        White <span id="white-clock"></span> <span id="white-material" class="material"></span>
+      </p>
       <p>
         <button id="new-game" type="button">Start New Game</button>
+        <button id="flip" type="button" title="Flip board (F)">Flip board</button>
         <button id="undo" type="button" hidden>Undo</button>
         <button id="resign" type="button">Resign</button>
         <button id="sound" type="button" aria-pressed="true">Sound on</button>

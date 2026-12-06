@@ -434,6 +434,24 @@ function warnLowTime() {
   }
 }
 
+/**
+ * Draws what depends on which side is at the bottom: the coordinates, and each player's row
+ * (name, clock, material) on their own side of the board.
+ */
+function renderOrientation() {
+  const bottom = ground.state.orientation;
+  renderCoordinates(boardElement, bottom);
+  boardElement.before(byId(`${OPPONENTS[bottom]}-row`));
+  boardElement.after(byId(`${bottom}-row`));
+}
+
+/** Turns the board around without changing the game (QoL 11 of #95). */
+function flipBoard() {
+  ground.toggleOrientation();
+  promotionPicker.close(); // it was placed for the old orientation; the pawn goes back
+  renderOrientation();
+}
+
 function whoCanMove() {
   if (mode === 'online') {
     const view = online?.get(onlineGameId);
@@ -479,7 +497,7 @@ function showGame(next, orientation) {
   ground.cancelMove();
   ground.cancelPremove();
   ground.set({ orientation, premovable: { enabled: mode === 'bot' } });
-  renderCoordinates(boardElement, ground.state.orientation);
+  renderOrientation();
   syncBoard();
   renderStatus();
   renderClocks();
@@ -786,6 +804,15 @@ setInterval(() => {
     endOnTime();
   }
 }, TICK_MS);
+
+byId('flip').addEventListener('click', flipBoard);
+document.addEventListener('keydown', (event) => {
+  const target = /** @type {HTMLElement} */ (event.target);
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+  if ((event.key === 'f' || event.key === 'F') && !typing && !event.ctrlKey && !event.metaKey) {
+    flipBoard();
+  }
+});
 
 soundButton.addEventListener('click', () => {
   sounds.setMuted(!sounds.isMuted());

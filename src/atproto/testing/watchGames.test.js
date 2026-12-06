@@ -543,6 +543,19 @@ describe('reads racing the stream', () => {
 });
 
 describe('failures', () => {
+  it('reports recovery when the subscription reopens after a failure', async () => {
+    const onReconnect = vi.fn();
+    await start({ onReconnect });
+    expect(onReconnect).not.toHaveBeenCalled();
+
+    liveSocket().fail();
+    await flush();
+    expect(onReconnect).not.toHaveBeenCalled();
+
+    await reconnect();
+    expect(onReconnect).toHaveBeenCalledOnce();
+  });
+
   it('reports a lost connection once per streak', async () => {
     await start();
     liveSocket().fail();

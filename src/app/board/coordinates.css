@@ -1,0 +1,38 @@
+/* Each label takes the other square's colour, like chess.com, tuned to Chessground's brown
+   board (light #f0d9b5, dark about #c0ad90) so both stay readable. */
+.board-coordinates {
+  --on-light: #a07a55;
+  --on-dark: #fbf3e4;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  font: 700 clamp(10px, 2.4vmin, 14px) / 1 sans-serif;
+}
+
+.board-coordinates span {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  box-sizing: border-box;
+  display: flex;
+  padding: 3px 4px;
+}
+
+.board-coordinates .rank {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.board-coordinates .file {
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.board-coordinates .on-light {
+  color: var(--on-light);
+}
+
+.board-coordinates .on-dark {
+  color: var(--on-dark);
+}

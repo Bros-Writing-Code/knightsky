@@ -5,12 +5,13 @@ import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
+import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { materialSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
-import { createGame } from './game.js';
+import { createGame, loadGame } from './game.js';
 
 const INITIAL_SECONDS = 600;
 const TICK_MS = 100;
@@ -34,6 +35,25 @@ const DRAW_TEXTS = {
   'fifty-move-rule': 'Draw by the fifty-move rule.',
   'insufficient-material': 'Draw by insufficient material.',
 };
+/** @type {Record<string, string>} */
+const PHASE_TEXTS = {
+  waiting: 'waiting for them to accept',
+  myTurn: 'your move',
+  theirTurn: 'their move',
+  sending: 'sending your move',
+  ended: 'game over',
+};
+/** @type {Record<string, string>} */
+const REASON_TEXTS = {
+  wrongTurn: 'it was not their turn',
+  badPrev: 'the move history does not match',
+  illegalMove: 'the move is illegal',
+  badFEN: 'the position does not match the moves',
+  noDrawOffer: 'no draw was offered',
+  badClock: 'the clock does not add up',
+};
+/** @type {Record<string, string>} */
+const RESULT_TEXTS = { win: 'You win', loss: 'You lose', draw: 'Draw' };
 
 /**
  * @param {string} id
@@ -46,9 +66,13 @@ const opponentElement = byId('opponent');
 const eloSlider = /** @type {HTMLInputElement} */ (byId('bot-elo'));
 const eloValue = byId('bot-elo-value');
 const boardElement = byId('board');
-const newGameButton = byId('new-game');
-const resignGameButton = byId('resign');
+const newGameButton = /** @type {HTMLButtonElement} */ (byId('new-game'));
+const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
 const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
+const onlineSection = byId('online');
+const onlineList = byId('online-games');
+const onlineEmpty = byId('online-empty');
+const onlineNotice = byId('online-notice');
 /** @type {Record<ColorName, HTMLElement>} */
 const materialElements = {
   white: byId('white-material'),
@@ -71,8 +95,16 @@ let gameOver = false;
 let timeLoser = null;
 /** @type {ColorName | null} */
 let resignedColor = null;
-/** @type {"bot" | "pvp"} */
+/** @type {"bot" | "pvp" | "online"} */
 let mode = 'pvp';
+/** @type {ReturnType<typeof import('../online/onlineGames.js').createOnlineGames> | null} */
+let online = null;
+/** The game ID of the online game on the board, while `mode` is online. */
+let onlineGameId = '';
+/** Online games with an opponent move the player has not opened yet. */
+const unread = new Set();
+/** @type {Map<string, string>} DID → "@handle", filled as profiles arrive */
+const names = new Map();
 /** @type {ReturnType<typeof createStockfishBot> | null} */
 let bot = null;
 /** @type {import('./botStrength.js').StrengthChoice} */
@@ -98,8 +130,7 @@ const promotionPicker = createPromotionPicker(boardElement);
 function syncBoard() {
   const turn = game.turn();
   const dests = /** @type {Map<Key, Key[]>} */ (game.legalMoves());
-  const last = game.lastMove();
-  const lastMove = last ? /** @type {Key[]} */ ([last.slice(0, 2), last.slice(2, 4)]) : undefined;
+  const lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
   ground.set({
     fen: game.fen(),
     turnColor: turn,
@@ -132,12 +163,17 @@ function formatTime(ms) {
 
 function renderClocks() {
   for (const color of COLORS) {
-    clockElements[color].textContent = formatTime(clock.remaining(color));
+    // Online games are untimed until the AT clock lands (#64, #65).
+    clockElements[color].textContent = mode === 'online' ? '' : formatTime(clock.remaining(color));
   }
 }
 
 /** @returns {string} The status line text for the current situation. */
 function statusText() {
+  if (mode === 'online') {
+    const view = online?.get(onlineGameId);
+    return view ? onlineStatusText(view) : '';
+  }
   if (timeLoser) {
     return `${COLOR_LABELS[OPPONENTS[timeLoser]]} wins on time.`;
   }
@@ -241,6 +277,11 @@ async function playBotMove() {
  * @param {PromotionPiece | ''} [promotion] - Piece letter for a promotion, such as `n`.
  */
 function play(from, to, promotion = '') {
+  if (mode === 'online') {
+    // The store shows the move at once; redraw afterwards in case it refused or the write failed.
+    online?.move(onlineGameId, from + to + promotion).then(renderOnlineGame);
+    return;
+  }
   if (clock.flagged()) {
     syncBoard();
     endOnTime();
@@ -265,14 +306,37 @@ function play(from, to, promotion = '') {
 }
 
 function whoCanMove() {
+  if (mode === 'online') {
+    const view = online?.get(onlineGameId);
+    return view?.phase === 'myTurn' ? view.myColor : undefined;
+  }
   // Against the bot I can always move my pieces: on the bot's turn Chessground takes it as a
   // premove (#139) and plays it once the bot has replied.
   return mode === 'pvp' ? game.turn() : humanColor;
 }
 
+/** Starts a local game in the current mode; leaving an online game falls back to Player vs Player. */
 function startNewGame() {
-  game = createGame();
+  if (mode === 'online') {
+    mode = 'pvp';
+    pressModeButton(modeOptions.querySelector('[data-mode="pvp"]'));
+  }
   gameElo = botElo;
+  showGame(createGame(), mode === 'bot' ? humanColor : 'white');
+  renderOnlineList(); // no online game is current any more
+  if (mode === 'bot' && game.turn() !== humanColor) {
+    playBotMove();
+  }
+}
+
+/**
+ * Puts a game on the board, discarding anything pending from the previous one.
+ *
+ * @param {ReturnType<typeof createGame>} next
+ * @param {ColorName} orientation the side at the bottom
+ */
+function showGame(next, orientation) {
+  game = next;
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
   promotionPicker.close(); // a pending choice resolves to null and is discarded
@@ -280,17 +344,19 @@ function startNewGame() {
   gameOver = false;
   timeLoser = null;
   resignedColor = null;
+  newGameButton.disabled = resignGameButton.disabled = mode === 'online'; // #117 adds online resign
   ground.cancelMove();
   ground.cancelPremove();
-  ground.set({
-    orientation: mode === 'bot' ? humanColor : 'white',
-    premovable: { enabled: mode === 'bot' },
-  });
+  ground.set({ orientation, premovable: { enabled: mode === 'bot' } });
   syncBoard();
   renderStatus();
   renderClocks();
-  if (mode === 'bot' && game.turn() !== humanColor) {
-    playBotMove();
+}
+
+/** @param {Element | null} selected the mode button to mark pressed; null for an online game */
+function pressModeButton(selected) {
+  for (const button of modeOptions.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button === selected));
   }
 }
 
@@ -331,6 +397,178 @@ function undoMove() {
   renderStatus();
 }
 
+/** @param {string} did @returns {string} "@handle" once the profile arrives, the DID until then */
+function nameOf(did) {
+  if (!names.has(did)) {
+    names.set(did, did);
+    getProfile(did)
+      .then(({ handle }) => {
+        names.set(did, `@${handle}`);
+        renderOnlineList();
+        renderStatus();
+      })
+      .catch(console.error);
+  }
+  return /** @type {string} */ (names.get(did));
+}
+
+/**
+ * The status line of an online game. The opponent's rejection message is untrusted, so it is only
+ * ever set as text.
+ *
+ * @param {import('../online/onlineGames.js').OnlineGame} view
+ */
+function onlineStatusText(view) {
+  const name = nameOf(view.opponentDid);
+  if (view.outcome) {
+    const how = view.outcome.termination.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+    return `${RESULT_TEXTS[view.outcome.result]} by ${how}.`;
+  }
+  const notes = [];
+  if (view.rejection) {
+    const { reason, message } = view.rejection;
+    const quote = message ? ` "${message}"` : '';
+    notes.push(`${name} rejected your move: ${REASON_TEXTS[reason] ?? reason}.${quote}`);
+  }
+  if (view.error) {
+    notes.push(`Your move was not sent: ${view.error.message}.`);
+  }
+  notes.push(
+    {
+      waiting: `Waiting for ${name} to accept.`,
+      myTurn: 'Your move.',
+      theirTurn: `Waiting for ${name} to move.`,
+      sending: 'Sending your move…',
+    }[view.phase] ?? '',
+  );
+  if (view.refused) {
+    notes.push(`You rejected ${name}'s last update: ${REASON_TEXTS[view.refused]}.`);
+  }
+  if (view.drawOffered) {
+    notes.push(`${name} offers a draw; moving declines it.`);
+  }
+  return notes.join(' ');
+}
+
+/** @param {string} id the game ID of the online game to put on the board */
+function openOnlineGame(id) {
+  const view = online?.get(id);
+  if (!view) {
+    return;
+  }
+  mode = 'online';
+  onlineGameId = id;
+  unread.delete(id);
+  pressModeButton(null);
+  showGame(loadGame(view.pgn), view.myColor);
+  renderOnlineList();
+}
+
+/** Redraws the online game on the board after it changed. */
+function renderOnlineGame() {
+  const view = online?.get(onlineGameId);
+  if (mode !== 'online' || !view) {
+    return;
+  }
+  game = loadGame(view.pgn);
+  syncBoard();
+  renderStatus();
+}
+
+/** Lists the online games, keeping keyboard focus on the same game across redraws. */
+function renderOnlineList() {
+  onlineSection.hidden = !online;
+  const views = online?.list() ?? [];
+  const focused = /** @type {HTMLElement | null} */ (document.activeElement)?.dataset?.gameId;
+  onlineEmpty.hidden = views.length > 0;
+  onlineList.replaceChildren(
+    ...views.map((view) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.gameId = view.gameId;
+      const isNew = unread.has(view.gameId) ? ' (new move)' : '';
+      button.textContent = `${nameOf(view.opponentDid)}: ${PHASE_TEXTS[view.phase]}${isNew}`;
+      if (mode === 'online' && view.gameId === onlineGameId) {
+        button.setAttribute('aria-current', 'true');
+      }
+      button.addEventListener('click', () => openOnlineGame(view.gameId));
+      const item = document.createElement('li');
+      item.append(button);
+      return item;
+    }),
+  );
+  if (focused) {
+    /** @type {HTMLElement | null} */ (
+      onlineList.querySelector(`[data-game-id="${CSS.escape(focused)}"]`)
+    )?.focus();
+  }
+}
+
+/**
+ * @param {string} id
+ * @param {'moved' | 'updated'} kind
+ */
+function onOnlineChange(id, kind) {
+  const showing = mode === 'online' && id === onlineGameId;
+  const view = online?.get(id);
+  if (kind === 'moved' && view) {
+    if (!showing) {
+      unread.add(id);
+    }
+    onlineNotice.textContent = `${nameOf(view.opponentDid)} moved${showing ? '' : ' in another game'}.`;
+  }
+  if (showing) {
+    renderOnlineGame();
+  }
+  renderOnlineList();
+}
+
+/**
+ * @param {string | null} id
+ * @param {import('../../atproto/pds.js').CodedError} error
+ */
+function onOnlineError(id, error) {
+  console.error(id, error);
+  if (id === null && error.code === 'NetworkError') {
+    onlineNotice.textContent = 'Lost the connection to Bluesky. Reconnecting…';
+  }
+}
+
+/** Starts watching the signed-in player's online games. */
+async function startOnline() {
+  stopOnline();
+  const signedIn = session;
+  if (!signedIn) {
+    return;
+  }
+  // Loaded on sign-in only, so the Jetstream and lexicon code stays out of the first load.
+  const [{ createOnlineGames }, { createRecordWriter }] = await Promise.all([
+    import('../online/onlineGames.js'),
+    import('../../atproto/records.js'),
+  ]);
+  if (session !== signedIn || online) {
+    return; // signed out, or started again, while loading
+  }
+  online = createOnlineGames({
+    myDid: signedIn.sub,
+    writer: createRecordWriter(signedIn),
+    onChange: onOnlineChange,
+    onError: onOnlineError,
+  });
+  renderOnlineList();
+}
+
+function stopOnline() {
+  online?.stop();
+  online = null;
+  unread.clear();
+  onlineNotice.textContent = '';
+  if (mode === 'online') {
+    startNewGame();
+  }
+  renderOnlineList();
+}
+
 function resignGame() {
   if (!gameOver) {
     // In bot mode only the human can press Resign, even on the bot's turn.
@@ -353,9 +591,7 @@ modeOptions?.addEventListener('click', (event) => {
     botLvl = /** @type {typeof botLvl} */ (button.dataset.level);
   }
 
-  for (const other of modeOptions.querySelectorAll('button')) {
-    other.setAttribute('aria-pressed', String(other === button));
-  }
+  pressModeButton(button);
   startNewGame();
 });
 
@@ -423,3 +659,21 @@ if (new URLSearchParams(location.search).get('mode') === 'bot') {
   const easyBotButton = document.querySelector('[data-mode="bot"][data-level="easy"]');
   easyBotButton?.click();
 }
+
+// Sign-in happens on the login page; a session restored here turns on online games.
+/** @type {Awaited<ReturnType<typeof initAuth>>} */
+let session;
+
+initAuth()
+  .then((restored) => {
+    session = restored;
+    startOnline();
+  })
+  .catch((error) => console.error('Could not restore the session', error));
+
+onSessionDeleted((sub) => {
+  if (session?.sub === sub) {
+    session = undefined;
+    stopOnline();
+  }
+});

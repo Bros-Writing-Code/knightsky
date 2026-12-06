@@ -76,7 +76,9 @@ export function respondToOpponent(myRecord, opponentRecord) {
       // record now confirms it.
       return noNewMove(mine, theirs);
     }
-    if (update.code === 'CHANGED_MOVE' && isWaitingForReply(mine, theirs)) {
+    // GAME_OVER: my last move ended the game but my record doesn't say so yet (another client).
+    const waiting = update.code === 'CHANGED_MOVE' || update.code === 'GAME_OVER';
+    if (waiting && isWaitingForReply(mine, theirs)) {
       return { type: 'none' };
     }
     if (update.code === 'INVALID_PREVIOUS') {

@@ -98,6 +98,10 @@ describe('respondToOpponent (#116, #118)', () => {
     // Their draw offer from before my move was declined by that move.
     const offerBehind = theirs('1. e4 e5', { color: 'black', status: 'drawOffered' });
     expect(respondToOpponent(white('1. e4 e5 2. Nf3'), offerBehind)).toEqual({ type: 'none' });
+    // Also when my last move ended the game but my record doesn't say so yet.
+    expect(
+      respondToOpponent(black('1. f3 e5 2. g4 Qh4#'), theirs('1. f3 e5 2. g4', { color: 'white' })),
+    ).toEqual({ type: 'none' });
     // Two moves behind is still a changed history.
     expect(
       respondToOpponent(white('1. e4 e5 2. Nf3'), theirs('1. e4', { color: 'black' })),

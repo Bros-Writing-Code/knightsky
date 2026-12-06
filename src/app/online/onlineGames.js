@@ -10,7 +10,7 @@ import { codedError, asCodedError } from '../../atproto/pds.js';
 import { drawState, endFieldsFromOpponent, gameEndFields } from '../../atproto/records.js';
 import { respondToOpponent } from '../../atproto/respond.js';
 import { watchGames } from '../../atproto/watchGames.js';
-import { appendMove, nextMove, replayPGN } from '../../engine/index.js';
+import { appendMove, replayPGN } from '../../engine/index.js';
 
 /** The lexicon caps a reject message at 200 graphemes; engine errors quote untrusted SAN. */
 const MAX_MESSAGE_LENGTH = 200;
@@ -190,12 +190,8 @@ function referee({ myDid, writer, onError }, entry, record) {
     onError(entry.gameId, codedError('InvalidRecord', message, { uri: record.uri }));
     return 'updated';
   }
-  // A record still one move behind mine is waiting for my latest move, not a bad history (a draw
-  // offer in it was declined by that move), so only an end claim in it is judged.
-  const behind = value.status !== 'ended' && nextMove(value.pgn, entry.mine.value.pgn).ok;
-  const response = behind
-    ? /** @type {const} */ ({ type: 'none' })
-    : respondToOpponent(entry.mine, record);
+  // respondToOpponent returns none for a record still one move behind mine (waiting for a reply).
+  const response = respondToOpponent(entry.mine, record);
   if (response.type === 'reject') {
     entry.refused = response.reason;
     writer

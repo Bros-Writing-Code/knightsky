@@ -219,6 +219,10 @@ describe('loadGame', () => {
     expect(loadGame('').lastMove()).toBeUndefined();
   });
 
+  it('lists the moves loaded from PGN, so an online game shows its opening', () => {
+    expect(loadGame('1. e4 e5 2. Nf3').moves()).toEqual(['e2e4', 'e7e5', 'g1f3']);
+  });
+
   it('throws on a PGN that does not replay', () => {
     expect(() => loadGame('1. e5')).toThrow();
   });

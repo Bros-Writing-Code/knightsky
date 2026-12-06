@@ -97,11 +97,21 @@
               </div>
             </dl>
 
-            <div id="invite-signed-in" class="invite-actions">
-              <button id="invite-accept" class="primary" type="button" disabled>
+            <p id="invite-auth-status" class="invite-auth-message" role="status"></p>
+            <p id="invite-auth-error" class="invite-auth-message" role="alert"></p>
+            <p id="invite-account-warning" class="invite-auth-message" role="alert"></p>
+
+            <div id="invite-signed-in" class="invite-actions" hidden>
+              <button
+                id="invite-accept"
+                class="primary"
+                type="button"
+                aria-describedby="invite-auth-status invite-auth-error invite-account-warning"
+                disabled
+              >
                 Accept and play
               </button>
-              <a class="guest" href="./">Decline</a>
+              <a id="invite-decline" class="guest" href="./">Decline</a>
               <p id="invite-account" class="invite-account" hidden>
                 Accepting as <span id="invite-account-handle"></span> ·
                 <button
@@ -124,6 +134,8 @@
                   name="handle"
                   autocomplete="username"
                   placeholder="alice.bsky.social"
+                  aria-describedby="invite-auth-error"
+                  required
                   disabled
                 />
               </div>
@@ -136,7 +148,7 @@
             </form>
           </div>
         </div>
-        <a class="invite-back" href="./">Back to main page</a>
+        <a id="invite-back" class="invite-back" href="./">Back to main page</a>
       </section>
     </main>
     <footer>

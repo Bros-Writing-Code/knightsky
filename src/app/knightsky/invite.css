@@ -18,6 +18,20 @@
   color: #ffc4cf;
 }
 
+#invite-view .invite-auth-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#invite-view .invite-auth-message:empty {
+  display: none;
+}
+
+#invite-view #invite-auth-error,
+#invite-view #invite-account-warning {
+  color: #ffc4cf;
+}
+
 #invite-view .invite-layout {
   display: grid;
   grid-template-columns: minmax(0, 400px) minmax(0, 440px);

@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { createGame, replayMoves } from '../../../engine/index.js';
 import { capturedSummary, materialSummary, renderMaterial } from '../material.js';
 
-const fromFen = (fen) => createGame(fen);
-
 describe('materialSummary', () => {
   it('is level at the start', () => {
     expect(materialSummary(createGame())).toEqual({
@@ -24,7 +22,7 @@ describe('materialSummary', () => {
 
   it('lists the most valuable pieces first', () => {
     // White: queen and pawn extra; Black: knight extra. White is up 9 + 1 - 3 = 7.
-    const state = fromFen('4k3/8/8/8/8/8/1P6/Q3K2n w - - 0 1');
+    const state = createGame('4k3/8/8/8/8/8/1P6/Q3K2n w - - 0 1');
     expect(materialSummary(state)).toEqual({
       white: { pieces: '♛♟', plus: 7 },
       black: { pieces: '♞', plus: 0 },

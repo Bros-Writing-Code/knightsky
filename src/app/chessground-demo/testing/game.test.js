@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createGame } from '../game.js';
+import { createGame, loadGame } from '../game.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const AFTER_E4_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR';
@@ -162,7 +162,7 @@ describe('createGame', () => {
       expect(game.fen().split(' ')[0]).toBe(AFTER_E4_PLACEMENT);
       expect(game.turn()).toBe('black');
       expect(game.moves().length).toBe(1);
-      expect(game.lastMove()).toBe('e2e4');
+      expect(game.lastMove()).toEqual(['e2', 'e4']);
       expect(game.moves()).toEqual(['e2e4']);
     });
 
@@ -180,7 +180,7 @@ describe('createGame', () => {
       expect(game.status().status).toBe('checkmate');
       game.undo();
       expect(game.status().status).toBe('active');
-      expect(game.lastMove()).toBe('g2g4');
+      expect(game.lastMove()).toEqual(['g2', 'g4']);
     });
 
     it('forgets undone positions for threefold repetition', () => {
@@ -191,5 +191,18 @@ describe('createGame', () => {
       // Same moves again: still only the second repetition, so the game goes on.
       expect(game.status().status).toBe('active');
     });
+  });
+});
+
+describe('loadGame', () => {
+  it('rebuilds a game from PGN, with its last move', () => {
+    const game = loadGame('1. e4 e5 2. Nf3');
+    expect(game.turn()).toBe('black');
+    expect(game.lastMove()).toEqual(['g1', 'f3']);
+    expect(loadGame('').lastMove()).toBeUndefined();
+  });
+
+  it('throws on a PGN that does not replay', () => {
+    expect(() => loadGame('1. e5')).toThrow();
   });
 });

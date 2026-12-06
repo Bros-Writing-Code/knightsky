@@ -92,6 +92,14 @@ function wrap(state) {
 
     isPromotion,
 
+    /**
+     * @returns {import('../../engine/types.js').GameState} The engine's state, for shared board
+     *   features such as the material difference. States are never modified, so this is a snapshot.
+     */
+    state() {
+      return state;
+    },
+
     /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
     lastMove() {
       const last = state.moveHistory.at(-1);

@@ -11,6 +11,8 @@ import './kingAlert.css';
 
 const SQUARE = 12.5; // percent of the board per square
 const BLINK_MS = 600;
+/** Each board's pending clean-up, so a new alert cancels the one before it. */
+const cleanups = new WeakMap();
 
 /**
  * Where a square is on screen, in squares from the top-left corner.
@@ -45,8 +47,12 @@ export function alertKing(board, kingSquare, orientation) {
   board.classList.remove('board-shake');
   void board.offsetWidth; // restart the animation if it's still running
   board.classList.add('board-shake');
-  setTimeout(() => {
-    blink.remove();
-    board.classList.remove('board-shake');
-  }, BLINK_MS);
+  clearTimeout(cleanups.get(board));
+  cleanups.set(
+    board,
+    setTimeout(() => {
+      blink.remove();
+      board.classList.remove('board-shake');
+    }, BLINK_MS),
+  );
 }

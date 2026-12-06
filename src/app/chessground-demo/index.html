@@ -26,11 +26,17 @@
           Bot Hard
         </button>
         <button type="button" data-mode="bot" data-level="max" aria-pressed="false">Bot Max</button>
+        <button type="button" data-mode="bot" data-level="elo" aria-pressed="false">Bot Elo</button>
+      </div>
+      <div id="elo-options">
+        <label for="bot-elo">Bot Elo ≈<output id="bot-elo-value" for="bot-elo"></output></label>
+        <input id="bot-elo" type="range" min="1320" max="3190" step="10" />
       </div>
       <div id="color-options" role="group" aria-label="Your colour">
         <button type="button" data-color="white" aria-pressed="true">Play White</button>
         <button type="button" data-color="black" aria-pressed="false">Play Black</button>
       </div>
+      <p id="opponent"></p>
       <p id="status"></p>
       <p>Black <span id="black-clock"></span> <span id="black-material" class="material"></span></p>
       <div id="board"></div>

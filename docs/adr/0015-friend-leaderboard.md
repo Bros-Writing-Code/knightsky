@@ -23,7 +23,8 @@
 2. **Count only confirmed games.** A game counts when both records exist and agree: each names the other's owner as the opponent, the colors differ, the termination matches and the results are opposite. The accepting player's `challenge` link pairs the two records.
 3. **Rank by Elo.** Everyone starts at 1200; confirmed games are replayed oldest first (ordered by the challenger's record key, a timestamp) with K = 32. Wins, losses and draws are shown next to the rating, and fewer than 5 games is marked provisional. Ties are broken by games played, then DID, so the order is stable.
 4. **Count only games between players on the list** (me and my mutuals). Otherwise a friend could raise their rating by playing, or faking, games against a second account they control, since both records would agree. A second account only counts if I follow it and it follows me back.
-5. **Cap the reads.** At most 50 mutuals and 200 records per repo. A repo that can't be read is skipped and reported, instead of failing the whole leaderboard.
+5. **List only mutuals who play.** A mutual appears once their repo has at least one Knightsky game record (finished or not); I'm always listed. Otherwise the board shows every Bluesky mutual, most of whom never played (raised by James on #144).
+6. **Cap the reads.** At most 50 mutuals and 200 records per repo. A repo that can't be read is left out and reported, instead of failing the whole leaderboard.
 
 ## Consequences
 

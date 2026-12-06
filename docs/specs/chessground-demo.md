@@ -22,7 +22,7 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Player vs Player, or the bot at four levels (Easy, Medium, Hard, Max) | |
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
-| Sign in with Bluesky | |
+| Back to sign in link (sign in itself is on the root page) | |
 | Online games of the signed-in player (see [Online games](#online-games)) | Online clocks, draw and resign buttons (#64, #116, #117) |
 
 ## What the page looks like
@@ -63,21 +63,13 @@ Black   10:00
 [ Start New Game ] [ Resign ]
 ```
 
-### Sign In Headers
-
-#### Before Sign In 
-
-Curly braces represent a text field.
+### Header
 
 ```
-Handle { alice.bsky.social } [ Sign in with Bluesky ]
+Back to sign in
 ```
 
-#### After Sign In
-
-```
-Signed in as Alice (@alice.bsky.social) [Sign out]
-```
+When a session is restored, **Your online games** follows the link (see [Online games](#online-games)).
 
 ## Who does what
 
@@ -92,7 +84,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `clock.js` | Tracks each side's time. Knows nothing about the page |
 | `testing/game.test.js`, `testing/clock.test.js` | Unit tests |
 | `src/atproto/auth.js` | AT Protocol sign in. See `src/atproto/README.md` |
-| `src/app/online/` | The online games store and the referee. See [ADR 0010](../adr/0010-online-games-store.md) |
+| `src/app/online/` | The online games store. It referees with `respondToOpponent()` from `src/atproto/respond.js`. See [ADR 0010](../adr/0010-online-games-store.md) |
 | `src/bot/stockfish.js` | The bot. Runs Stockfish in a Web Worker and returns a move for a FEN and level. See `src/bot/README.md` |
 
 **Setup:** `@lichess-org/chessground` is a dependency and `vite` is a dev dependency. `npm run dev` and `npm run build` use the `vite.config.js` at the repo root, which builds this folder (see [Deployment](../deployment.md)). That config also serves the Stockfish files from `src/bot/assets/` at `/stockfish/`.
@@ -190,15 +182,15 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 ## Sign in
 
-The app's root page offers sign in or guest play. It calls `initAuth()` on load and sends the browser to the player's account provider and back. After sign in, it opens `home.html`, where the temporary home view restores the session and shows `Display Name (@handle)` (or the DID if the profile lookup fails) and a **Sign out** button. Guest play opens the demo with Bot Easy selected. The game itself doesn't use the session yet. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
+The app's root page offers sign in or guest play. It calls `initAuth()` on load and sends the browser to the player's account provider and back. After sign in, it opens `home.html`, where the temporary home view restores the session and shows `Display Name (@handle)` (or the DID if the profile lookup fails) and a **Sign out** button. Guest play opens the demo with Bot Easy selected. The demo has no sign-in form: it restores the same session with `initAuth()` and uses it only for online games. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
 
 ## Online games
 
-Once signed in, `main.js` loads `src/app/online/onlineGames.js` (with the Jetstream listener) and lists the player's ongoing games under **Your online games**. Each item shows the opponent's handle and `waiting for them to accept`, `your move`, `their move`, `sending your move` or `game over`. A game with an opponent move the player has not opened is marked `(new move)`.
+When a session is restored, `main.js` loads `src/app/online/onlineGames.js` (with the Jetstream listener) and lists the player's ongoing games under **Your online games**. Each item shows the opponent's handle and `waiting for them to accept`, `your move`, `their move`, `sending your move` or `game over`. A game with an opponent move the player has not opened is marked `(new move)`.
 
 Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game and Resign are disabled for online games, and the clocks are blank, as online games are untimed for now.
 
-Every opponent update goes through the referee. A bad update gets a reject record and the board keeps the agreed position. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. Signing out stops the watcher and returns to a local game.
+Every opponent update goes through `respondToOpponent()`. A bad update gets a reject record and the board keeps the agreed position. A record still one move behind the player's, as when the opponent hasn't answered yet, is not rejected. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. If the session is deleted (signing out on the home page in another tab), the demo stops the watcher and returns to a local game.
 
 | Situation | Status line |
 | :--- | :--- |
@@ -258,14 +250,14 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Bot Easy, Play Black: the board turns with Black at the bottom and the bot plays White's first move. You can't move White's pieces.
 - [ ] Bot Max: start a game, then press Start New Game while the bot is thinking. The new board stays at the starting position.
 - [ ] Resign against the bot while it's thinking: the bot's side wins and the bot's answer doesn't appear on the board.
-- [ ] Sign in with a Bluesky handle: after approving at the PDS you return to the page, and it shows your name and handle with a Sign out button.
-- [ ] Refresh the page while signed in: you stay signed in.
-- [ ] Sign out: the handle form comes back. A bad handle shows `Sign in failed: ...` in the page.
-- [ ] Sign out: Signing out in one tab signs out of every open tab without reloading any of them.
-- [ ] Online (needs #73, and a game from #63/#114): signed in, **Your online games** lists the ongoing games with the opponent's handle.
+- [ ] Sign in on the root page, then open the demo: **Your online games** appears without signing in again.
+- [ ] Open the demo without signing in: there is no online section, and **Back to sign in** returns to the root page.
+- [ ] Online (needs a game made with `createInvite`/`acceptInvite`; there is no invite button yet, #66): **Your online games** lists the ongoing games with the opponent's handle.
+- [ ] Online: after a reload while waiting for the opponent, the game still shows `their move` and no reject is sent.
 - [ ] Online: a move appears at once, the game shows `their move`, and the opponent's browser shows it within a few seconds.
 - [ ] Online: an opponent move in a game that isn't open marks it `(new move)` and is announced.
-- [ ] Online: signing out hides the list and returns to Player vs Player.
+- [ ] Online: the opponent's draw offer shows `offers a draw; moving declines it.`, and the notice goes away after the player moves.
+- [ ] Online: signing out on the home page in another tab hides the list here and returns to Player vs Player.
 
 ## Before deploying or comparing
 

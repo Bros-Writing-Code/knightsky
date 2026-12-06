@@ -272,17 +272,12 @@ describe('game record', () => {
 });
 
 describe('reject record', () => {
-  it.each([
-    'wrongTurn',
-    'badPrev',
-    'illegalMove',
-    'badFEN',
-    'noDrawOffer',
-    'badClock',
-    'badTermination',
-  ])('accepts reason %s', (reason) => {
-    expect(() => validate(reject({ reason }))).not.toThrow();
-  });
+  it.each(['wrongTurn', 'badPrev', 'illegalMove', 'badFEN', 'noDrawOffer', 'badClock'])(
+    'accepts reason %s',
+    (reason) => {
+      expect(() => validate(reject({ reason }))).not.toThrow();
+    },
+  );
 
   it('accepts an optional plain-text explanation', () => {
     expect(() => validate(reject({ message: 'Please replay your last move.' }))).not.toThrow();

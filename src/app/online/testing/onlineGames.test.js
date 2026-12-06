@@ -180,6 +180,53 @@ describe('createOnlineGames', () => {
     });
   });
 
+  it('does not reject a record one move behind mine, as after a reload while waiting', () => {
+    const { games, writer, change } = setup();
+    // Bob's draw offer was made before my move, which declined it.
+    change(
+      'added',
+      myInvite('mine-1', { pgn: '1. e4' }),
+      bobRecord('bob-0', { status: 'drawOffered' }),
+    );
+    expect(writer.reject).not.toHaveBeenCalled();
+    expect(games.get(MY_URI)).toMatchObject({
+      phase: 'theirTurn',
+      pgn: '1. e4',
+      drawOffered: false,
+    });
+  });
+
+  it('accepts the reply to the move I played after my first one was rejected', async () => {
+    const { games, writer, change, onChange } = accepted();
+    await games.move(MY_URI, 'e2e4');
+    const mine = myInvite('mine-1', { pgn: '1. e4' });
+    change('rejected', mine, bobRecord('bob-0'), {
+      uri: uri(BOB, 'app.knightsky.reject', '3kr'),
+      cid: 'r',
+      value: { subject: { uri: mine.uri, cid: mine.cid }, reason: 'illegalMove' },
+    });
+    await games.move(MY_URI, 'd2d4');
+    change('opponentUpdated', mine, bobRecord('bob-1', { pgn: '1. d4 d5' }));
+
+    expect(writer.reject).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenLastCalledWith(MY_URI, 'moved');
+    expect(games.get(MY_URI)).toMatchObject({ phase: 'myTurn', pgn: '1. d4 d5' });
+  });
+
+  it('shows a draw offer until I decline it by moving', async () => {
+    const { games, change } = accepted();
+    await games.move(MY_URI, 'e2e4');
+    change(
+      'opponentUpdated',
+      myInvite(),
+      bobRecord('bob-1', { pgn: '1. e4 e5', status: 'drawOffered' }),
+    );
+    expect(games.get(MY_URI).drawOffered).toBe(true);
+
+    await games.move(MY_URI, 'g1f3');
+    expect(games.get(MY_URI).drawOffered).toBe(false);
+  });
+
   it('passes add and stop through to watchGames', () => {
     const { games, watcher } = setup();
     games.add(MY_URI);

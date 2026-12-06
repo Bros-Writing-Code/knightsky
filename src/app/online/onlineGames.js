@@ -3,18 +3,17 @@
  * onlineGames.js — the signed-in player's online games, ready for the board.
  *
  * watchGames reports records but knows no chess; the engine knows chess but no records. This
- * module joins them: it referees every opponent record, writes reject records for bad ones, and
- * writes the player's moves. See docs/adr/0010-online-games-store.md.
+ * module joins them: it has respondToOpponent() referee every opponent record, writes reject
+ * records for bad ones, and writes the player's moves. See docs/adr/0010-online-games-store.md.
  */
 import { codedError, asCodedError } from '../../atproto/pds.js';
-import { gameEndFields } from '../../atproto/records.js';
+import { drawState, endFieldsFromOpponent, gameEndFields } from '../../atproto/records.js';
+import { respondToOpponent } from '../../atproto/respond.js';
 import { watchGames } from '../../atproto/watchGames.js';
-import { appendMove, replayPGN } from '../../engine/index.js';
-import { judgeOpponentRecord } from './referee.js';
+import { appendMove, nextMove, replayPGN } from '../../engine/index.js';
 
 /** The lexicon caps a reject message at 200 graphemes; engine errors quote untrusted SAN. */
 const MAX_MESSAGE_LENGTH = 200;
-const OPPOSITE_RESULT = { win: 'loss', loss: 'win', draw: 'draw' };
 const START = /** @type {Position} */ ({
   pgn: '',
   state: /** @type {{ value: GameState }} */ (replayPGN('')).value,
@@ -27,7 +26,7 @@ const START = /** @type {Position} */ ({
  * @typedef {import('../../atproto/records.js').PlayerColor} PlayerColor
  * @typedef {import('../../atproto/records.js').GameResult} GameResult
  * @typedef {import('../../atproto/records.js').RejectReason} RejectReason
- * @typedef {import('./referee.js').Position} Position
+ * @typedef {{ pgn: string, state: GameState }} Position
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
  *   'postMove' | 'reject'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
@@ -191,12 +190,16 @@ function referee({ myDid, writer, onError }, entry, record) {
     onError(entry.gameId, codedError('InvalidRecord', message, { uri: record.uri }));
     return 'updated';
   }
-  const me = { myColor: entry.mine.value.color, myStatus: entry.mine.value.status };
-  const verdict = judgeOpponentRecord(settled(entry), me, value);
-  if (!verdict.ok) {
-    entry.refused = verdict.reason;
+  // A record still one move behind mine is waiting for my latest move, not a bad history (a draw
+  // offer in it was declined by that move), so only an end claim in it is judged.
+  const behind = value.status !== 'ended' && nextMove(value.pgn, entry.mine.value.pgn).ok;
+  const response = behind
+    ? /** @type {const} */ ({ type: 'none' })
+    : respondToOpponent(entry.mine, record);
+  if (response.type === 'reject') {
+    entry.refused = response.reason;
     writer
-      .reject(record, verdict.reason, verdict.message.slice(0, MAX_MESSAGE_LENGTH))
+      .reject(record, response.reason, response.message.slice(0, MAX_MESSAGE_LENGTH))
       .catch((error) => {
         entry.judged.delete(record.cid); // retry when the record is next reported
         onError(entry.gameId, asCodedError(error));
@@ -204,9 +207,12 @@ function referee({ myDid, writer, onError }, entry, record) {
     return 'updated';
   }
   entry.opponent = record;
-  entry.theirs = verdict.position;
   entry.refused = null;
-  return verdict.moved ? 'moved' : 'updated';
+  if (response.type !== 'move') {
+    return 'updated';
+  }
+  entry.theirs = { pgn: response.pgn, state: response.state };
+  return 'moved';
 }
 
 /**
@@ -272,9 +278,9 @@ function outcome(entry, state) {
   if (mine.status === 'ended') {
     return { termination: mine.termination, result: mine.result };
   }
-  const theirs = entry.opponent?.value;
-  if (theirs?.status === 'ended') {
-    return { termination: theirs.termination, result: OPPOSITE_RESULT[theirs.result] };
+  const theirs = entry.opponent && endFieldsFromOpponent(entry.opponent.value);
+  if (theirs) {
+    return { termination: theirs.termination, result: theirs.result };
   }
   const ended = gameEndFields(state, mine.color);
   return ended && { termination: ended.termination, result: ended.result };
@@ -306,7 +312,9 @@ function view(entry) {
     pgn: position.pgn,
     phase: phase(entry),
     outcome: outcome(entry, position.state),
-    drawOffered: entry.opponent?.value.status === 'drawOffered',
+    drawOffered:
+      entry.opponent !== null &&
+      drawState(entry.mine.value, entry.opponent.value) === 'theyOffered',
     rejection: rejection ? { reason: rejection.reason, message: rejection.message } : null,
     refused: entry.refused,
     error: entry.error,

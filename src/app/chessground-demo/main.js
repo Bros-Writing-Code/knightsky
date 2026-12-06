@@ -48,7 +48,6 @@ const REASON_TEXTS = {
   badFEN: 'the position does not match the moves',
   noDrawOffer: 'no draw was offered',
   badClock: 'the clock does not add up',
-  badTermination: 'the game end does not match the board',
 };
 /** @type {Record<string, string>} */
 const RESULT_TEXTS = { win: 'You win', loss: 'You lose', draw: 'Draw' };
@@ -368,11 +367,7 @@ function onlineStatusText(view) {
     notes.push(`${name} rejected your move: ${REASON_TEXTS[reason] ?? reason}.${quote}`);
   }
   if (view.error) {
-    const why =
-      view.error.code === 'NotImplemented'
-        ? 'online moves are not available yet'
-        : view.error.message;
-    notes.push(`Your move was not sent: ${why}.`);
+    notes.push(`Your move was not sent: ${view.error.message}.`);
   }
   notes.push(
     {

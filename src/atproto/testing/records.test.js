@@ -238,8 +238,28 @@ describe('createRecordWriter', () => {
         status: 'drawOffered',
       },
     ],
-    ['acceptDraw', [], { status: 'ended', termination: 'agreement', result: 'draw' }],
-    ['resign', [], { status: 'ended', termination: 'resignation', result: 'loss' }],
+    [
+      'acceptDraw',
+      [{ pgn: '1. e4 e5', state: replayPGN('1. e4 e5').value }],
+      {
+        pgn: '1. e4 e5',
+        fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2',
+        status: 'ended',
+        termination: 'agreement',
+        result: 'draw',
+      },
+    ],
+    [
+      'resign',
+      [{ pgn: '1. e4 e5', state: replayPGN('1. e4 e5').value }],
+      {
+        pgn: '1. e4 e5',
+        fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'loss',
+      },
+    ],
   ])('%s updates my record with the right fields', async (name, args, changes) => {
     const writer = createRecordWriter(session);
     const written = { uri: GAME_URI, cid: CID[1] };

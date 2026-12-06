@@ -22,7 +22,7 @@ Unit tests cover the engine, `game.js` and `clock.js`, but nothing checks `main.
 
 - Use Playwright (`@playwright/test`, pinned) for browser tests in `e2e/`. `npm run test:e2e` runs them; `npm test` stays Vitest only.
 - Run Chromium only, against `npm run dev` on 127.0.0.1, so sign-in uses the ATProto loopback client.
-- Cover the #52 checklist: Fool's Mate, an illegal move, promotion, and a move against Stockfish.
+- Cover the #52 checklist (Fool's Mate, an illegal move, promotion, and a move against Stockfish), plus the board checks from the [demo spec](../specs/chessground-demo.md#testing) that need no code change, no real waiting, no race with the bot and no real PDS. Those checks stay manual in the spec.
 - Drive the board the way a player does: click squares by position, and wait for the status line to change after each move.
 - Add a blocking `e2e` job to CI. Deploys wait for it, and a failure uploads the Playwright report.
 
@@ -31,12 +31,12 @@ Unit tests cover the engine, `game.js` and `clock.js`, but nothing checks `main.
 **Positive**
 
 - CI catches wiring bugs in `main.js`, such as a move that never reaches the game or a bot that never replies.
-- The by-hand board checklist from ADR 0004 is now mostly automated.
+- The by-hand board checklist from ADR 0004 is now mostly automated. The manual list in the spec is down to timeouts, the background tab, bot races, sign-in, and one game in another browser.
 
 **Negative**
 
 - CI takes longer: every run installs Chromium and plays several games.
-- Reading the board relies on chessground's `cgKey`, which is not a public API. A chessground upgrade may break `e2e/board.js`.
+- Reading the board relies on chessground internals that are not a public API: the `cgKey` on each element, redrawing on the next animation frame, and hiding unused highlight squares with `display: none`. A chessground upgrade may break `e2e/board.js`.
 - Firefox, Safari and the production build are not tested.
 - One retry in CI can hide a flaky test; the report still marks such tests as flaky.
 
@@ -51,6 +51,6 @@ Unit tests cover the engine, `game.js` and `clock.js`, but nothing checks `main.
 
 ## Verification
 
-Locally, `npm run test:e2e` passes all 5 tests, including choosing and cancelling in the promotion picker from #79. Lint, format check, unit tests, type check and build pass.
+Locally, `npm run test:e2e` passes all 18 tests, including choosing and cancelling in the promotion picker from #79. Lint, format check, unit tests, type check and build pass.
 
 GitHub verification is pending: confirm the `e2e` job runs on the PR and that `deploy` waits for it.

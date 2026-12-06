@@ -2,11 +2,12 @@
 /// <reference types="vite/client" />
 import './login.css';
 import { getProfile, initAuth, onSessionDeleted, signOut } from '../../atproto/auth.js';
+import { mountLeaderboard } from './leaderboard.js';
 
 /** @param {string} id */
 const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-/** Initializes the temporary home view and restores the signed-in session. */
+/** Initializes the temporary home view, restores the signed-in session and loads the friend leaderboard. */
 export async function mountHome() {
   /** @type {Awaited<ReturnType<typeof initAuth>>} */
   let session;
@@ -52,6 +53,8 @@ export async function mountHome() {
   element('checking').hidden = true;
   element('signed-in').hidden = false;
   element('account').textContent = did;
+  element('leaderboard').hidden = false;
+  void mountLeaderboard(did);
   try {
     const { displayName, handle } = await getProfile(did);
     if (session?.sub === did) {

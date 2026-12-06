@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TONES, createSoundPlayer, soundForMove } from '../sounds.js';
+import { TONES, createSoundPlayer, isCastling, soundForMove } from '../sounds.js';
 
 const move = (fields) => ({
   uci: 'e2e4',
   captured: false,
+  castled: false,
   inCheck: false,
   gameOver: false,
   ...fields,
@@ -13,15 +14,19 @@ describe('soundForMove', () => {
   it('picks the most important sound', () => {
     expect(soundForMove(move())).toBe('move');
     expect(soundForMove(move({ captured: true }))).toBe('capture');
-    expect(soundForMove(move({ uci: 'e1g1' }))).toBe('castle');
+    expect(soundForMove(move({ uci: 'e1g1', castled: true }))).toBe('castle');
     expect(soundForMove(move({ uci: 'a7a8q', captured: true }))).toBe('promote');
     expect(soundForMove(move({ captured: true, inCheck: true }))).toBe('check');
     expect(soundForMove(move({ inCheck: true, gameOver: true }))).toBe('end');
   });
 
-  it('only calls a king move from e1/e8 two files over castling', () => {
-    expect(soundForMove(move({ uci: 'e8c8' }))).toBe('castle');
-    expect(soundForMove(move({ uci: 'e1f1' }))).toBe('move');
+  it('calls castling only a king moving two files, not a rook capturing on the same squares', () => {
+    const castlingReady = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1';
+    expect(isCastling(castlingReady, 'e1g1')).toBe(true);
+    expect(isCastling(castlingReady, 'e8c8')).toBe(true);
+    expect(isCastling(castlingReady, 'e1f1')).toBe(false);
+    // A rook on e1 capturing on g1 uses the castling squares but is not castling.
+    expect(isCastling('4k3/8/8/8/8/8/8/K3R1n1 w - - 0 1', 'e1g1')).toBe(false);
   });
 });
 

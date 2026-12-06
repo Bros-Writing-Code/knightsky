@@ -1,0 +1,202 @@
+#invite-view {
+  width: 100%;
+  max-width: 960px;
+}
+
+#invite-view .invite-message {
+  margin: 0 auto;
+}
+
+#invite-view .invite-profile-warning {
+  max-width: 896px;
+  margin: 0 auto 24px;
+  color: #a89dc0;
+  font-size: 14px;
+}
+
+#invite-view #invite-error {
+  color: #ffc4cf;
+}
+
+#invite-view .invite-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 440px);
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+}
+
+#invite-view .invite-board-preview {
+  width: 100%;
+  max-width: 400px;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#invite-board {
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #2c2242;
+}
+
+#invite-view cg-board {
+  background-image: conic-gradient(#7d6aae 25%, #e6e0f2 0 50%, #7d6aae 0 75%, #e6e0f2 0);
+  background-size: 25% 25%;
+}
+
+#invite-view figcaption {
+  color: #a89dc0;
+  font-size: 13px;
+  text-align: center;
+}
+
+#invite-view .invite-details {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+#invite-view .invite-player {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+#invite-view .invite-avatar {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 50%;
+  background: #6b4e9e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font:
+    700 24px 'Space Grotesk',
+    sans-serif;
+}
+
+#invite-view .invite-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+#invite-view .invite-identity strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+#invite-view .invite-identity span {
+  color: #a89dc0;
+  font-size: 14px;
+}
+
+#invite-view h1 {
+  font-size: clamp(32px, 4vw, 40px);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+#invite-view .invite-terms {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+#invite-view .invite-terms div {
+  padding: 14px 16px;
+  border: 1px solid #2c2242;
+  border-radius: 12px;
+  background: #181227;
+}
+
+#invite-view dt {
+  color: #a89dc0;
+  font-size: 13px;
+}
+
+#invite-view dd {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#invite-view .invite-actions {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#invite-view .invite-actions label {
+  margin: 0;
+}
+
+#invite-view .primary,
+#invite-view .guest {
+  border-radius: 12px;
+}
+
+#invite-view .primary {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+#invite-view .guest {
+  font-weight: 500;
+}
+
+#invite-view .invite-account {
+  margin: 4px 0 0;
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+#invite-view .invite-account-switch {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #b9a2ff;
+  font: inherit;
+  text-decoration: underline;
+}
+
+#invite-view :disabled {
+  cursor: not-allowed;
+}
+
+#invite-view .invite-back {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 24px auto 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  #invite-view .invite-layout {
+    grid-template-columns: minmax(0, 440px);
+    justify-items: center;
+    gap: 40px;
+  }
+
+  #invite-view .invite-profile-warning {
+    max-width: 440px;
+  }
+}

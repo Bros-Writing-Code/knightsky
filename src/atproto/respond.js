@@ -76,6 +76,9 @@ export function respondToOpponent(myRecord, opponentRecord) {
       // record now confirms it.
       return noNewMove(mine, theirs);
     }
+    if (update.code === 'CHANGED_MOVE' && isWaitingForReply(mine, theirs)) {
+      return { type: 'none' };
+    }
     if (update.code === 'INVALID_PREVIOUS') {
       throw new Error(`My own record has an invalid PGN: ${update.error}`);
     }
@@ -101,6 +104,19 @@ export function respondToOpponent(myRecord, opponentRecord) {
     drawOffered: theirs.status === 'drawOffered',
     end,
   };
+}
+
+/**
+ * Whether their record is one move behind mine: they haven't answered my latest move yet, which is
+ * normal while waiting (e.g. after a reload). My move declined any draw offer in it. An end claim
+ * must include my latest move, so an ended record that leaves it out is still rejected.
+ *
+ * @param {Record<string, any>} mine
+ * @param {Record<string, any>} theirs
+ * @returns {boolean}
+ */
+function isWaitingForReply(mine, theirs) {
+  return theirs.status !== 'ended' && nextMove(theirs.pgn ?? '', mine.pgn ?? '').ok;
 }
 
 /**

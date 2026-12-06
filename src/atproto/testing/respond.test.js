@@ -87,6 +87,23 @@ describe('respondToOpponent (#116, #118)', () => {
     expect(respondToOpponent(white('1. e4'), illegal)).toMatchObject({ reason: 'illegalMove' });
   });
 
+  it('waits on a record one move behind mine, as while they have not replied yet', () => {
+    // I played 2. Nf3; their record still ends at 1... e5 (e.g. after a reload).
+    expect(
+      respondToOpponent(white('1. e4 e5 2. Nf3'), theirs('1. e4 e5', { color: 'black' })),
+    ).toEqual({ type: 'none' });
+    expect(respondToOpponent(black('1. e4 e5'), theirs('1. e4', { color: 'white' }))).toEqual({
+      type: 'none',
+    });
+    // Their draw offer from before my move was declined by that move.
+    const offerBehind = theirs('1. e4 e5', { color: 'black', status: 'drawOffered' });
+    expect(respondToOpponent(white('1. e4 e5 2. Nf3'), offerBehind)).toEqual({ type: 'none' });
+    // Two moves behind is still a changed history.
+    expect(
+      respondToOpponent(white('1. e4 e5 2. Nf3'), theirs('1. e4', { color: 'black' })),
+    ).toMatchObject({ reason: 'badPrev' });
+  });
+
   it('a claimed checkmate must match the board', () => {
     const fake = theirs('1. e4 e5', {
       color: 'black',

@@ -175,7 +175,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 **Premoves (bot mode):** on the bot's turn the person can queue one move. Chessground plays it right after the bot's reply if it is still legal, and drops it quietly if not. Undo, a new game and the end of the game clear it.
 
-**Undo (bot mode):** takes back the person's last move and the bot's reply, so it is the person's turn again (only the person's move if the bot is still thinking). It never goes back past the person's first move, and isn't offered after a resignation or a loss on time. Time already used stays used, like a takeback on lichess.
+**Undo (bot mode):** takes back the person's last move and the bot's reply, so it is the person's turn again (only the person's move if the bot is still thinking). It never goes back past the person's first move, and isn't offered after a resignation or a loss on time. Both clocks go back to their times before the undone moves.
 
 **Bot Elo:** the Bot Elo button plays Stockfish at the slider's Elo, shown as approximate ("vs Stockfish ≈1800") because it isn't on the lichess or chess.com scale. Moving the slider during a Bot Elo game starts a new game at the new strength. The choice is kept for the browser session.
 
@@ -185,7 +185,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 **Game over:** a panel over the board gives the result and reason, with Rematch (same mode and bot strength, colors swapped), Copy PGN and Close (or Esc).
 
-**Flip board:** the button or the F key turns the board; each player's row (name, clock, material) follows its side. Playing Black against the bot now also puts Black's row at the bottom.
+**Flip board:** the button or the F key turns the board; each player's row (name, clock, material) follows its side, and a selected piece stays selected. Playing Black against the bot now also puts Black's row at the bottom.
 
 **Hint (bot mode):** on my turn, Hint shows Stockfish's best move (full strength, 0.5 s) as a blue arrow, cleared on the next move. The button counts hints used.
 
@@ -273,7 +273,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Material: after `1. e4 d5 2. exd5`, White shows ♟ +1. After `1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nxe4`, White shows ♟ and Black shows ♙ (level, no +N).
 - [ ] Coordinates: rank numbers sit top-left in the left column and file letters bottom-right in the bottom row, and they flip when playing Black.
 - [ ] Opening: after `1. e4 e5 2. Nf3 Nc6 3. Bc4` the page shows `C50 · Italian Game`.
-- [ ] Undo against the bot: play two moves, press Undo, and both your move and the bot's reply are gone, with your clock running.
+- [ ] Undo against the bot: play two moves, press Undo, and both your move and the bot's reply are gone, both clocks show their times from before your move, and your clock runs.
 - [ ] Premove against the bot: play `1. e4`, then queue `d2d4` while the bot thinks. It plays right after the bot's reply.
 - [ ] Can't-move feedback: after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn blinks Black's king red.
 - [ ] Sounds: moves, captures and check each make a sound; Sound off silences them.

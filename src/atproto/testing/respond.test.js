@@ -102,6 +102,16 @@ describe('respondToOpponent (#116, #118)', () => {
     expect(
       respondToOpponent(black('1. f3 e5 2. g4 Qh4#'), theirs('1. f3 e5 2. g4', { color: 'white' })),
     ).toEqual({ type: 'none' });
+    // An ended record must include my last move, so one a move behind is still rejected.
+    const endedBehind = theirs('1. e4 e5', {
+      color: 'black',
+      status: 'ended',
+      termination: 'resignation',
+      result: 'loss',
+    });
+    expect(respondToOpponent(white('1. e4 e5 2. Nf3'), endedBehind)).toMatchObject({
+      reason: 'badPrev',
+    });
     // Two moves behind is still a changed history.
     expect(
       respondToOpponent(white('1. e4 e5 2. Nf3'), theirs('1. e4', { color: 'black' })),

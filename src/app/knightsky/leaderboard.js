@@ -67,7 +67,8 @@ export async function mountLeaderboard(did, { load = getFriendLeaderboard } = {}
     return;
   }
   const { players, unreachable } = result;
-  if (players.length <= 1) {
+  // Only "no friends" when nobody was left unread: an unreadable friend still gets the note.
+  if (players.length <= 1 && unreachable.length === 0) {
     status.textContent =
       'No friends on Knightsky yet. Your Bluesky mutuals show up here after their first game.';
     return;

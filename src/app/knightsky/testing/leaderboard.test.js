@@ -113,6 +113,16 @@ describe('mountLeaderboard', () => {
     expect(elements['leaderboard-status'].textContent).toContain('No friends on Knightsky yet');
   });
 
+  it('does not claim "no friends" when a friend could not be read (#144 review)', async () => {
+    const load = vi.fn().mockResolvedValue({ players: [ME], unreachable: ['did:example:bob'] });
+    await mountLeaderboard('did:example:me', { load });
+    expect(elements['leaderboard-status'].hidden).toBe(true);
+    expect(elements['leaderboard-table'].hidden).toBe(false);
+    expect(elements['leaderboard-rows'].children).toHaveLength(1); // just me
+    expect(elements['leaderboard-note'].hidden).toBe(false);
+    expect(elements['leaderboard-note'].textContent).toContain('1 friend');
+  });
+
   it('shows an error instead of throwing when loading fails', async () => {
     const load = vi.fn().mockRejectedValue(new Error('NetworkError'));
     await expect(mountLeaderboard('did:example:me', { load })).resolves.toBeUndefined();

@@ -190,6 +190,7 @@ function renderStatus() {
 
 function endGame() {
   clock.stop();
+  ground.cancelPremove();
   ground.stop();
   gameOver = true;
   renderStatus();
@@ -255,6 +256,11 @@ async function playBotMove() {
       /** @type {Key} */ (uci.slice(2, 4)),
       /** @type {PromotionPiece | ''} */ (uci.slice(4)),
     );
+    // My premove, if any (#139). Chessground only plays it if it's legal now; otherwise it's
+    // dropped quietly.
+    if (!gameOver) {
+      ground.playPremove();
+    }
   } catch (error) {
     console.error(error);
     statusElement.textContent = 'The bot failed to move. Start a new game.';
@@ -300,13 +306,9 @@ function whoCanMove() {
     const view = online?.get(onlineGameId);
     return view?.phase === 'myTurn' ? view.myColor : undefined;
   }
-  if (mode === 'pvp') {
-    return game.turn();
-  }
-  if (game.turn() === humanColor) {
-    return humanColor;
-  }
-  return undefined;
+  // Against the bot I can always move my pieces: on the bot's turn Chessground takes it as a
+  // premove (#139) and plays it once the bot has replied.
+  return mode === 'pvp' ? game.turn() : humanColor;
 }
 
 /** Starts a local game in the current mode; leaving an online game falls back to Player vs Player. */
@@ -338,7 +340,8 @@ function showGame(next, orientation) {
   resignedColor = null;
   newGameButton.disabled = resignGameButton.disabled = mode === 'online'; // #117 adds online resign
   ground.cancelMove();
-  ground.set({ orientation });
+  ground.cancelPremove();
+  ground.set({ orientation, premovable: { enabled: mode === 'bot' } });
   syncBoard();
   renderStatus();
   renderClocks();
@@ -379,6 +382,7 @@ function undoMove() {
   botRequest += 1; // drop a bot reply still being worked out
   promotionDialog.close();
   ground.cancelMove();
+  ground.cancelPremove();
   game.undo(plies);
   gameOver = false;
   // Time already used stays used, like a takeback on lichess; my clock runs again.

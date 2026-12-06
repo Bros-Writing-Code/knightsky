@@ -140,14 +140,6 @@ function wrap(state) {
 
     isPromotion,
 
-    /**
-     * @returns {import('../../engine/types.js').GameState} The engine's state, for shared board
-     *   features such as the material difference. States are never modified, so this is a snapshot.
-     */
-    state() {
-      return state;
-    },
-
     /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
     lastMove() {
       const last = state.moveHistory.at(-1);
@@ -212,6 +204,14 @@ function wrap(state) {
     pgn(result = '*') {
       const sans = history.map(({ state: before, uci }) => toSAN(before, uci));
       return formatMovetext(sans, result);
+    },
+
+    /**
+     * Every state of the game, from the start to now, for the captured pieces (#137).
+     * @returns {import('../../engine/types.js').GameState[]}
+     */
+    states() {
+      return [...history.map((entry) => entry.state), state];
     },
 
     /** @returns {string[]} Every move played so far, in UCI. */

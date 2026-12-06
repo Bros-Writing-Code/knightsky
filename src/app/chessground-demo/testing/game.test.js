@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createGame } from '../game.js';
+import { createGame, loadGame } from '../game.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const AFTER_E4_PLACEMENT = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR';
@@ -151,5 +151,18 @@ describe('createGame', () => {
       drawReason: 'threefold-repetition',
       inCheck: false,
     });
+  });
+});
+
+describe('loadGame', () => {
+  it('rebuilds a game from PGN, with its last move', () => {
+    const game = loadGame('1. e4 e5 2. Nf3');
+    expect(game.turn()).toBe('black');
+    expect(game.lastMove()).toEqual(['g1', 'f3']);
+    expect(loadGame('').lastMove()).toBeUndefined();
+  });
+
+  it('throws on a PGN that does not replay', () => {
+    expect(() => loadGame('1. e5')).toThrow();
   });
 });

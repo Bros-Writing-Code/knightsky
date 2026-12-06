@@ -64,6 +64,7 @@ const statusElement = byId('status');
 const boardElement = byId('board');
 const newGameButton = /** @type {HTMLButtonElement} */ (byId('new-game'));
 const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
+const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
 const onlineSection = byId('online');
 const onlineList = byId('online-games');
 const onlineEmpty = byId('online-empty');
@@ -90,8 +91,6 @@ let gameOver = false;
 let timeLoser = null;
 /** @type {ColorName | null} */
 let resignedColor = null;
-/** @type {Key[] | undefined} */
-let lastMove;
 /** @type {"bot" | "pvp" | "online"} */
 let mode = 'pvp';
 /** @type {ReturnType<typeof import('../online/onlineGames.js').createOnlineGames> | null} */
@@ -110,6 +109,8 @@ let botLvl = 'easy';
 let humanColor = 'white';
 /** @type {number} */
 let gameId = 0;
+/** Bumped by undo, so a bot reply that was still being worked out is dropped. */
+let botRequest = 0;
 
 const ground = Chessground(boardElement, {
   orientation: 'white',
@@ -121,6 +122,7 @@ const ground = Chessground(boardElement, {
 function syncBoard() {
   const turn = game.turn();
   const dests = /** @type {Map<Key, Key[]>} */ (game.legalMoves());
+  const lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
   ground.set({
     fen: game.fen(),
     turnColor: turn,
@@ -129,6 +131,7 @@ function syncBoard() {
     movable: { color: whoCanMove(), dests },
   });
   renderMaterialDifference();
+  renderUndo();
 }
 
 /** Shows the material difference beside each player (#137). */
@@ -190,6 +193,7 @@ function endGame() {
   ground.stop();
   gameOver = true;
   renderStatus();
+  renderUndo();
   promotionDialog.close(); // no-op when closed; a pending choice resolves to null
 }
 
@@ -239,12 +243,13 @@ async function onMove(from, to) {
 
 async function playBotMove() {
   const thisGame = gameId;
+  const thisRequest = botRequest;
   bot ??= createStockfishBot();
   try {
     const uci = await bot.getBotMove(game.fen(), botLvl);
-    if (thisGame !== gameId || gameOver) {
+    if (thisGame !== gameId || thisRequest !== botRequest || gameOver) {
       return;
-    } // new game or game ended while thinking
+    } // new game, undo, or game ended while thinking
     play(
       /** @type {Key} */ (uci.slice(0, 2)),
       /** @type {Key} */ (uci.slice(2, 4)),
@@ -278,7 +283,6 @@ function play(from, to, promotion = '') {
     syncBoard();
     return;
   }
-  lastMove = [from, to];
   syncBoard();
   if (game.status().status === 'active') {
     clock.start(game.turn());
@@ -332,7 +336,6 @@ function showGame(next, orientation) {
   gameOver = false;
   timeLoser = null;
   resignedColor = null;
-  lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
   newGameButton.disabled = resignGameButton.disabled = mode === 'online'; // #117 adds online resign
   ground.cancelMove();
   ground.set({ orientation });
@@ -346,6 +349,42 @@ function pressModeButton(selected) {
   for (const button of modeOptions.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button === selected));
   }
+}
+
+/**
+ * How many moves Undo takes back against the bot (#138): my move and the bot's reply, so it's
+ * my turn again; only my move while the bot is still thinking. 0 when there's nothing to undo.
+ * @returns {number}
+ */
+function undoPlies() {
+  if (mode !== 'bot' || timeLoser || resignedColor) {
+    return 0;
+  }
+  const plies = game.turn() === humanColor ? 2 : 1;
+  // Never undo past my first move: the bot would have to move first again.
+  const firstHumanPly = humanColor === 'white' ? 1 : 2;
+  return game.plyCount() - plies >= firstHumanPly - 1 ? plies : 0;
+}
+
+function renderUndo() {
+  undoButton.hidden = mode !== 'bot';
+  undoButton.disabled = undoPlies() === 0;
+}
+
+function undoMove() {
+  const plies = undoPlies();
+  if (plies === 0) {
+    return;
+  }
+  botRequest += 1; // drop a bot reply still being worked out
+  promotionDialog.close();
+  ground.cancelMove();
+  game.undo(plies);
+  gameOver = false;
+  // Time already used stays used, like a takeback on lichess; my clock runs again.
+  clock.start(humanColor);
+  syncBoard();
+  renderStatus();
 }
 
 /** @param {string} did @returns {string} "@handle" once the profile arrives, the DID until then */
@@ -422,7 +461,6 @@ function renderOnlineGame() {
     return;
   }
   game = loadGame(view.pgn);
-  lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
   syncBoard();
   renderStatus();
 }
@@ -564,6 +602,7 @@ HumanOptions?.addEventListener('click', (event) => {
 });
 
 resignGameButton.addEventListener('click', resignGame);
+undoButton.addEventListener('click', undoMove);
 
 setInterval(() => {
   renderClocks();

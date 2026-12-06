@@ -152,6 +152,45 @@ describe('createGame', () => {
       inCheck: false,
     });
   });
+
+  describe('undo', () => {
+    it('takes back moves to the exact earlier position', () => {
+      const game = createGame();
+      playAll(game, ['e2e4', 'e7e5', 'g1f3']);
+      expect(game.plyCount()).toBe(3);
+      expect(game.undo(2)).toBe(true);
+      expect(game.fen().split(' ')[0]).toBe(AFTER_E4_PLACEMENT);
+      expect(game.turn()).toBe('black');
+      expect(game.plyCount()).toBe(1);
+      expect(game.lastMove()).toEqual(['e2', 'e4']);
+    });
+
+    it('refuses to take back more moves than were played', () => {
+      const game = createGame();
+      game.move('e2e4');
+      expect(game.undo(2)).toBe(false);
+      expect(game.plyCount()).toBe(1);
+      expect(game.undo(0)).toBe(false);
+    });
+
+    it('reopens a finished game', () => {
+      const game = createGame();
+      playAll(game, FOOLS_MATE);
+      expect(game.status().status).toBe('checkmate');
+      game.undo();
+      expect(game.status().status).toBe('active');
+      expect(game.lastMove()).toEqual(['g2', 'g4']);
+    });
+
+    it('forgets undone positions for threefold repetition', () => {
+      const game = createGame();
+      playAll(game, KNIGHT_SHUFFLE.slice(0, 7));
+      game.undo(4);
+      playAll(game, KNIGHT_SHUFFLE.slice(3, 7));
+      // Same moves again: still only the second repetition, so the game goes on.
+      expect(game.status().status).toBe('active');
+    });
+  });
 });
 
 describe('loadGame', () => {

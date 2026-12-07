@@ -79,7 +79,9 @@ export function nextClock(myValue, theirValue, now) {
 /**
  * Why the clock in the opponent's new move does not add up, or null if it does. Their
  * `remainingMs` must match their time at their `movedAt`, worked out from their previous record,
- * plus the increment. A non-null result is a reason to reject with `badClock`.
+ * plus the increment. My record decides whether the game is timed: in a timed game every record
+ * of theirs must carry a clock, and in an untimed one none may. A non-null result is a reason to
+ * reject with `badClock`.
  *
  * @param {GameValue} before their record as last accepted
  * @param {GameValue} after their record with the new move
@@ -88,20 +90,26 @@ export function nextClock(myValue, theirValue, now) {
  * @returns {string | null}
  */
 export function clockError(before, after, myValue, now) {
-  if (!myValue.clock || !before.clock) {
-    return null; // untimed game
+  if (!myValue.clock) {
+    return after.clock ? 'A clock was added to an untimed game' : null;
   }
   const clock = after.clock;
+  if (!before.clock || !clock) {
+    return 'A timed game needs a clock in every record';
+  }
   if (
-    clock?.initialMs !== before.clock.initialMs ||
-    clock.incrementMs !== before.clock.incrementMs
+    clock.initialMs !== myValue.clock.initialMs ||
+    clock.incrementMs !== myValue.clock.incrementMs
   ) {
     return 'The time control changed';
   }
-  if (clock.movedAt === undefined) {
-    return 'A timed move needs movedAt';
+  if (!Number.isSafeInteger(clock.remainingMs) || clock.remainingMs < 0) {
+    return 'remainingMs is not a whole number of milliseconds';
   }
-  const movedAt = Date.parse(clock.movedAt);
+  const movedAt = typeof clock.movedAt === 'string' ? Date.parse(clock.movedAt) : NaN;
+  if (!Number.isFinite(movedAt)) {
+    return 'movedAt is not a valid time';
+  }
   const myMovedAt =
     myValue.clock.movedAt === undefined ? -Infinity : Date.parse(myValue.clock.movedAt);
   if (movedAt > now + CLOCK_TOLERANCE_MS || movedAt < myMovedAt - CLOCK_TOLERANCE_MS) {

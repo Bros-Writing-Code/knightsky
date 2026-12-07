@@ -32,6 +32,28 @@ function setup() {
       cid: `mine-${++writes}`,
       value: { ...myRecord.value, pgn, fen: GameStatetoFEN(state), status: 'active' },
     })),
+    updateGame: vi.fn(async (myRecord, changes) => ({
+      uri: myRecord.uri,
+      cid: `mine-${++writes}`,
+      value: { ...myRecord.value, ...changes },
+    })),
+    offerDraw: vi.fn(async (myRecord, { pgn, state }) => ({
+      uri: myRecord.uri,
+      cid: `mine-${++writes}`,
+      value: { ...myRecord.value, pgn, fen: GameStatetoFEN(state), status: 'drawOffered' },
+    })),
+    acceptDraw: vi.fn(async (myRecord, { pgn, state }) => ({
+      uri: myRecord.uri,
+      cid: `mine-${++writes}`,
+      value: {
+        ...myRecord.value,
+        pgn,
+        fen: GameStatetoFEN(state),
+        status: 'ended',
+        termination: 'agreement',
+        result: 'draw',
+      },
+    })),
     reject: vi.fn(async () => ({ uri: uri(ALICE, 'app.knightsky.reject', '3kr'), cid: 'r' })),
   };
   const onChange = vi.fn();
@@ -163,8 +185,8 @@ describe('createOnlineGames', () => {
     expect(games.get(MY_URI).phase).toBe('waiting');
   });
 
-  it('shows the result when the opponent resigns', () => {
-    const { games, change } = accepted();
+  it('shows the result when the opponent resigns, and records it in my record', () => {
+    const { games, writer, change } = accepted();
     change(
       'opponentUpdated',
       myInvite(),
@@ -178,6 +200,42 @@ describe('createOnlineGames', () => {
       phase: 'ended',
       outcome: { termination: 'resignation', result: 'win' },
     });
+    expect(writer.updateGame).toHaveBeenCalledWith(
+      expect.objectContaining({ cid: 'mine-0' }),
+      expect.objectContaining({ status: 'ended', termination: 'resignation', result: 'win' }),
+    );
+  });
+
+  it('records my loss in my record when the opponent checkmates me', () => {
+    const { games, writer, change } = setup();
+    change(
+      'added',
+      myInvite('mine-1', { pgn: '1. f3 e5 2. g4' }),
+      bobRecord('bob-1', {
+        pgn: '1. f3 e5 2. g4 Qh4#',
+        status: 'ended',
+        termination: 'checkmate',
+        result: 'win',
+      }),
+    );
+    expect(games.get(MY_URI)).toMatchObject({
+      phase: 'ended',
+      outcome: { termination: 'checkmate', result: 'loss' },
+    });
+    expect(writer.postMove).toHaveBeenCalledWith(
+      expect.objectContaining({ cid: 'mine-1' }),
+      expect.objectContaining({ pgn: '1. f3 e5 2. g4 Qh4#' }),
+    );
+  });
+
+  it('does not write the end again when my record already has it', () => {
+    const { writer, change } = setup();
+    change(
+      'added',
+      myInvite('mine-1', { status: 'ended', termination: 'resignation', result: 'win' }),
+      bobRecord('bob-1', { status: 'ended', termination: 'resignation', result: 'loss' }),
+    );
+    expect(writer.updateGame).not.toHaveBeenCalled();
   });
 
   it('does not reject a record one move behind mine, as after a reload while waiting', () => {
@@ -249,6 +307,81 @@ describe('createOnlineGames', () => {
     const result = await games.sendInvite(ALICE, 'white');
     expect(result).toEqual({ ok: false, error: 'a game needs two different players' });
     expect(watcher.add).not.toHaveBeenCalled();
+  });
+
+  it('offers a draw with the agreed game, and only while the game goes on', async () => {
+    const { games, writer, change } = setup();
+    change('added', myInvite(), null);
+    expect(await games.offerDraw(MY_URI)).toEqual({
+      ok: false,
+      error: 'The game is not going on',
+    });
+    change('opponentUpdated', myInvite(), bobRecord('bob-0'));
+    await games.move(MY_URI, 'e2e4');
+    change(
+      'opponentUpdated',
+      myInvite('mine-1', { pgn: '1. e4' }),
+      bobRecord('bob-1', { pgn: '1. e4 e5' }),
+    );
+
+    expect(await games.offerDraw(MY_URI)).toEqual({ ok: true });
+    expect(writer.offerDraw).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ pgn: '1. e4 e5' }),
+    );
+  });
+
+  it('starts no second write while a draw offer is being saved, and offers only once', async () => {
+    const { games, writer } = accepted();
+    let finish;
+    writer.offerDraw.mockImplementationOnce(
+      (myRecord) =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              ...myRecord,
+              cid: 'mine-offer',
+              value: { ...myRecord.value, status: 'drawOffered' },
+            });
+        }),
+    );
+    const offering = games.offerDraw(MY_URI);
+    expect(games.get(MY_URI).phase).toBe('sending');
+    expect(await games.move(MY_URI, 'e2e4')).toEqual({ ok: false, error: 'It is not your move' });
+    expect(await games.offerDraw(MY_URI)).toEqual({
+      ok: false,
+      error: 'Still saving the last change',
+    });
+    finish();
+    expect(await offering).toEqual({ ok: true });
+
+    // My offer stands for this position, so offering again writes nothing.
+    expect(await games.offerDraw(MY_URI)).toEqual({ ok: true });
+    expect(writer.offerDraw).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts a standing draw offer, which ends the game as a draw', async () => {
+    const { games, writer, change } = accepted();
+    expect(await games.acceptDraw(MY_URI)).toEqual({
+      ok: false,
+      error: 'There is no draw offer to accept',
+    });
+    await games.move(MY_URI, 'e2e4');
+    change(
+      'opponentUpdated',
+      myInvite('mine-1', { pgn: '1. e4' }),
+      bobRecord('bob-1', { pgn: '1. e4 e5', status: 'drawOffered' }),
+    );
+
+    expect(await games.acceptDraw(MY_URI)).toEqual({ ok: true });
+    expect(writer.acceptDraw).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ pgn: '1. e4 e5' }),
+    );
+    expect(games.get(MY_URI)).toMatchObject({
+      phase: 'ended',
+      outcome: { termination: 'agreement', result: 'draw' },
+    });
   });
 
   it('passes add and stop through to watchGames', () => {

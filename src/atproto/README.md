@@ -302,6 +302,16 @@ See the [spec](../../docs/specs/multi-game-listener.md) for the design and its t
 
 When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecord` to `respondToOpponent()` in [respond.js](./respond.js) (#116, #118). It checks their record with the engine and returns one decision: `move` (show it; `end` is set if it ended the game, `drawOffered` if they offered a draw with it), `drawOffered`, `end` (write `fields` with `updateGame()`), `reject` (call `reject(opponentRecord, reason, message)`) or `none` (nothing new, including a record still one move behind mine while they haven't replied). It writes nothing itself.
 
+## Online Clock
+
+[clock.js](./clock.js) works out timed games' clocks from the `clock` in both game records, which hold only each player's latest move (#64). White's clock starts with White's first move; after that, the player to move's clock runs from the opponent's `movedAt`. Checks allow `CLOCK_TOLERANCE_MS` (2000 ms) for device clocks and network delay. See [ADR 0016](../../docs/adr/0016-online-clock-from-latest-move.md).
+
+| Function | What it does | Issue |
+| --- | --- | --- |
+| `clockState(myValue, theirValue, now)` | `{ white, black, running, flagged }`: milliseconds left, whose clock is ticking, and who has run out of time. `null` for an untimed game. Ignores `status`, so it can check a timeout claim. | #64, #178 |
+| `nextClock(myValue, theirValue, now)` | The `clock` to pass to `postMove()`: my time left plus the increment, with `movedAt` set to `now`. | #64 |
+| `clockError(before, after, myValue, now)` | Why the clock in the opponent's new move doesn't add up, or `null`. A non-null result is a reason to reject with `badClock`. | #64 |
+
 ## Friend Leaderboard
 
 [leaderboard.js](./leaderboard.js) ranks the signed-in player and their Bluesky mutuals (people they follow who follow them back) by Elo, for the leaderboard view (#74). It runs entirely in the browser: no backend. See [ADR 0015](../../docs/adr/0015-friend-leaderboard.md) for the design and its trade-offs.

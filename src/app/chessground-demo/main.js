@@ -636,10 +636,8 @@ function undoMove() {
   resignConfirm.reset();
   gameOver = false;
   // Both clocks go back to their times before the undone moves (#138), then mine runs again.
-  const [times] = clockHistory.splice(clockHistory.length - plies);
-  if (times) {
-    clock.restore(times);
-  }
+  // clockHistory has one entry per move played here, and undoPlies() never goes past them.
+  clock.restore(clockHistory.splice(clockHistory.length - plies)[0]);
   clock.start(humanColor);
   syncBoard();
   renderStatus();

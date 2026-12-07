@@ -28,7 +28,7 @@ function play(game, moves) {
 }
 
 /** A new game with these moves played. */
-const gameAfter = (moves, fen) => play(createGame(fen), moves);
+const gameAfter = (moves) => play(createGame(), moves);
 
 /** What the page shows: material, opening and the PGN the panel would copy. */
 function pageView(game) {

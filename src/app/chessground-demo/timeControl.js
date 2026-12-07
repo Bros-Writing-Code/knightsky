@@ -17,7 +17,7 @@ export const TIME_CONTROLS = Object.freeze([
   { id: 'none', label: 'No clock', initialSeconds: Infinity, incrementSeconds: 0 },
 ]);
 
-export const DEFAULT_TIME_CONTROL = '10+0';
+const DEFAULT_TIME_CONTROL = '10+0';
 const STORAGE_KEY = 'knightsky.timeControl';
 
 /**

@@ -48,4 +48,28 @@ describe('bot game', () => {
     expect(game.snapshot().pgn).toBe('');
     expect(game.snapshot().active).toBe(false);
   });
+
+  it('ends a game with the same words as the demo page (#210)', async () => {
+    getBotMove.mockResolvedValueOnce('e7e5').mockResolvedValueOnce('d8h4');
+    const game = createBotGame({ onChange: vi.fn(), onError: vi.fn(), onTick: vi.fn() });
+    game.start('white', 'easy');
+    game.move('f2f3');
+    await vi.waitFor(() => expect(game.snapshot().pgn).toBe('1. f3 e5'));
+    game.move('g2g4');
+    await vi.waitFor(() => expect(game.snapshot().active).toBe(false));
+    expect(game.snapshot().result).toBe('Checkmate. Black wins.');
+    expect(game.snapshot().end).toEqual({
+      winner: 'black',
+      result: 'Black wins',
+      reason: 'by checkmate',
+    });
+  });
+
+  it('says who won by resignation', () => {
+    const game = createBotGame({ onChange: vi.fn(), onError: vi.fn(), onTick: vi.fn() });
+    game.start('white', 'easy');
+    game.resign();
+    expect(game.snapshot().result).toBe('Black wins by resignation.');
+    expect(game.snapshot().end?.winner).toBe('black');
+  });
 });

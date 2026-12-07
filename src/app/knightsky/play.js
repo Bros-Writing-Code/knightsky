@@ -1,4 +1,12 @@
 import { opposite } from '../../shared/colors.js';
+import { RESIGN_ARMED, createAnnouncer, flipMessage, refusedMessage } from '../board/announcer.js';
+import { createConfirmButton } from '../board/confirmButton.js';
+import { createGameOverPanel, resultToken } from '../board/gameOver.js';
+import { alertKing } from '../board/kingAlert.js';
+import { createPromotionPicker } from '../board/promotion.js';
+import { browserSessionStorage } from '../board/sessionSetting.js';
+import { isShortcut } from '../board/shortcut.js';
+import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
 import { createBoard } from './board.js';
 import { createBotGame } from './botGame.js';
 import { renderMoveList } from './moveList.js';
@@ -11,11 +19,48 @@ let controller;
 let onlinePage;
 let gameVersion = 0;
 const dialog = el('promotion-dialog');
-const ground = createBoard(el('board'), {
+const boardElement = el('board');
+const ground = createBoard(boardElement, {
   viewOnly: false,
   onMove,
+  onSelect,
 });
-el('flip-board').addEventListener('click', () => ground.toggleOrientation());
+// The demo page's shared pieces (#210): sounds, announcements, the game-over panel, the promotion
+// picker over the board and the two-click Resign. Bot games use all of them; online games get
+// them in the next step.
+const sounds = createSoundPlayer({ storage: browserSessionStorage() });
+unlockOnGesture(sounds, document);
+const announcer = createAnnouncer(document.body);
+const gameOverPanel = createGameOverPanel();
+const promotionPicker = createPromotionPicker(boardElement);
+// Resigning takes two clicks (#154). Against the computer only; online Resign is #117/#175.
+const resignConfirm = isBot
+  ? createConfirmButton(document.getElementById('resign'), {
+      label: 'Resign',
+      confirmLabel: 'Confirm resign?',
+      onConfirm: () => {
+        gameVersion += 1;
+        promotionPicker.close();
+        controller.resign();
+      },
+      onArm: () => announcer.say(RESIGN_ARMED),
+    })
+  : { reset() {} };
+/** Moves already played a sound for, and whether the game-over panel was shown, this game. */
+let heard = 0;
+let shownEnd = false;
+
+function flipBoard() {
+  ground.toggleOrientation();
+  announcer.say(flipMessage(ground.state.orientation));
+}
+el('flip-board').setAttribute('aria-keyshortcuts', 'F');
+el('flip-board').addEventListener('click', flipBoard);
+document.addEventListener('keydown', (event) => {
+  if (isShortcut(event, 'f') && !el('flip-board').disabled) {
+    flipBoard();
+  }
+});
 
 function time(ms) {
   const seconds = Math.ceil(ms / 1000);
@@ -23,19 +68,22 @@ function time(ms) {
 }
 function render(state) {
   const { game, clock, active, thinking, humanColor, level, lastMove, pgn, result } = state;
-  if (!active && dialog.open) {
-    dialog.close();
+  if (!active) {
+    promotionPicker.close();
+    ground.cancelPremove();
   }
   ground.set({
     fen: game.fen(),
     turnColor: game.turn(),
     check: game.status().inCheck,
     lastMove,
-    movable: {
-      color: active && !thinking && game.turn() === humanColor ? humanColor : undefined,
-      dests: game.legalMoves(),
-    },
+    // My pieces stay movable on the computer's turn too, which queues a premove (#139).
+    movable: { color: active ? humanColor : undefined, dests: game.legalMoves() },
   });
+  playSounds(state);
+  if (active && !thinking && game.turn() === humanColor) {
+    ground.playPremove();
+  }
   el('game-status').textContent =
     result ||
     (thinking ? 'Computer is thinking…' : active ? 'Your move' : 'Choose settings to start.');
@@ -46,6 +94,58 @@ function render(state) {
   el('player-status').textContent = time(clock.remaining(humanColor));
   el('resign').disabled = !active;
   renderMoveList(el('move-list'), el('moves-empty'), pgn);
+  showGameOver(state);
+}
+
+/** One sound per new move, from its SAN, and the end sound when the game ends without one. */
+function playSounds({ game, active, result }) {
+  const played = game.moves().length;
+  if (played > heard) {
+    sounds.play(soundForMove({ san: game.lastSan() ?? '', gameOver: !active && Boolean(result) }));
+  } else if (!active && result && !shownEnd) {
+    sounds.play('end');
+  }
+  heard = played;
+}
+
+/** The game-over panel (#150) once per game: result, reason, Rematch and Copy PGN. */
+function showGameOver({ game, active, end, humanColor, level }) {
+  if (active || !end || shownEnd) {
+    return;
+  }
+  shownEnd = true;
+  const bot = `Computer (${el('bot-level').selectedOptions[0]?.textContent ?? level})`;
+  const players =
+    humanColor === 'white' ? { white: 'You', black: bot } : { white: bot, black: 'You' };
+  gameOverPanel.show({
+    result: end.result,
+    reason: end.reason,
+    pgn: game.pgn(resultToken(end.winner), players),
+    onRematch: () => startGame(opposite(humanColor), level),
+  });
+}
+
+/** Picking up a piece that can't move blinks my king and says why (#148). */
+function onSelect(square) {
+  const state = controller?.snapshot();
+  if (!state?.active || state.thinking || state.game.turn() !== state.humanColor) {
+    return;
+  }
+  if (ground.state.pieces.get(square)?.color !== state.humanColor) {
+    return;
+  }
+  const reason = state.game.whyNoMoves(square);
+  if (!reason) {
+    return;
+  }
+  const king = [...ground.state.pieces].find(
+    ([, piece]) => piece.role === 'king' && piece.color === state.humanColor,
+  );
+  if (king) {
+    alertKing(boardElement, king[0], ground.state.orientation);
+  }
+  sounds.play('refused');
+  announcer.say(refusedMessage(reason));
 }
 async function onMove(from, to) {
   if (!isBot) {
@@ -60,17 +160,38 @@ async function onMove(from, to) {
   let promotion = '';
   if (state.game.isPromotion(from, to)) {
     const version = gameVersion;
-    dialog.returnValue = '';
-    promotion = await new Promise((resolve) => {
-      dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true });
-      dialog.showModal();
+    el('flip-board').disabled = true; // the picker is drawn for this orientation
+    const choice = await promotionPicker.ask({
+      square: to,
+      color: state.humanColor,
+      orientation: ground.state.orientation,
     });
-    if (!promotion || version !== gameVersion || !controller.snapshot().active) {
+    el('flip-board').disabled = false;
+    if (!choice || version !== gameVersion || !controller.snapshot().active) {
       render(controller.snapshot());
       return;
     }
+    promotion = choice;
   }
+  resignConfirm.reset(); // my own move cancels a half-armed Resign
   controller.move(from + to + promotion);
+}
+
+/** Starts a game against the computer (also Rematch: same level, colors swapped). */
+function startGame(color, level) {
+  gameVersion += 1;
+  promotionPicker.close();
+  gameOverPanel.close();
+  resignConfirm.reset();
+  ground.cancelPremove();
+  heard = 0;
+  shownEnd = false;
+  el('bot-color').value = color;
+  el('bot-level').value = level;
+  ground.set({ orientation: color });
+  el('bot-setup').hidden = true;
+  el('new-game').hidden = false;
+  controller.start(color, level);
 }
 if (isBot) {
   el('opponent-avatar-placeholder').hidden = true;
@@ -90,26 +211,17 @@ if (isBot) {
       el('game-status').textContent = message;
     },
   });
-  el('start-game').addEventListener('click', () => {
-    gameVersion += 1;
-    dialog.close();
-    const color = el('bot-color').value;
-    ground.set({ orientation: color });
-    el('bot-setup').hidden = true;
-    el('new-game').hidden = false;
-    controller.start(color, el('bot-level').value);
-  });
-  el('resign').addEventListener('click', () => {
-    gameVersion += 1;
-    dialog.close();
-    controller.resign();
-  });
+  ground.set({ premovable: { enabled: true } });
+  el('start-game').addEventListener('click', () =>
+    startGame(el('bot-color').value, el('bot-level').value),
+  );
   el('new-game').addEventListener('click', () => {
     if (controller.snapshot().active && !window.confirm('End this game and start a new one?')) {
       return;
     }
     gameVersion += 1;
-    dialog.close();
+    promotionPicker.close();
+    resignConfirm.reset();
     if (controller.snapshot().active) {
       controller.resign();
     }

@@ -4,22 +4,27 @@ import { appendMove } from '../../engine/index.js';
 import { parseUci } from '../board/uci.js';
 import { createClock } from '../chessground-demo/clock.js';
 import { createGame } from '../chessground-demo/game.js';
-
-const opponent = (color) => (color === 'white' ? 'Black' : 'White');
+import { describeEnd, statusLine } from '../chessground-demo/gameEnd.js';
 
 function snapshot(ctx) {
-  const { game, clock, active, thinking, humanColor, level, lastMove, pgn, result } = ctx;
-  return { game, clock, active, thinking, humanColor, level, lastMove, pgn, result };
+  const { game, clock, active, thinking, humanColor, level, lastMove, pgn, result, end } = ctx;
+  return { game, clock, active, thinking, humanColor, level, lastMove, pgn, result, end };
 }
 
 function notify(ctx) {
   ctx.onChange(snapshot(ctx));
 }
 
-function finish(ctx, message) {
+/**
+ * Ends the game. The result comes from the shared describeEnd() (#210), the same words as the
+ * demo page and its game-over panel; `message` overrides it for an ending that isn't a result.
+ */
+function finish(ctx, message = '') {
   ctx.active = false;
   ctx.thinking = false;
-  ctx.result = message;
+  const { timeLoser, resignedColor, game } = ctx;
+  ctx.end = message ? null : describeEnd({ timeLoser, resignedColor, status: game.status() });
+  ctx.result = message || statusLine(ctx.end, game.turn(), game.status());
   ctx.clock.stop();
   notify(ctx);
 }
@@ -27,7 +32,8 @@ function finish(ctx, message) {
 function checkTime(ctx) {
   const flagged = ctx.clock.flagged();
   if (ctx.active && flagged) {
-    finish(ctx, `${opponent(flagged)} wins on time.`);
+    ctx.timeLoser = flagged;
+    finish(ctx);
     return true;
   }
   return false;
@@ -46,14 +52,8 @@ function play(ctx, uci) {
   ctx.pgn = next.value.pgn;
   const { from, to } = parseUci(uci);
   ctx.lastMove = [from, to];
-  const status = ctx.game.status();
-  if (status.status !== 'active') {
-    finish(
-      ctx,
-      status.status === 'checkmate'
-        ? `Checkmate. ${status.winner} wins.`
-        : `Draw${status.drawReason ? `: ${status.drawReason}` : ''}.`,
-    );
+  if (ctx.game.status().status !== 'active') {
+    finish(ctx);
     return;
   }
   ctx.clock.start(ctx.game.turn());
@@ -94,6 +94,9 @@ function start(ctx, color, level) {
     pgn: '',
     lastMove: undefined,
     result: '',
+    end: null,
+    timeLoser: null,
+    resignedColor: null,
   });
   ctx.clock.reset();
   notify(ctx);
@@ -119,6 +122,12 @@ export function createBotGame({ onChange, onError, onTick }) {
     lastMove: undefined,
     pgn: '',
     result: '',
+    /** @type {import('../chessground-demo/gameEnd.js').GameEnd | null} How it ended, for the panel. */
+    end: null,
+    /** @type {'white' | 'black' | null} */
+    timeLoser: null,
+    /** @type {string | null} */
+    resignedColor: null,
   };
   return {
     start: (color, level) => start(ctx, color, level),
@@ -130,7 +139,8 @@ export function createBotGame({ onChange, onError, onTick }) {
     resign() {
       if (ctx.active) {
         ctx.generation += 1;
-        finish(ctx, `${opponent(ctx.humanColor)} wins by resignation.`);
+        ctx.resignedColor = ctx.humanColor;
+        finish(ctx);
       }
     },
     tick() {

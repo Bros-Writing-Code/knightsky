@@ -25,6 +25,29 @@ describe('whyNoMoves', () => {
     expect(whyNoMoves(state, at('a1'))).toBe('check');
   });
 
+  it("says 'check' for a blocked piece when its side is in check", () => {
+    // White in check from the bishop on b4; the rook on a1 is boxed in by its own pawns and knight.
+    const state = createGame('4k3/8/8/8/1b6/8/PP6/RN2K3 w - - 0 1');
+    expect(whyNoMoves(state, at('a1'))).toBe('check');
+    // #192's example: Black in check from the queen on f7; the bishop on c8 is boxed in.
+    const qf7 = createGame('r1bqkbnr/pppp1Qpp/2n5/4p3/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 0 3');
+    expect(whyNoMoves(qf7, at('c8'))).toBe('check');
+  });
+
+  it('is null for a king out of check with nowhere safe to go', () => {
+    // The king on h1 can't move (the rooks cover g1, g2 and h2), but it isn't pinned.
+    const state = createGame('2k3r1/8/8/8/8/P7/1r6/7K w - - 0 1');
+    expect(whyNoMoves(state, at('h1'))).toBeNull();
+    // #192's example: the king on a1 is boxed in by the rooks on b8 and h2.
+    expect(whyNoMoves(createGame('1r2k3/8/8/8/8/4P3/7r/K7 w - - 0 1'), at('a1'))).toBeNull();
+  });
+
+  it('is null for a pinned piece that can still move along the pin', () => {
+    // The rook on e2 is pinned to the king on e1 by the rook on e8, but can move up the e-file.
+    const state = createGame('4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1');
+    expect(whyNoMoves(state, at('e2'))).toBeNull();
+  });
+
   it('is null for a piece that can answer the check', () => {
     // The rook on a5 can block on e5.
     const state = createGame('4r1k1/8/8/R7/8/8/8/4K3 w - - 0 1');

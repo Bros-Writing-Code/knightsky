@@ -5,9 +5,13 @@
  *
  * To add a scenario, play its moves with `play()` and check what the page would show.
  */
-import { describe, expect, it } from 'vitest';
-import book from '../../../engine/data/openings.json';
-import { GameStatetoFEN, openingAfterMoves, replayPGN } from '../../../engine/index.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  GameStatetoFEN,
+  loadOpeningBook,
+  openingAfterMoves,
+  replayPGN,
+} from '../../../engine/index.js';
 import { resultToken } from '../../board/gameOver.js';
 import { capturedSummary } from '../../board/material.js';
 import { createClock } from '../clock.js';
@@ -28,7 +32,14 @@ function play(game, moves) {
 }
 
 /** A new game with these moves played. */
-const gameAfter = (moves, fen) => play(createGame(fen), moves);
+const gameAfter = (moves) => play(createGame(), moves);
+
+/** @type {import('../../../engine/openings.js').OpeningBook} */
+let book;
+// Through the engine's public API, as the page loads it (#195).
+beforeAll(async () => {
+  book = await loadOpeningBook();
+});
 
 /** What the page shows: material, opening and the PGN the panel would copy. */
 function pageView(game) {
@@ -117,26 +128,34 @@ describe('bot page game logic, end to end', () => {
     expect([...game.legalMoves()]).toEqual([['e8', ['f7']]]);
   });
 
-  it('a 3+2 clock adds the increment after each move, and not after an undo', () => {
+  it('a 3+2 clock adds the increment after every move, and undo puts both clocks back', () => {
     let now = 0;
     const clock = createClock({ ...timeControl('3+2'), now: () => now });
     const game = createGame();
-    // Each side thinks 5 s per move: start the next side's clock after every move, like play().
+    // Each side thinks 5 s per move; the clock first runs once White has moved, like play(),
+    // which gives the game both clocks before each move (#194).
     for (const uci of ['e2e4', 'e7e5', 'g1f3', 'b8c6']) {
-      now += 5000;
-      game.move(uci);
+      if (game.moves().length > 0) {
+        now += 5000;
+      }
+      game.move(uci, clock.snapshot());
       clock.start(game.turn());
     }
-    // White's clock first ran from its second move: one move charged (-5 s, +2 s).
-    expect(clock.remaining('white')).toBe(180000 - 5000 + 2000);
-    // Black moved twice: -10 s, +4 s.
+    // White: +2 s for each of its two moves, -5 s for the second (the first was before the clock ran).
+    expect(clock.remaining('white')).toBe(180000 + 2000 - 5000 + 2000);
+    // Black: two moves, -10 s, +4 s.
     expect(clock.remaining('black')).toBe(180000 - 10000 + 4000);
 
-    // Undo back to White's turn: the clock keeps time already used and adds nothing.
-    const whiteBefore = clock.remaining('white');
+    // White thinks a while, then undoes its move and Black's reply: back across a turn change.
+    now += 7000;
+    const before = /** @type {Record<'white' | 'black', number>} */ (game.clocksBefore(2));
     game.undo(2);
+    clock.restore(before);
     clock.start(game.turn());
-    expect(clock.remaining('white')).toBe(whiteBefore);
+    expect(game.turn()).toBe('white');
+    expect(clock.snapshot()).toEqual(before);
+    now += 1000; // and White's clock runs again from there
+    expect(clock.remaining('white')).toBe(before.white - 1000);
   });
 
   it('threefold repetition is a draw with the 1/2-1/2 result', () => {

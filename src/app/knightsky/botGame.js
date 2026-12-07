@@ -1,6 +1,7 @@
 // @ts-check
 import { createStockfishBot } from '../../bot/stockfish.js';
 import { appendMove } from '../../engine/index.js';
+import { parseUci } from '../board/uci.js';
 import { createClock } from '../chessground-demo/clock.js';
 import { createGame } from '../chessground-demo/game.js';
 
@@ -43,7 +44,8 @@ function play(ctx, uci) {
     return;
   }
   ctx.pgn = next.value.pgn;
-  ctx.lastMove = [uci.slice(0, 2), uci.slice(2, 4)];
+  const { from, to } = parseUci(uci);
+  ctx.lastMove = [from, to];
   const status = ctx.game.status();
   if (status.status !== 'active') {
     finish(

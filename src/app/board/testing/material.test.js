@@ -1,40 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { createGame, replayMoves } from '../../../engine/index.js';
-import { capturedSummary, materialSummary, renderMaterial } from '../material.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGame, materialCount, replayMoves } from '../../../engine/index.js';
+import { capturedSummary, renderMaterial } from '../material.js';
 
-describe('materialSummary', () => {
-  it('is level at the start', () => {
-    expect(materialSummary(createGame())).toEqual({
-      white: { pieces: '', plus: 0 },
-      black: { pieces: '', plus: 0 },
-    });
-  });
-
-  it('shows the side ahead with its extra pieces and lead', () => {
-    // 1. e4 d5 2. exd5: White is a pawn up.
-    const state = replayMoves(['e2e4', 'd7d5', 'e4d5']);
-    expect(state.ok).toBe(true);
-    expect(materialSummary(state.value)).toEqual({
-      white: { pieces: '♟', plus: 1 },
-      black: { pieces: '', plus: 0 },
-    });
-  });
-
-  it('lists the most valuable pieces first', () => {
-    // White: queen and pawn extra; Black: knight extra. White is up 9 + 1 - 3 = 7.
-    const state = createGame('4k3/8/8/8/8/8/1P6/Q3K2n w - - 0 1');
-    expect(materialSummary(state)).toEqual({
-      white: { pieces: '♛♟', plus: 7 },
-      black: { pieces: '♞', plus: 0 },
-    });
-  });
-
-  it('stays right after a promotion, where nothing was captured', () => {
-    // White promotes a pawn: one pawn fewer, one queen more, so White is 8 up, not "lost a pawn".
-    const after = replayMoves(['a7a8q'], '4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
-    expect(after.ok).toBe(true);
-    expect(materialSummary(after.value).white).toEqual({ pieces: '♛', plus: 9 });
-  });
+// The real materialCount, wrapped so a test can count the calls (#195).
+vi.mock('../../../engine/index.js', async (importOriginal) => {
+  const engine = await importOriginal();
+  return { ...engine, materialCount: vi.fn(engine.materialCount) };
 });
 
 /** Every state of a game, from the start (or `fen`) through each UCI move. */
@@ -49,6 +20,13 @@ function statesOf(ucis, fen) {
 }
 
 describe('capturedSummary', () => {
+  it('counts the material of each state once (#195)', () => {
+    const states = statesOf(['e2e4', 'd7d5', 'e4d5', 'd8d5']);
+    vi.mocked(materialCount).mockClear();
+    capturedSummary(states);
+    expect(materialCount).toHaveBeenCalledTimes(states.length);
+  });
+
   it('lists captures even when material is level', () => {
     // Each side takes a pawn: 1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nxe4.
     const states = statesOf(['e2e4', 'e7e5', 'g1f3', 'g8f6', 'f3e5', 'f6e4']);
@@ -88,28 +66,43 @@ describe('capturedSummary', () => {
 });
 
 describe('renderMaterial', () => {
-  const element = () => {
-    const attributes = new Map();
-    return {
-      textContent: '',
-      setAttribute: (name, value) => attributes.set(name, value),
-      removeAttribute: (name) => attributes.delete(name),
-      attributes,
-    };
-  };
-
-  it('shows the pieces and lead for the side ahead', () => {
-    const el = element();
-    renderMaterial(el, { pieces: '♛♟', plus: 7 });
-    expect(el.textContent).toBe('♛♟ +7');
-    expect(el.attributes.get('aria-label')).toBe('Up 7 in material');
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('shows only the pieces when not ahead, and clears an old label', () => {
-    const el = element();
-    renderMaterial(el, { pieces: '♟', plus: 3 });
-    renderMaterial(el, { pieces: '♞', plus: 0 });
-    expect(el.textContent).toBe('♞');
-    expect(el.attributes.has('aria-label')).toBe(false);
+  /** Renders into a stand-in element and gives back its two spans. */
+  function render(side) {
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const attributes = new Map();
+        return {
+          className: '',
+          textContent: '',
+          setAttribute: (name, value) => attributes.set(name, value),
+          attributes,
+        };
+      },
+    });
+    let children = [];
+    renderMaterial({ replaceChildren: (...nodes) => (children = nodes) }, side);
+    const [icons, words] = children;
+    return { icons, words };
+  }
+
+  it('shows the pieces and lead, hidden from screen readers', () => {
+    const { icons } = render({ pieces: '♛♟', plus: 7 });
+    expect(icons.textContent).toBe('♛♟ +7');
+    expect(icons.attributes.get('aria-hidden')).toBe('true');
+  });
+
+  it('reads the captured pieces and the lead together, in words (#196)', () => {
+    const { words } = render({ pieces: '♛♟', plus: 7 });
+    expect(words.className).toBe('visually-hidden');
+    expect(words.textContent).toBe('Captured: queen, pawn. Up 7.');
+    expect(render({ pieces: '♘♙♙', plus: 0 }).words.textContent).toBe('Captured: knight, 2 pawns.');
+  });
+
+  it('shows only the pieces when not ahead', () => {
+    expect(render({ pieces: '♞', plus: 0 }).icons.textContent).toBe('♞');
   });
 });

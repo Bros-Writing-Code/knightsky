@@ -1,0 +1,599 @@
+/* My games screen. Colours come from design/claude-design-artifacts/Home.dc.html. */
+:root {
+  --bg: #0f0b1a;
+  --panel: #181227;
+  --panel-raised: #201833;
+  --border: #2c2242;
+  --line: #1f1830;
+  --text: #eeeaf7;
+  --text-soft: #c6beda;
+  --muted: #a89dc0;
+  --accent: #a98bff;
+  --accent-soft: #d8ccff;
+  --accent-ink: #120a24;
+  --urgent: #ffb08a;
+  --sq-light: #e6e0f2;
+  --sq-dark: #7d6aae;
+  --sq-last-light: #f2e3a6;
+  --sq-last-dark: #c9b45e;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --display: 'Space Grotesk', system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 13px;
+}
+
+/* Header */
+.site-header {
+  border-bottom: 1px solid var(--line);
+}
+
+.site-header nav {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 14px 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  text-decoration: none;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.brand svg {
+  color: var(--accent);
+}
+
+.nav-links {
+  display: flex;
+  gap: 4px;
+}
+
+.nav-links a {
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: var(--text-soft);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.nav-links a[aria-current='page'] {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+.profile {
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+}
+
+.preview-note {
+  max-width: 1280px;
+  margin: 16px auto 0;
+  padding: 0 32px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Layout */
+main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 32px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--display);
+}
+
+h1 {
+  font-size: 32px;
+}
+
+h2 {
+  font-size: 24px;
+}
+
+h3 {
+  font-size: 18px;
+}
+
+.live-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--urgent);
+}
+
+.pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--urgent);
+}
+
+.live-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.live-carousel,
+.live-empty {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.live-empty {
+  justify-content: center;
+  padding: 32px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+}
+
+.live-empty p {
+  margin: 0;
+}
+
+/* Cards */
+.live-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.live-info {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.player-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+.player-row.you {
+  background: var(--panel-raised);
+}
+
+.player-row.to-move {
+  border-color: var(--accent);
+}
+
+.player-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.player-text span {
+  color: var(--muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.you-avatar {
+  background: #4b3a8a;
+}
+
+.clock {
+  font-family: var(--mono);
+  font-size: 22px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.clock.running {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.button {
+  display: inline-flex;
+  justify-content: center;
+  padding: 12px 18px;
+  border-radius: 10px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.button.primary:hover {
+  background: var(--accent-soft);
+}
+
+.start-card {
+  flex: 1 1 240px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.start-card h3,
+.start-card p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.start-option {
+  display: flex;
+  align-items: center;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.start-option:hover {
+  border-color: var(--accent);
+}
+
+/* Mini boards */
+.mini-board {
+  /* Lets the squares size their glyphs from the board's width (cqi). */
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  border-radius: 8px;
+  overflow: hidden;
+  flex: none;
+  user-select: none;
+}
+
+.mini-board.large {
+  width: min(320px, 100%);
+}
+
+.mini-board.small {
+  width: 100%;
+}
+
+.sq {
+  aspect-ratio: 1;
+  /* A square is 12.5cqi wide; this keeps the glyph at about three quarters of it. */
+  font-size: 9.5cqi;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.sq.light {
+  background: var(--sq-light);
+}
+
+.sq.dark {
+  background: var(--sq-dark);
+}
+
+.sq.light.last {
+  background: var(--sq-last-light);
+}
+
+.sq.dark.last {
+  background: var(--sq-last-dark);
+}
+
+.white-piece {
+  color: #fff;
+  text-shadow:
+    0 0 1px #111827,
+    0 0 1px #111827,
+    0 1px 0 #111827;
+}
+
+.black-piece {
+  color: #111827;
+}
+
+/* Correspondence */
+.corr-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  /* myGames.js counts how many cards of at least this width fit, and sets --corr-columns. */
+  --corr-min-card: 200px;
+  display: grid;
+  /* Fixed column count, so a short last page keeps the same card width instead of stretching. */
+  grid-template-columns: repeat(var(--corr-columns, 5), minmax(0, 1fr));
+  gap: 16px;
+}
+
+.corr-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.corr-card:hover {
+  border-color: var(--accent);
+}
+
+.corr-card .player-row {
+  padding: 0;
+}
+
+.corr-card.urgent {
+  border-color: var(--urgent);
+}
+
+.corr-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--line);
+  color: var(--text-soft);
+}
+
+.badge.mine {
+  background: #352663;
+  color: var(--accent-soft);
+}
+
+.time-left {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.urgent .time-left {
+  color: var(--urgent);
+  font-weight: 600;
+}
+
+/* Carousel controls */
+.carousel-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.carousel-controls[hidden] {
+  display: none;
+}
+
+.icon-button {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  border-color: var(--accent);
+}
+
+.dots {
+  display: flex;
+  gap: 2px;
+}
+
+.dot {
+  min-width: 24px;
+  height: 44px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.dot span {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #6e6285;
+  transition: width 0.2s;
+}
+
+.dot[aria-current='true'] span {
+  width: 22px;
+  background: var(--accent);
+}
+
+.pos {
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot span {
+    transition: none;
+  }
+}
+
+/* Phone */
+@media (max-width: 600px) {
+  .site-header nav,
+  main,
+  .preview-note {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .site-header nav {
+    gap: 12px;
+  }
+
+  .nav-links a {
+    padding: 10px;
+  }
+
+  main {
+    gap: 32px;
+  }
+
+  h1 {
+    font-size: 28px;
+  }
+
+  .live-card {
+    padding: 14px;
+    gap: 16px;
+  }
+
+  .mini-board.large {
+    width: 100%;
+  }
+
+  /* Smaller cards, so a phone shows two per page rather than one. */
+  .corr-list {
+    --corr-min-card: 150px;
+    gap: 10px;
+  }
+
+  .corr-card {
+    padding: 10px;
+    gap: 10px;
+  }
+}
+
+/* Narrow phones: keep the logo, hide its wordmark visually so the nav fits on one line. */
+@media (max-width: 380px) {
+  .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

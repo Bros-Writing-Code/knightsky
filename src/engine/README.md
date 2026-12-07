@@ -65,6 +65,7 @@ const { status, winner } = getGameStatus(state);           // 'active' | 'checkm
 | `applyMove(state, uci)` | `Result<GameState>` (see `gameState` above) |
 | `replayMoves(ucis, startFen = START_FEN)` | `Result<GameState>`; the error names the failing move |
 | `isInCheck(state)` | `boolean` |
+| `whyNoMoves(state, square)` | `'check' \| 'pinned' \| null`: why the side to move's piece has no legal moves, for UI feedback. `'check'` while its side is in check, `'pinned'` if every move would expose the king; `null` if it can move, is just blocked out of check, is a king out of check, or the game is over |
 | `getGameStatus(state)` | `{ status, winner, drawReason }` |
 | `materialCount(state)` | `{ white, black, ahead, difference }`: piece counts per side (kings excluded), the pieces each side has more of than the other, and White's material minus Black's (pawn 1, knight/bishop 3, rook 5, queen 9). Current board only, not a list of captures (wrong after promotions); show `ahead` for a lichess-style material display |
 | `GameStatetoFEN(state)` | FEN string (to load a FEN, use `createGame(fen)`) |
@@ -72,6 +73,7 @@ const { status, winner } = getGameStatus(state);           // 'active' | 'checkm
 | `toSAN(state, uci)` | SAN string, e.g. `'Nf3'`, `'exd6'`, `'O-O'`, `'e8=Q+'`, `'Qh4#'`; throws on an illegal move |
 | `fromSAN(state, san)` | `Result<string>` with the UCI move; accepts `+`/`#`/`!?`, `0-0`, and `e8Q` without `=` |
 | `replayPGN(pgn)` | `Result<GameState>` from the standard start; `''` is a game with no moves; the error names the failing move |
+| `formatPGN(sans)` | PGN movetext for SAN moves from the standard start, e.g. `['e4', 'e5']` → `'1. e4 e5'`; no tags and no result, the same canonical style `appendMove` writes |
 | `appendMove(pgn, uci)` | `Result<{ pgn, state }>`: checks the whole PGN, adds the move, returns canonical PGN and the new state |
 | `nextMove(oldPgn, newPgn)` | `Result<{ uci, san, color, state }>`: checks the new PGN is the old one plus exactly one legal move. Errors also carry a `code`: `INVALID_PREVIOUS`, `GAME_OVER`, `INVALID_PGN`, `CHANGED_MOVE`, `NO_NEW_MOVE` or `TOO_MANY_MOVES` |
 | `printBoard(state.board)` | ASCII board (debug only) |

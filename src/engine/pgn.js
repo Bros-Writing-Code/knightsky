@@ -390,7 +390,7 @@ function checkNotFinished(result) {
  * @param {string[]} sans
  * @returns {string}
  */
-function formatPGN(sans) {
+export function formatPGN(sans) {
   return sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(' ');
 }
 

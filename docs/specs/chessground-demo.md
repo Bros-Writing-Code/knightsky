@@ -177,21 +177,21 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 **Undo (bot mode):** takes back the person's last move and the bot's reply, so it is the person's turn again (only the person's move if the bot is still thinking). It never goes back past the person's first move, and isn't offered after a resignation or a loss on time. Both clocks go back to their times before the undone moves.
 
-**Bot Elo:** the Bot Elo button plays Stockfish at the slider's Elo, shown as approximate ("vs Stockfish ≈1800") because it isn't on the lichess or chess.com scale. Moving the slider during a Bot Elo game starts a new game at the new strength. The choice is kept for the browser session.
+**Bot Elo:** the Bot Elo button plays Stockfish at the slider's Elo, shown as approximate ("vs Stockfish ≈1800") because it isn't on the lichess or chess.com scale. A new Elo applies to the next game, or at once before the first move; it no longer restarts a game in progress. The choice is kept for the browser session.
 
-**Can't-move feedback:** picking up a piece that can't move because the king is in check or the piece is pinned blinks the king's square red and gives the board a small shake (no shake with reduced motion). The engine's `whyNoMoves()` tells a pinned piece from one that is just blocked.
+**Can't-move feedback:** picking up a piece that can't move because the king is in check or the piece is pinned blinks the king's square red and gives the board a small shake (no shake with reduced motion). The engine's `whyNoMoves()` tells a pinned piece from one that is just blocked. A pinned piece that can still move along the pin line does not blink.
 
-**Sounds:** move, capture, check, castle, promotion, game end and low time (once per side under 10 s), as short Web Audio tones. The Sound button mutes them for the session.
+**Sounds:** move, capture, check, castle, promotion, game end and low time (once per side under 10 s, and again if an undo takes the clock back above 10 s; against the bot only my clock beeps), as short Web Audio tones. The Sound button mutes them for the session.
 
-**Game over:** a panel over the board gives the result and reason, with Rematch (same mode and bot strength, colors swapped), Copy PGN and Close (or Esc).
+**Game over:** a panel over the board gives the result and reason, with Rematch (same mode and bot strength, colors swapped; in Player vs Player, Rematch is the same as New game), Copy PGN and Close (or Esc).
 
 **Flip board:** the button or the F key turns the board; each player's row (name, clock, material) follows its side, and a selected piece stays selected. Playing Black against the bot now also puts Black's row at the bottom.
 
-**Hint (bot mode):** on my turn, Hint shows Stockfish's best move (full strength, 0.5 s) as a blue arrow, cleared on the next move. The button counts hints used.
+**Hint (bot mode):** on my turn, Hint shows Stockfish's best move (full strength, 0.5 s) as a blue arrow, which clears after my move, an undo, a new game or the end of the game. The button counts hints used.
 
-**Time control:** 1+0, 3+0, 3+2, 5+0, 10+0 (default), 15+10 or no clock, remembered for the session. The side that just moved gets the increment. Changing it starts a new game.
+**Time control:** 1+0, 3+0, 3+2, 5+0, 10+0 (default), 15+10 or no clock, remembered for the session. The side that just moved gets the increment. A change applies to the next game, or at once before the first move; it no longer restarts a game in progress.
 
-**Resign** takes two clicks: the first shows "Confirm resign?" for 3 seconds, and a move cancels it.
+**Resign** takes two clicks: the first shows "Confirm resign?" for 3 seconds, and my own move cancels it (the bot's reply doesn't).
 
 **Shared board features** in `src/app/board/`, so the online Play screen can reuse them: `material.js` (the pieces each side captured and "+N" for the side ahead), `coordinates.js` (chess.com-style coordinates; Chessground's own are turned off), and `promotion.js`. The opening name comes from the engine's `openingAfterMoves()`, with the opening book loaded after the board so it isn't part of the first page load.
 
@@ -279,7 +279,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Can't-move feedback: after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn blinks Black's king red.
 - [ ] Sounds: moves, captures and check each make a sound; Sound off silences them.
 - [ ] Game over: after Fool's Mate the panel says `Black wins / by checkmate`; Copy PGN gives the Seven Tag Roster (Event, Site `KnightSky`, Date, Round `-`, White, Black, Result), then `1. f3 e5 2. g4 Qh4# 0-1`; Rematch starts a new game.
-- [ ] Flip: F turns the board and swaps the Black and White rows.
+- [ ] Flip: F turns the board, swaps the Black and White rows, and keeps the selection.
 - [ ] Hint against the bot: Hint shows a blue arrow, which goes away after my move.
 - [ ] Time control: with 3+2, each move adds 2 seconds to the side that moved; No clock hides the clocks.
 - [ ] Resign: one click shows `Confirm resign?`; a second click within 3 seconds resigns.

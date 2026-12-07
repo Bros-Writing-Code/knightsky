@@ -47,7 +47,7 @@ ADRs 0002, 0003 and 0005 settled the board, the functional style and `applyMove`
 | Input                                                                  | Behaviour                          | Functions                                                                     |
 | :--------------------------------------------------------------------- | :--------------------------------- | :---------------------------------------------------------------------------- |
 | A move, SAN, PGN or record from a player or the network                | Returns a `Result`, never throws   | `applyMove`, `replayMoves`, `fromSAN`, `replayPGN`, `appendMove`, `nextMove` |
-| A yes/no question                                                      | Returns `true`/`false` or `[]`     | `isValidMove`, `legalMoves`, `legalMovesFrom`                                 |
+| A yes/no question                                                      | Returns `true`/`false`, `[]` or `null` | `isValidMove`, `legalMoves`, `legalMovesFrom`, `whyNoMoves`               |
 | A value our own code got wrong (off-board square, malformed UCI, a move that should already be known legal) | Throws an `Error` | `getPiece`, `UCItoMove`, `toSAN` |
 | A position our own code supplies                                       | Throws an `Error`                  | `createGame(fen)`                                                             |
 

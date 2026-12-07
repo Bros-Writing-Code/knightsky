@@ -26,7 +26,7 @@ The listener's copy of my record lags behind my own writes: it only changes when
 
 - `src/app/online/onlineGames.js` is the store. It wraps `watchGames` and the record writer and gives the UI one `OnlineGame` view per game.
 - The store judges each new opponent version with `respondToOpponent(entry.mine, record)`, passing its own copy of my record rather than the listener's. It does not judge anything itself.
-- Before judging, it skips a record still one move behind mine that does not claim an end. That is the normal state while the opponent hasn't answered my latest move (for example after a reload), and any draw offer in it was declined by that move. `respondToOpponent` would reject it as `badPrev`.
+- A record still one move behind mine that does not claim an end is the normal state while the opponent hasn't answered my latest move (for example after a reload), and any draw offer in it was declined by that move. `respondToOpponent` returns `none` for it.
 - The store keeps its own copy of my latest record. Record writes resolve the full new record (`{ uri, cid, value }`). A move shows at once and is taken back if the write fails. A snapshot is only taken as a change to my record if its CID was never seen before (a write from another tab).
 - Each bad opponent version gets one reject record per session. A record naming another player is reported, not rejected, because it is not part of this game.
 - If my current version is rejected, the board goes back to the opponent's position, so the player moves again and the next write replaces the bad move.

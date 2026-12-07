@@ -382,20 +382,25 @@ if (isBot) {
   el('start-game').addEventListener('click', () =>
     startGame(el('bot-color').value, el('bot-level').value),
   );
-  el('new-game').addEventListener('click', () => {
-    if (controller.snapshot().active && !window.confirm('End this game and start a new one?')) {
-      return;
-    }
-    gameVersion += 1;
-    promotionPicker.close();
-    resignConfirm.reset();
-    premoves.clear();
-    if (controller.snapshot().active) {
-      controller.resign();
-    }
-    el('bot-setup').hidden = false;
-    el('new-game').hidden = true;
-    el('game-status').textContent = 'Choose settings to start.';
+  // New game takes two clicks while a game is on, like Resign (#154), instead of the browser's
+  // own confirm box; with no game on, one click.
+  createConfirmButton(el('new-game'), {
+    label: 'New game',
+    confirmLabel: 'End game?',
+    needsConfirm: () => controller.snapshot().active,
+    onArm: () => announcer.say('Click New game again to end this game.'),
+    onConfirm: () => {
+      gameVersion += 1;
+      promotionPicker.close();
+      resignConfirm.reset();
+      premoves.clear();
+      if (controller.snapshot().active) {
+        controller.resign();
+      }
+      el('bot-setup').hidden = false;
+      el('new-game').hidden = true;
+      el('game-status').textContent = 'Choose settings to start.';
+    },
   });
   setInterval(() => controller.tick(), 100);
 } else {

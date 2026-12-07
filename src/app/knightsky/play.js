@@ -193,6 +193,7 @@ function renderExtras({ game, active, thinking, humanColor }) {
   renderMaterial(el('opponent-material'), summary[opposite(humanColor)]);
   const opening = openingBook && openingAfterMoves(game.moves(), openingBook);
   el('game-opening').textContent = opening ? `${opening.eco} · ${opening.name}` : '';
+  el('game-opening').hidden = !opening; // no empty strip once out of the book
 }
 
 /** Shows the computer's best move as a blue arrow (#152), and says it for screen readers. */

@@ -76,10 +76,11 @@ const START = /** @type {Position} */ ({
  *   writer: Writer,
  *   onChange: (gameId: string, kind: 'moved' | 'updated') => void,
  *   onError: (gameId: string | null, error: CodedError) => void,
+ *   onReconnect?: () => void,
  *   watch?: typeof watchGames,
  * }} options `watch` is replaceable for tests.
  */
-export function createOnlineGames({ myDid, writer, onChange, onError, watch = watchGames }) {
+export function createOnlineGames({ myDid, writer, onChange, onError, onReconnect, watch }) {
   /** @type {Map<string, Entry>} */
   const entries = new Map();
   /**
@@ -89,7 +90,7 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
   const myCids = new Set();
   let stopped = false;
 
-  const watcher = watch({ myDid, onChange: handleChange, onError });
+  const watcher = (watch ?? watchGames)({ myDid, onChange: handleChange, onError, onReconnect });
   /** @type {Store} */
   const store = { entries, myCids, writer, onChange, isStopped: () => stopped };
 

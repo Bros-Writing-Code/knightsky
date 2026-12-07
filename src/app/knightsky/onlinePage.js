@@ -92,14 +92,22 @@ class OnlinePage {
     try {
       const display = onlineGameView(view);
       this.currentGame = display.game;
+      const next = this.takePremove(view);
       this.ground.set({
-        fen: this.currentGame.fen(),
+        // With queued premoves (#139) made on it, so they don't slide back and forth.
+        fen: this.premoves
+          ? this.premoves.fen(this.currentGame.fen(), next ? [next] : [])
+          : this.currentGame.fen(),
         turnColor: this.currentGame.turn(),
         check: this.currentGame.status().inCheck,
         lastMove: this.currentGame.lastMove(),
         movable: { color: this.movableColor(view, display), dests: this.currentGame.legalMoves() },
       });
-      this.playPremoves(view);
+      this.premoves?.drawArrows();
+      if (next) {
+        // After this render finishes, so the move isn't played in the middle of it.
+        setTimeout(() => void this.move(next.from, next.to, next.promotion), 0);
+      }
       el('game-status').textContent = display.status;
       renderMoveList(el('move-list'), el('moves-empty'), view.pgn);
       this.renderPlayers(view);
@@ -117,27 +125,19 @@ class OnlinePage {
   }
 
   /**
-   * Premoves (#139): on their turn the queued moves stay on the board; once their move lands,
-   * the first one plays if it's still legal, through move() like any online move. When the game
-   * can't be played on (ended, or a write in progress) the queue is dropped.
+   * Premoves (#139): once the opponent's move lands, the first queued move is taken to play if
+   * it's still legal (through move(), like any online move). On their turn the queue waits;
+   * when the game can't be played on (ended, or a write in progress) it is dropped.
    */
-  playPremoves(view) {
-    if (!this.premoves) {
-      return;
-    }
-    if (view.phase === 'theirTurn') {
-      this.premoves.redraw();
-      return;
+  takePremove(view) {
+    if (!this.premoves || view.phase === 'theirTurn') {
+      return null;
     }
     if (view.phase !== 'myTurn') {
       this.premoves.clear();
-      return;
+      return null;
     }
-    const next = this.premoves.next(this.currentGame);
-    if (next) {
-      // After this render finishes, so the move isn't played in the middle of it.
-      setTimeout(() => void this.move(next.from, next.to, next.promotion), 0);
-    }
+    return this.premoves.next(this.currentGame);
   }
 
   /** Draws the selected game again, e.g. after its queued premoves are dropped. */

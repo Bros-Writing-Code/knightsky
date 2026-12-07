@@ -227,7 +227,8 @@ describe('online Play screen', () => {
 
   describe('premoves (#139)', () => {
     const fakeQueue = (next = null) => ({
-      redraw: vi.fn(),
+      fen: vi.fn((fen) => fen),
+      drawArrows: vi.fn(),
       clear: vi.fn(),
       next: vi.fn(() => next),
       size: 0,
@@ -241,7 +242,8 @@ describe('online Play screen', () => {
       expect(ground.set).toHaveBeenLastCalledWith(
         expect.objectContaining({ movable: expect.objectContaining({ color: 'black' }) }),
       );
-      expect(premoves.redraw).toHaveBeenCalled();
+      expect(premoves.drawArrows).toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled(); // it waits for their move
     });
 
     it("plays the first queued premove once the opponent's move lands", async () => {

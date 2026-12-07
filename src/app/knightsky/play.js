@@ -78,19 +78,21 @@ function render(state) {
     promotionPicker.close();
     premoves.clear();
   }
+  // On my turn the first queued premove (#139) is taken now, so the board can show it as played.
+  const next = active && !thinking && game.turn() === humanColor ? premoves.next(game) : null;
   ground.set({
-    fen: game.fen(),
+    // The real position with the queued premoves made on it, so they don't slide back and forth.
+    fen: premoves.fen(game.fen(), next ? [next] : []),
     turnColor: game.turn(),
     check: game.status().inCheck,
     lastMove,
     // My pieces stay movable on the computer's turn too, which queues a premove (#139).
     movable: { color: active ? humanColor : undefined, dests: game.legalMoves() },
   });
+  premoves.drawArrows();
   playSounds(state);
-  if (active && !thinking && game.turn() === humanColor) {
-    playNextPremove(game);
-  } else if (active) {
-    premoves.redraw(); // the computer's turn: keep the queued moves on the board
+  if (next) {
+    playPremove(next);
   }
   el('game-status').textContent =
     result ||
@@ -105,12 +107,8 @@ function render(state) {
   showGameOver(state);
 }
 
-/** Plays the first queued premove once it's my turn, if it's still legal (#139). */
-function playNextPremove(game) {
-  const next = premoves.next(game);
-  if (!next) {
-    return;
-  }
+/** Plays a queued premove (#139) taken by premoves.next() once it was my turn. */
+function playPremove(next) {
   const version = gameVersion;
   // After this render finishes, so the move isn't played in the middle of it.
   setTimeout(() => {

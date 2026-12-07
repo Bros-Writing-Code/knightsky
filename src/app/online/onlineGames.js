@@ -10,7 +10,7 @@ import { codedError, asCodedError } from '../../atproto/pds.js';
 import { drawState, endFieldsFromOpponent, gameEndFields } from '../../atproto/records.js';
 import { respondToOpponent } from '../../atproto/respond.js';
 import { watchGames } from '../../atproto/watchGames.js';
-import { appendMove, nextMove, replayPGN } from '../../engine/index.js';
+import { appendMove, replayPGN } from '../../engine/index.js';
 
 /** The lexicon caps a reject message at 200 graphemes; engine errors quote untrusted SAN. */
 const MAX_MESSAGE_LENGTH = 200;
@@ -28,7 +28,7 @@ const START = /** @type {Position} */ ({
  * @typedef {import('../../atproto/records.js').RejectReason} RejectReason
  * @typedef {{ pgn: string, state: GameState }} Position
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
- *   'postMove' | 'reject'>} Writer
+ *   'postMove' | 'updateGame' | 'reject'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
  *   waiting: the invitation is not accepted yet; sending: my move is being written.
  * @typedef {{
@@ -190,12 +190,8 @@ function referee({ myDid, writer, onError }, entry, record) {
     onError(entry.gameId, codedError('InvalidRecord', message, { uri: record.uri }));
     return 'updated';
   }
-  // A record still one move behind mine is waiting for my latest move, not a bad history (a draw
-  // offer in it was declined by that move), so only an end claim in it is judged.
-  const behind = value.status !== 'ended' && nextMove(value.pgn, entry.mine.value.pgn).ok;
-  const response = behind
-    ? /** @type {const} */ ({ type: 'none' })
-    : respondToOpponent(entry.mine, record);
+  // respondToOpponent returns none for a record still one move behind mine (waiting for a reply).
+  const response = respondToOpponent(entry.mine, record);
   if (response.type === 'reject') {
     entry.refused = response.reason;
     writer
@@ -208,11 +204,33 @@ function referee({ myDid, writer, onError }, entry, record) {
   }
   entry.opponent = record;
   entry.refused = null;
+  if (response.type === 'end' || (response.type === 'move' && response.end)) {
+    writeEnd({ writer, onError }, entry, response);
+  }
   if (response.type !== 'move') {
     return 'updated';
   }
   entry.theirs = { pgn: response.pgn, state: response.state };
   return 'moved';
+}
+
+/**
+ * #118: the opponent's record ended the game (their mating move, a resignation or an accepted
+ * draw), so my record says so too. Both records then agree, and the game counts as confirmed.
+ *
+ * @param {{ writer: Writer, onError: (gameId: string, error: CodedError) => void }} ctx
+ * @param {Entry} entry
+ * @param {Extract<import('../../atproto/respond.js').Response, { type: 'move' | 'end' }>} response
+ */
+function writeEnd({ writer, onError }, entry, response) {
+  if (entry.mine.value.status === 'ended') {
+    return;
+  }
+  const write =
+    response.type === 'end'
+      ? writer.updateGame(entry.mine, response.fields)
+      : writer.postMove(entry.mine, { pgn: response.pgn, state: response.state });
+  write.catch((error) => onError(entry.gameId, asCodedError(error)));
 }
 
 /**

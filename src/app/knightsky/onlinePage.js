@@ -16,7 +16,8 @@ class OnlinePage {
     this.names = new Map();
     /** "gameId pgn" of the position where my draw offer stands; the opponent's move ends it. */
     this.offeredAt = '';
-    this.drawing = false;
+    /** The game whose draw offer or acceptance is being saved, so only its button waits. */
+    this.drawingId = '';
   }
 
   nameOf(did) {
@@ -122,7 +123,7 @@ class OnlinePage {
     const offered = playing && this.offeredAt === `${view.gameId} ${view.pgn}`;
     button.textContent =
       playing && view.drawOffered ? 'Accept draw' : offered ? 'Draw offered' : 'Offer draw';
-    button.disabled = !playing || this.drawing || (offered && !view.drawOffered);
+    button.disabled = !playing || this.drawingId === view.gameId || (offered && !view.drawOffered);
   }
 
   /** Offers a draw, or accepts the opponent's offer, in the selected game (#116). */
@@ -130,16 +131,18 @@ class OnlinePage {
     const id = this.selectedId;
     const source = this.store;
     const view = source?.get(id);
-    if (!view || this.drawing) {
+    if (!view || this.drawingId === id) {
       return;
     }
     const accepting = view.drawOffered;
-    this.drawing = true;
+    this.drawingId = id;
     this.renderDraw(view);
     const result = await (accepting ? source.acceptDraw(id) : source.offerDraw(id));
-    this.drawing = false;
+    if (this.drawingId === id) {
+      this.drawingId = '';
+    }
     if (source !== this.store || id !== this.selectedId) {
-      return;
+      return; // another game is shown now; its button never waited on this one
     }
     const latest = source.get(id);
     if (result.ok && !accepting && latest) {
@@ -248,7 +251,7 @@ class OnlinePage {
     });
     renderMoveList(el('move-list'), el('moves-empty'), '');
     this.offeredAt = '';
-    this.drawing = false;
+    this.drawingId = '';
     this.renderDraw(undefined);
     el('opponent-name').textContent = 'Opponent';
     el('opponent-detail').textContent = 'Waiting for a game';

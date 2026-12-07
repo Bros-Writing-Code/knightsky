@@ -274,6 +274,26 @@ describe('online Play screen', () => {
       expect(store.offerDraw).not.toHaveBeenCalled();
     });
 
+    it('keeps the draw button of another game usable while an offer is being saved', async () => {
+      const page = await mounted();
+      /** @type {(result: { ok: boolean }) => void} */
+      let finish = () => {};
+      store.offerDraw.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      views.set('game-a', view({ gameId: 'game-a', phase: 'theirTurn' }));
+      views.set('game-b', view({ gameId: 'game-b', phase: 'myTurn' }));
+      page.select('game-a');
+      await click(); // A's offer is still saving
+      expect(drawButton().disabled).toBe(true);
+      page.select('game-b');
+      expect(drawButton().disabled).toBe(false);
+      finish({ ok: true });
+      await vi.waitFor(() => expect(store.offerDraw).toHaveBeenCalledTimes(1));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(drawButton().textContent).toBe('Offer draw');
+      expect(drawButton().disabled).toBe(false); // still usable after A's offer settles
+    });
+
     it('is disabled before the game starts and after it ends', async () => {
       const page = await mounted();
       views.set('game-a', view({ phase: 'waiting' }));

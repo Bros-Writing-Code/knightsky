@@ -5,12 +5,16 @@
  * second click within a few seconds does the action. Shared by every board page.
  */
 
+import './confirmButton.css';
+
+/** How long the button waits for the second click. */
+const CONFIRM_MS = 3000;
+
 /**
  * @param {Pick<HTMLElement, 'textContent' | 'addEventListener' | 'classList'>} button
- * @param {{ label: string, confirmLabel: string, onConfirm: () => void, timeoutMs?: number }}
- *   options - `timeoutMs` (default 3000) is how long the button waits for the second click.
+ * @param {{ label: string, confirmLabel: string, onConfirm: () => void }} options
  */
-export function createConfirmButton(button, { label, confirmLabel, onConfirm, timeoutMs = 3000 }) {
+export function createConfirmButton(button, { label, confirmLabel, onConfirm }) {
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
 
@@ -31,14 +35,12 @@ export function createConfirmButton(button, { label, confirmLabel, onConfirm, ti
     }
     button.textContent = confirmLabel;
     button.classList.add('confirming');
-    timer = setTimeout(reset, timeoutMs);
+    timer = setTimeout(reset, CONFIRM_MS);
   });
   reset();
 
   return {
     /** Goes back to the first state, e.g. after a move or a new game. */
     reset,
-    /** @returns {boolean} Whether it's waiting for the second click. */
-    isArmed: () => timer !== null,
   };
 }

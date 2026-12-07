@@ -38,9 +38,11 @@ describe('createConfirmButton', () => {
     button.click();
     expect(onConfirm).not.toHaveBeenCalled();
     expect(button.textContent).toBe('Confirm resign?');
+    expect(button.classList.has('confirming')).toBe(true); // styled so it looks armed
     button.click();
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(button.textContent).toBe('Resign');
+    expect(button.classList.has('confirming')).toBe(false);
   });
 
   it('forgets the first click after 3 seconds', () => {
@@ -56,7 +58,7 @@ describe('createConfirmButton', () => {
     const { button, onConfirm, confirm } = setup();
     button.click();
     confirm.reset();
-    expect(confirm.isArmed()).toBe(false);
+    expect(button.textContent).toBe('Resign');
     button.click();
     expect(onConfirm).not.toHaveBeenCalled();
   });

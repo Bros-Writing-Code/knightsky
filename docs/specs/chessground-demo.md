@@ -18,12 +18,15 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Only legal moves allowed | Move list |
 | Clock | |
 | Status line | |
-| Choosing a promotion piece: queen, rook, bishop or knight | |
-| Player vs Player, or the bot at four levels (Easy, Medium, Hard, Max) | |
+| Choosing a promotion piece with a picker on the board, like lichess | |
+| Player vs Player, or the bot at four levels (Easy, Medium, Hard, Max) or any Elo from 1320 to 3190 | |
+| Captured pieces and material lead, readable coordinates and the opening name (#95) | |
+| Undo and premoves against the bot (#95) | |
+| Feedback when a piece can't move (check or pin), move sounds, a game-over panel with Rematch, flip board, hints against the bot, time control choice, two-click resign (#95) | |
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
 | Back to sign in link (sign in itself is on the root page) | |
-| Online games of the signed-in player (see [Online games](#online-games)) | Online clocks, draw and resign buttons (#64, #116, #117) |
+| Online games of the signed-in player (see [Online games](#online-games)) | Online clocks and draw buttons (#64, #116) |
 
 ## What the page looks like
 
@@ -105,10 +108,13 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `game.isPromotion(from, to)` | Whether moving from `from` to `to` is a pawn promotion |
 | `game.move(uci)` | Plays a move such as `e2e4` or `a7a8n`. Returns `{ ok: true, value: newFen }`, or `{ ok: false, error }` with the game unchanged |
 | `game.status()` | `{ status, winner, drawReason, inCheck }` |
+| `game.undo(plies)` | Takes back the last `plies` moves. Returns `false`, changing nothing, if fewer were played |
+| `game.moves()` / `game.lastMove()` | Every move played so far in UCI, and the last one |
+| `game.states()` | Every engine game state from the start to now, for the captured pieces in `src/app/board/material.js` |
 
 `status` and `drawReason` use the values already defined in `src/engine/types.js`. `winner` is `'white'`, `'black'`, or `null`.
 
-**Promotion:** chessground moves the pawn before telling us, so `main.js` asks `game.isPromotion(from, to)` first. If it is a promotion, a dialog asks for Queen, Rook, Bishop or Knight, and the move is sent with that letter, such as `a7b8n`. Cancel or Esc puts the pawn back and the same player moves again. The dialog closes if the game ends while it is open. The bot's moves keep Stockfish's promotion letter. A move sent with no letter still becomes a queen.
+**Promotion:** chessground moves the pawn before telling us, so `main.js` asks `game.isPromotion(from, to)` first. If it is a promotion, a column of pieces drops from the promotion square (queen, knight, rook, bishop, then ✕), and the move is sent with the chosen letter, such as `a7b8n`. ✕, Esc or a click elsewhere on the board puts the pawn back and the same player moves again. The picker closes if the game ends while it is open. It lives in `src/app/board/promotion.js` so the online Play screen can reuse it. The bot's moves keep Stockfish's promotion letter. A move sent with no letter still becomes a queen.
 
 **The game stays in memory** inside the adapter, rather than being rebuilt from a FEN each time. Threefold repetition needs earlier positions, which a FEN doesn't contain, so the adapter keeps the engine's game state (including `positionHistory`).
 
@@ -149,7 +155,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `clock.remaining(color)` | Milliseconds left, never below 0 |
 | `clock.flagged()` | The side that ran out of time, or `null` |
 
-`main.js` keeps the starting time in one constant, `INITIAL_SECONDS`. It redraws the times about every 100 ms and shows them as `m:ss`.
+`main.js` takes the starting time and increment from the chosen time control (`timeControl.js`). It redraws the times about every 100 ms and shows them as `m:ss`.
 
 ## What happens during a game
 
@@ -165,7 +171,29 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 6. Updates the status line.
 7. In bot mode, if it's now the bot's turn, asks the bot for a move.
 
-**Bot mode:** the person can only move their own pieces. On the bot's turn, `main.js` sends the FEN and level to `getBotMove`. If a new game started or the game ended while the bot was thinking, the bot's answer is ignored. The bot's clock runs while it thinks.
+**Bot mode:** the person can only move their own pieces. On the bot's turn, `main.js` sends the FEN and level to `getBotMove`. If a new game started, the game ended or the person pressed Undo while the bot was thinking, the bot's answer is ignored. The bot's clock runs while it thinks.
+
+**Premoves (bot mode):** on the bot's turn the person can queue one move. Chessground plays it right after the bot's reply if it is still legal, and drops it quietly if not. Undo, a new game and the end of the game clear it.
+
+**Undo (bot mode):** takes back the person's last move and the bot's reply, so it is the person's turn again (only the person's move if the bot is still thinking). It never goes back past the person's first move, and isn't offered after a resignation or a loss on time. Both clocks go back to their times before the undone moves.
+
+**Bot Elo:** the Bot Elo button plays Stockfish at the slider's Elo, shown as approximate ("vs Stockfish ≈1800") because it isn't on the lichess or chess.com scale. Moving the slider during a Bot Elo game starts a new game at the new strength. The choice is kept for the browser session.
+
+**Can't-move feedback:** picking up a piece that can't move because the king is in check or the piece is pinned blinks the king's square red and gives the board a small shake (no shake with reduced motion). The engine's `whyNoMoves()` tells a pinned piece from one that is just blocked.
+
+**Sounds:** move, capture, check, castle, promotion, game end and low time (once per side under 10 s), as short Web Audio tones. The Sound button mutes them for the session.
+
+**Game over:** a panel over the board gives the result and reason, with Rematch (same mode and bot strength, colors swapped), Copy PGN and Close (or Esc).
+
+**Flip board:** the button or the F key turns the board; each player's row (name, clock, material) follows its side, and a selected piece stays selected. Playing Black against the bot now also puts Black's row at the bottom.
+
+**Hint (bot mode):** on my turn, Hint shows Stockfish's best move (full strength, 0.5 s) as a blue arrow, cleared on the next move. The button counts hints used.
+
+**Time control:** 1+0, 3+0, 3+2, 5+0, 10+0 (default), 15+10 or no clock, remembered for the session. The side that just moved gets the increment. Changing it starts a new game.
+
+**Resign** takes two clicks: the first shows "Confirm resign?" for 3 seconds, and a move cancels it.
+
+**Shared board features** in `src/app/board/`, so the online Play screen can reuse them: `material.js` (the pieces each side captured and "+N" for the side ahead), `coordinates.js` (chess.com-style coordinates; Chessground's own are turned off), and `promotion.js`. The opening name comes from the engine's `openingAfterMoves()`, with the opening book loaded after the board so it isn't part of the first page load.
 
 **Mode and color buttons:** choosing Player vs Player, a bot level, Play White, or Play Black starts a new game. Against the bot, the board turns so the person's side is at the bottom, and the bot moves first when the person plays Black. Player vs Player always has White at the bottom.
 
@@ -176,7 +204,8 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 **Chessground setup**
 
 - Set `movable.free` to `false`. It defaults to `true`, which allows any move.
-- Set `movable.color` to the side to move, and turn premoves off.
+- Set `movable.color` to the side to move (against the bot, always the person's side, so moves on the bot's turn become premoves). Premoves are on only against the bot.
+- Set `coordinates` to `false`: `src/app/board/coordinates.js` draws bigger ones.
 - Load `chessground.base.css`, `chessground.brown.css`, and `chessground.cburnett.css` from the package's `assets` folder.
 - Give `.cg-wrap` a square size in `style.css`, because the base CSS doesn't set one.
 
@@ -188,7 +217,7 @@ The app's root page offers sign in or guest play. It calls `initAuth()` on load 
 
 When a session is restored, `main.js` loads `src/app/online/onlineGames.js` (with the Jetstream listener) and lists the player's ongoing games under **Your online games**. Each item shows the opponent's handle and `waiting for them to accept`, `your move`, `their move`, `sending your move` or `game over`. A game with an opponent move the player has not opened is marked `(new move)`.
 
-Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game and Resign are disabled for online games, and the clocks are blank, as online games are untimed for now.
+Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game is disabled for online games. Resign ends the game as a loss for you; it is available on your turn or theirs. The clocks are blank, as online games are untimed for now.
 
 Every opponent update goes through `respondToOpponent()`. A bad update gets a reject record and the board keeps the agreed position. A record still one move behind the player's, as when the opponent hasn't answered yet, is not rejected. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. If the session is deleted (signing out on the home page in another tab), the demo stops the watcher and returns to a local game.
 
@@ -225,7 +254,9 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 
 - **Clock:** starts full and not running, charges time to the right side, switches sides, stops, resets, flags at zero, and never goes below zero.
 - **Auth:** `getProfile` returns the profile, throws on an HTTP error, and passes on a network failure (`src/atproto/testing/auth.test.js`, with `fetch` mocked).
-- **Adapter:** 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, `isPromotion` tells a promotion from a normal move, promotion to a rook, bishop or knight (White, Black, and with a capture), and every ending in the status table except time.
+- **Shared board features** (`src/app/board/testing/`): material summary (level, ahead, most valuable first, after a promotion), promotion picker layout for both colors and orientations plus arrow keys, and coordinate labels for both orientations.
+- **Bot strength** (`botStrength.test.js`): presets, Elo levels and labels, clamping and remembering the Elo.
+- **Adapter:** undo to an exact earlier position, refusing to undo too far, reopening a finished game. 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, `isPromotion` tells a promotion from a normal move, promotion to a rook, bishop or knight (White, Black, and with a capture), and every ending in the status table except time.
 
 **Browser checklist** (`npm run dev`). Each line starts from a new game.
 
@@ -235,14 +266,27 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] `1. e4` starts Black's clock, and White's stays at 10:00.
 - [ ] Castling, `1. e4 e5 2. Nf3 Nf6 3. Bc4 Bc5 4. O-O`: the rook moves too.
 - [ ] En passant, `1. e4 a6 2. e5 d5 3. exd6`: the captured pawn disappears.
-- [ ] Promotion, `1. a4 b5 2. axb5 a6 3. bxa6 h6 4. a7 h5 5. axb8`: a dialog asks for the piece. Choosing Knight puts a white knight on b8.
-- [ ] Promotion cancelled: same moves, then press Cancel or Esc. The pawn goes back to a7, the black knight is back on b8, and it is still White's move.
-- [ ] Promotion by keyboard only: Tab moves between the dialog buttons and Enter chooses one.
-- [ ] Timeout during promotion: set `INITIAL_SECONDS` to 30, reach the promotion, and leave the dialog open. The dialog closes, the pawn goes back, and the board freezes. Change it back afterward.
+- [ ] Promotion, `1. a4 b5 2. axb5 a6 3. bxa6 h6 4. a7 h5 5. axb8`: a column of pieces drops from b8. Choosing the knight puts a white knight on b8.
+- [ ] Promotion cancelled: same moves, then press ✕, Esc or click elsewhere on the board. The pawn goes back to a7, the black knight is back on b8, and it is still White's move.
+- [ ] Promotion by keyboard only: the queen has focus, the arrow keys move along the column, and Enter chooses.
+- [ ] Timeout during promotion: pick 1+0, reach the promotion, and leave the picker open. The picker closes, the pawn goes back, and the board freezes.
+- [ ] Material: after `1. e4 d5 2. exd5`, White shows ♟ +1. After `1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nxe4`, White shows ♟ and Black shows ♙ (level, no +N).
+- [ ] Coordinates: rank numbers sit top-left in the left column and file letters bottom-right in the bottom row, and they flip when playing Black.
+- [ ] Opening: after `1. e4 e5 2. Nf3 Nc6 3. Bc4` the page shows `C50 · Italian Game`.
+- [ ] Undo against the bot: play two moves, press Undo, and both your move and the bot's reply are gone, both clocks show their times from before your move, and your clock runs.
+- [ ] Premove against the bot: play `1. e4`, then queue `d2d4` while the bot thinks. It plays right after the bot's reply.
+- [ ] Can't-move feedback: after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn blinks Black's king red.
+- [ ] Sounds: moves, captures and check each make a sound; Sound off silences them.
+- [ ] Game over: after Fool's Mate the panel says `Black wins / by checkmate`; Copy PGN gives `1. f3 e5 2. g4 Qh4# 0-1`; Rematch starts a new game.
+- [ ] Flip: F turns the board and swaps the Black and White rows.
+- [ ] Hint against the bot: Hint shows a blue arrow, which goes away after my move.
+- [ ] Time control: with 3+2, each move adds 2 seconds to the side that moved; No clock hides the clocks.
+- [ ] Resign: one click shows `Confirm resign?`; a second click within 3 seconds resigns.
+- [ ] Bot Elo: choose Bot Elo, move the slider to 2400, and the page shows `vs Stockfish ≈2400`. After a reload the slider is still at 2400.
 - [ ] Check, `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`: the king is highlighted and the status says `Black to move, in check`.
 - [ ] Checkmate, `1. f3 e5 2. g4 Qh4#`: the status says `Checkmate. Black wins.` The board and clocks freeze.
 - [ ] Threefold repetition, `1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8`: the status says `Draw by threefold repetition.`
-- [ ] Timeout: set `INITIAL_SECONDS` to 5, play one move for White, and wait. The status says `White wins on time.` Change it back afterward.
+- [ ] Timeout: pick 1+0, play one move for White, and wait. The status says `White wins on time.`
 - [ ] Background tab: play one move, switch tabs for 30 seconds, and come back. About 30 seconds should be gone.
 - [ ] New Game resets the board, clocks, and status line, even after a game has ended.
 - [ ] Resign in Player vs Player: after `1. e4`, Resign says `White wins by resignation.` The board and clocks freeze.
@@ -258,6 +302,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Online: an opponent move in a game that isn't open marks it `(new move)` and is announced.
 - [ ] Online: the opponent's draw offer shows `offers a draw; moving declines it.`, and the notice goes away after the player moves.
 - [ ] Online: signing out on the home page in another tab hides the list here and returns to Player vs Player.
+- [ ] Online: Resign ends the game with `You lose by resignation.`; the opponent sees `You win by resignation.`
 
 ## Before deploying or comparing
 

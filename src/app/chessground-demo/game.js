@@ -174,9 +174,9 @@ function wrap(state) {
       return true;
     },
 
-    /** @returns {number} How many moves have been played. */
-    plyCount() {
-      return history.length;
+    /** @returns {string[]} Every move in the game so far, in UCI, including moves loaded from PGN. */
+    moves() {
+      return state.moveHistory.map(moveToUCI);
     },
 
     status,

@@ -157,19 +157,20 @@ describe('createGame', () => {
     it('takes back moves to the exact earlier position', () => {
       const game = createGame();
       playAll(game, ['e2e4', 'e7e5', 'g1f3']);
-      expect(game.plyCount()).toBe(3);
+      expect(game.moves().length).toBe(3);
       expect(game.undo(2)).toBe(true);
       expect(game.fen().split(' ')[0]).toBe(AFTER_E4_PLACEMENT);
       expect(game.turn()).toBe('black');
-      expect(game.plyCount()).toBe(1);
+      expect(game.moves().length).toBe(1);
       expect(game.lastMove()).toEqual(['e2', 'e4']);
+      expect(game.moves()).toEqual(['e2e4']);
     });
 
     it('refuses to take back more moves than were played', () => {
       const game = createGame();
       game.move('e2e4');
       expect(game.undo(2)).toBe(false);
-      expect(game.plyCount()).toBe(1);
+      expect(game.moves().length).toBe(1);
       expect(game.undo(0)).toBe(false);
     });
 
@@ -199,6 +200,10 @@ describe('loadGame', () => {
     expect(game.turn()).toBe('black');
     expect(game.lastMove()).toEqual(['g1', 'f3']);
     expect(loadGame('').lastMove()).toBeUndefined();
+  });
+
+  it('lists the moves loaded from PGN, so an online game shows its opening', () => {
+    expect(loadGame('1. e4 e5 2. Nf3').moves()).toEqual(['e2e4', 'e7e5', 'g1f3']);
   });
 
   it('throws on a PGN that does not replay', () => {

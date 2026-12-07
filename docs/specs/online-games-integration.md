@@ -49,6 +49,7 @@ online = createOnlineGames({ myDid, writer: createRecordWriter(session), onChang
 online.list();               // OnlineGame[]: every game this session, including ended ones
 online.get(gameId);          // OnlineGame | undefined
 await online.move(gameId, 'e2e4'); // { ok: true } | { ok: false, error: string }
+await online.resign(gameId); // { ok: true } | { ok: false, error: string, code?: string }
 await online.offerDraw(gameId);    // same result; while the game is going on
 await online.acceptDraw(gameId);   // same result; while the opponent's offer stands
 online.add(myRecordUri);     // after createInvite / acceptInvite
@@ -68,6 +69,7 @@ The `OnlineGame` view:
 | `phase` | `waiting` (not accepted yet), `myTurn`, `theirTurn`, `sending`, `ended` |
 | `outcome` | `{ termination, result }` from my side when ended, else `null` |
 | `drawOffered` | The opponent's draw offer stands (`drawState` is `theyOffered`); moving declines it. |
+| `canResign` | My turn or theirs, and no resign being written. |
 | `rejection` | `{ reason, message? }`: the opponent rejected my current move. The board has already rolled back. |
 | `refused` | The reject reason I sent about the opponent's latest record, if any |
 | `error` | CodedError of my last failed move write |
@@ -79,7 +81,7 @@ The writers are done: `createInvite`, `acceptInvite`, `updateGame`, `reject`, `p
 - **Invites (#68, #115):** after `createInvite` or `acceptInvite`, call `online.add(uri)` with my new record's URI. The game appears with `phase: 'waiting'` until the opponent accepts.
 - **Draws (#116):** `online.offerDraw()` and `online.acceptDraw()`; `get(gameId).drawOffered` says when to show "Accept draw".
 - **Game end (#118):** when the opponent's record ends the game, the store writes the end to my record too.
-- **Resign (#117):** add a store method that writes through `writeMine()`, like `move()` and the draw methods.
+- **Resign (#117):** `online.resign()`; `get(gameId).canResign` says when to enable Resign.
 - **Clocks (#64, #65):** in progress on `feat/online-game-clock`.
 - **Game lists:** read `online.list()` / `online.get()` and `onChange`.
 

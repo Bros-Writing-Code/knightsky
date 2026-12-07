@@ -550,7 +550,8 @@ function showGame(next, orientation) {
   gameOver = false;
   timeLoser = null;
   resignedColor = null;
-  newGameButton.disabled = resignGameButton.disabled = mode === 'online'; // #117 adds online resign
+  newGameButton.disabled = mode === 'online';
+  renderResignButton();
   ground.cancelMove();
   ground.cancelPremove();
   // Clear a hint arrow before turning the board: Chessground redraws the whole board when the
@@ -688,6 +689,12 @@ function renderOnlineGame() {
   game = loadGame(view.pgn);
   syncBoard();
   renderStatus();
+  renderResignButton();
+}
+
+/** Resign is enabled in local games, and in online games while my turn or theirs (canResign). */
+function renderResignButton() {
+  resignGameButton.disabled = mode === 'online' && !online?.get(onlineGameId)?.canResign;
 }
 
 /** Lists the online games, keeping keyboard focus on the same game across redraws. */
@@ -785,6 +792,16 @@ function stopOnline() {
 }
 
 function resignGame() {
+  if (mode === 'online') {
+    ground.stop();
+    online?.resign(onlineGameId).then((result) => {
+      if (!result.ok) {
+        onlineNotice.textContent = `Could not resign: ${result.error}.`;
+      }
+      renderOnlineGame(); // re-syncs the board and the button
+    });
+    return;
+  }
   if (!gameOver) {
     // In bot mode only the human can press Resign, even on the bot's turn.
     resignedColor = mode === 'bot' ? humanColor : game.turn();

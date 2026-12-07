@@ -16,10 +16,11 @@ import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
-import { COLORS, createClock, lowTimeBeeps } from './clock.js';
+import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
 import { describeEnd, statusLine } from './gameEnd.js';
 import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
+import { createLowTimeWarner } from './lowTime.js';
 import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
 
 const TICK_MS = 100;
@@ -140,8 +141,7 @@ const promotionPicker = createPromotionPicker(boardElement);
 const gameOverPanel = createGameOverPanel(boardElement);
 const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
 const soundButton = byId('sound');
-/** @type {Set<import('./clock.js').ColorName>} Sides already warned about low time. */
-const lowTimeWarned = new Set();
+const lowTimeWarner = createLowTimeWarner();
 
 /** Makes the board match the game. */
 function syncBoard() {
@@ -462,7 +462,7 @@ function renderSoundButton() {
 /** Plays the low-time beep when the player's clock (both in Player vs Player) drops under 10 s. */
 function warnLowTime() {
   const watched = mode === 'bot' ? [humanColor] : COLORS;
-  if (lowTimeBeeps(clock.remaining, lowTimeWarned, watched).length > 0) {
+  if (lowTimeWarner.check(clock.remaining, watched).length > 0) {
     sounds.play('lowTime');
   }
 }
@@ -533,7 +533,7 @@ function showGame(next, orientation) {
   gameOverPanel.close();
   game = next;
   hintsUsed = 0;
-  lowTimeWarned.clear();
+  lowTimeWarner.reset();
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
   promotionPicker.close(); // a pending choice resolves to null and is discarded

@@ -115,31 +115,3 @@ export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
     },
   };
 }
-
-/** Under this much time left, a side hears the low-time beep (#149). */
-const LOW_TIME_MS = 10000;
-
-/**
- * Which sides should hear the low-time beep now (#149): each watched side under 10 s that has not
- * flagged and was not warned yet. A side back at 10 s or more (after an undo) is warned again the
- * next time it drops under.
- *
- * @param {(color: ColorName) => number} remaining - Milliseconds left, e.g. clock.remaining.
- * @param {Set<ColorName>} warned - Sides already warned; updated in place.
- * @param {ColorName[]} watched - Only the player against the bot; both sides in Player vs Player.
- * @returns {ColorName[]} The sides to beep for.
- */
-export function lowTimeBeeps(remaining, warned, watched) {
-  /** @type {ColorName[]} */
-  const beeps = [];
-  for (const color of watched) {
-    const left = remaining(color);
-    if (left >= LOW_TIME_MS) {
-      warned.delete(color);
-    } else if (left > 0 && !warned.has(color)) {
-      warned.add(color);
-      beeps.push(color);
-    }
-  }
-  return beeps;
-}

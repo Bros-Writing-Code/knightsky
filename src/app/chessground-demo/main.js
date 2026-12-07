@@ -471,10 +471,9 @@ function play(from, to, promotion = '') {
   }
 }
 
+/** The label stays "Sound"; only aria-pressed says whether it's on (#196). */
 function renderSoundButton() {
-  const on = !sounds.isMuted();
-  soundButton.textContent = on ? 'Sound on' : 'Sound off';
-  soundButton.setAttribute('aria-pressed', String(on));
+  soundButton.setAttribute('aria-pressed', String(!sounds.isMuted()));
 }
 
 /** Plays the low-time beep when the player's clock (both in Player vs Player) drops under 10 s. */

@@ -8,15 +8,17 @@
 const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
 
 /**
- * Whether a key press is the shortcut `key`: the same key, either case, with no Ctrl or Cmd held
- * (so Ctrl+F still finds in the page), and a letter key not typed into a form field.
+ * Whether a key press is the shortcut `key`: the same key, either case, with no Ctrl, Cmd or Alt
+ * held (so Ctrl+F still finds in the page), not a repeat from holding the key down (#196), and a
+ * letter key not typed into a form field.
  *
- * @param {Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'target'>} event
+ * @param {Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'repeat' | 'target'>} event
  * @param {string} key - e.g. "f" or "Escape"
  * @returns {boolean}
  */
 export function isShortcut(event, key) {
-  if (event.key.toLowerCase() !== key.toLowerCase() || event.ctrlKey || event.metaKey) {
+  const modified = event.ctrlKey || event.metaKey || event.altKey;
+  if (event.key.toLowerCase() !== key.toLowerCase() || modified || event.repeat) {
     return false;
   }
   const tag = /** @type {HTMLElement | null} */ (event.target)?.tagName ?? '';

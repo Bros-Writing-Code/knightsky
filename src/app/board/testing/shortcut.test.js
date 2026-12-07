@@ -3,12 +3,16 @@ import { isShortcut } from '../shortcut.js';
 
 /**
  * @param {string} key
- * @param {{ ctrlKey?: boolean, metaKey?: boolean, tagName?: string }} [options]
+ * @param {{ ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean, repeat?: boolean,
+ *   tagName?: string }} [options]
  */
-const press = (key, { ctrlKey = false, metaKey = false, tagName = 'BODY' } = {}) => ({
+const press = (key, { tagName = 'BODY', ...flags } = {}) => ({
   key,
-  ctrlKey,
-  metaKey,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  repeat: false,
+  ...flags,
   target: /** @type {EventTarget} */ (/** @type {unknown} */ ({ tagName })),
 });
 
@@ -22,6 +26,11 @@ describe('isShortcut', () => {
   it('leaves Ctrl and Cmd shortcuts to the browser', () => {
     expect(isShortcut(press('f', { ctrlKey: true }), 'f')).toBe(false);
     expect(isShortcut(press('f', { metaKey: true }), 'f')).toBe(false);
+  });
+
+  it('ignores Alt and a key held down (#196)', () => {
+    expect(isShortcut(press('f', { altKey: true }), 'f')).toBe(false);
+    expect(isShortcut(press('f', { repeat: true }), 'f')).toBe(false);
   });
 
   it('ignores a letter typed into a form field', () => {

@@ -11,8 +11,10 @@ main {
 }
 
 #mode-options,
-#color-options {
+#color-options,
+#time-options {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
@@ -24,13 +26,46 @@ main {
   outline: 2px solid currentColor;
 }
 
+#time-options {
+  margin-top: 8px;
+}
+
+/* The Sound button keeps its label; only aria-pressed changes, so show it struck through when off (#196). */
+#sound[aria-pressed='false'] {
+  text-decoration: line-through;
+}
+
 #login-error:not(:empty) {
   padding: 3px 8px;
   background: #ff7171;
   color: #000000;
 }
 
-#promotion-dialog form {
+.material {
+  margin-left: 8px;
+  color: #333333;
+  font-size: 18px;
+}
+
+#elo-options {
   display: flex;
+  align-items: center;
   gap: 8px;
+  margin-top: 8px;
+}
+
+#bot-elo {
+  width: 220px;
+}
+
+#opponent {
+  margin: 8px 0 0;
+  font-weight: bold;
+}
+
+#opening {
+  min-height: 1.2em;
+  margin: 4px 0 0;
+  color: #555555;
+  font-style: italic;
 }

@@ -32,7 +32,7 @@ land first; the online parts are tracked in #179, #181 and #178, so no issue clo
 | As a player, I want to see who is ahead in material, so I can judge the position at a glance. | #137 | #156 | Unit tests for the material count; hand-tested captures and promotions |
 | As a player, I want to take back a move against the bot, so one misclick doesn't ruin a practice game. | #138 | #157, #180 | Unit tests for undo; integration tests (undo, and the clock after undo); found by playtesting that the clocks kept running, fixed in #180 |
 | As a player, I want to premove while the bot thinks, so fast games flow like on other sites. | #139 | #159 | Hand-tested legal, illegal and cancelled premoves |
-| As a player in a fast game, I want to queue several premoves in a row, so I can play out a sequence I've already worked out without waiting for each reply. | #139 | Premove PR in the #210 stack | Found by playtesting the Play screen against Bot Max: only one premove can wait at a time, like lichess, while chess.com allows several. 12 unit tests for the queue (order, castling, illegal moves, arrows, the cap of 10) and 5 for online premoves; hand-tested against Bot Max with the checklist below; playtesting the queue found three bugs, listed below |
+| As a player in a fast game, I want to queue several premoves in a row, so I can play out a sequence I've already worked out without waiting for each reply. | #139 | Premove PR in the #210 stack | Found by playtesting the Play screen against Bot Max: only one premove can wait at a time, like lichess, while chess.com allows several. 19 unit tests for the queue (order, castling, en passant, promotion, illegal moves, arrows, the cap of 10), a check of every move of 80 random games against the engine (about 12,000 premoves) and 5 tests for online premoves; hand-tested against Bot Max with the checklist below; playtesting the queue found three bugs, listed below |
 | As a player, I want to choose what my pawn promotes to, so I can underpromote when it matters. | #140 | #160 | Unit tests for the picker layout and keyboard focus; hand-tested both colours and a flipped board |
 | As a player, I want to pick the bot's strength, so I get a game at my level. | #141 | #161 | Unit tests for the Elo options (Stockfish's range is 1320 to 3190) |
 | As a player, I want board coordinates, so I can read and talk about moves. | #146 | #162 | Unit tests for the labels in both orientations |
@@ -82,6 +82,8 @@ land first; the online parts are tracked in #179, #181 and #178, so no issue clo
        their arrows go.
      - Right-click or Escape clears the queue; so do ending the game and starting a new one.
        A hint arrow is not removed by the queue.
+     - A queued pawn capture onto the last rank becomes a queen, and a queued en passant
+       removes the taken pawn at once.
      - Online, the same queue works on the opponent's turn (to check with two accounts).
 4. **Acceptance check**: before closing an issue, each acceptance criterion was checked
    against the running app. Two gaps found this way (clocks on undo, selection on flip) were
@@ -99,6 +101,7 @@ land first; the online parts are tracked in #179, #181 and #178, so no issue clo
 | Queued premoves slid back and replayed after every opponent move | Draw the real position with the queued moves made on it (#139) |
 | A castling premove left the king beside its rook | A king premove onto the g/c file or its own rook castles, moving the rook too (#139) |
 | Premove arrows stayed after the queue emptied or a new game started | Remove them then, leaving other arrows such as a hint alone (#139) |
+| A queued en passant left the taken pawn on the board for a moment (found by the random-games test) | Remove the taken pawn with the move (#139) |
 
 ### Bugs the review pass caught
 

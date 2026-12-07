@@ -8,7 +8,7 @@
 
 import { SQUARES, toIndex, toSquare } from './0x88helper.js';
 import { applyMove, checkMove, getGameStatus } from './gameState.js';
-import { moveGenerator } from './moveGeneration.js';
+import { moveGenerator, noMovesReason } from './moveGeneration.js';
 import { FENtoGameState, moveToUCI } from './notation.js';
 
 /** @typedef {import('./types.js').GameState} GameState */
@@ -133,6 +133,21 @@ export function legalMovesFrom(state, square) {
     return [];
   }
   return moveGenerator(state, square);
+}
+
+/**
+ * Why a piece of the side to move can't move, so a board can explain it: 'check' when the
+ * piece could move but none of its moves gets the king out of check, 'pinned' when every one
+ * of its moves would expose the king, or null when it has legal moves, is just blocked by
+ * other pieces, isn't the mover's piece, or the game is over.
+ *
+ * @param {GameState} state
+ * @param {Square} square - {row, col} of the piece, as in legalMovesFrom().
+ * @returns {'check' | 'pinned' | null}
+ * @example whyNoMoves(state, { row: 1, col: 3 }) // 'pinned': a bishop on b5 pins d7 to the king on e8
+ */
+export function whyNoMoves(state, square) {
+  return state.status === 'active' ? noMovesReason(state, square) : null;
 }
 
 /**

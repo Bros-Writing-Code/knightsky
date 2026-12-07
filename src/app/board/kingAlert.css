@@ -1,0 +1,42 @@
+.king-alert {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(230, 30, 30, 0.85) 0%, rgba(230, 30, 30, 0.35) 70%);
+  animation: king-alert-blink 0.6s ease-out forwards;
+}
+
+@keyframes king-alert-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.board-shake {
+  animation: board-shake 0.3s ease-in-out;
+}
+
+@keyframes board-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-shake {
+    animation: none;
+  }
+}

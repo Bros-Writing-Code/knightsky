@@ -1,0 +1,63 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createConfirmButton } from '../confirmButton.js';
+
+function fakeButton() {
+  const classes = new Set();
+  let onClick = () => {};
+  return {
+    textContent: '',
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      has: (c) => classes.has(c),
+    },
+    addEventListener: (_type, handler) => {
+      onClick = handler;
+    },
+    click: () => onClick(),
+  };
+}
+
+describe('createConfirmButton', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const setup = () => {
+    const button = fakeButton();
+    const onConfirm = vi.fn();
+    const confirm = createConfirmButton(button, {
+      label: 'Resign',
+      confirmLabel: 'Confirm resign?',
+      onConfirm,
+    });
+    return { button, onConfirm, confirm };
+  };
+
+  it('needs two clicks', () => {
+    const { button, onConfirm } = setup();
+    button.click();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(button.textContent).toBe('Confirm resign?');
+    button.click();
+    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(button.textContent).toBe('Resign');
+  });
+
+  it('forgets the first click after 3 seconds', () => {
+    const { button, onConfirm } = setup();
+    button.click();
+    vi.advanceTimersByTime(3000);
+    expect(button.textContent).toBe('Resign');
+    button.click();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('can be reset, e.g. after a move', () => {
+    const { button, onConfirm, confirm } = setup();
+    button.click();
+    confirm.reset();
+    expect(confirm.isArmed()).toBe(false);
+    button.click();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+});

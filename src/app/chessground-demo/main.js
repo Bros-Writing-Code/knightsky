@@ -79,6 +79,9 @@ const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
 const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
 const hintButton = /** @type {HTMLButtonElement} */ (byId('hint'));
 const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
+const flipButton = /** @type {HTMLButtonElement} */ (byId('flip'));
+/** True while flipBoard() picks the selected piece up again, so onSelect stays quiet. */
+let flipping = false;
 /** Both clocks before each move of this game, so Undo can put the times back (#138). */
 /** @type {Record<ColorName, number>[]} */
 const clockHistory = [];
@@ -336,12 +339,18 @@ function endOnTime() {
  * @param {Key} square - The promotion square.
  * @returns {Promise<PromotionPiece | null>} The choice, or null if cancelled.
  */
-function askPromotion(square) {
-  return promotionPicker.ask({
-    square,
-    color: game.turn(),
-    orientation: ground.state.orientation,
-  });
+async function askPromotion(square) {
+  // The picker is placed for this orientation, so the board can't turn while it's open (#192).
+  flipButton.disabled = true;
+  try {
+    return await promotionPicker.ask({
+      square,
+      color: game.turn(),
+      orientation: ground.state.orientation,
+    });
+  } finally {
+    flipButton.disabled = false;
+  }
 }
 
 /**
@@ -353,7 +362,8 @@ function askPromotion(square) {
 function onSelect(square) {
   const turn = game.turn();
   const piece = ground.state.pieces.get(square);
-  if (gameOver || piece?.color !== turn || whoCanMove() !== turn || !game.whyNoMoves(square)) {
+  const quiet = flipping || gameOver || piece?.color !== turn || whoCanMove() !== turn;
+  if (quiet || !game.whyNoMoves(square)) {
     return;
   }
   const king = [...ground.state.pieces].find(([, p]) => p.role === 'king' && p.color === turn);
@@ -492,13 +502,18 @@ function renderOrientation() {
 
 /** Turns the board around without changing the game (QoL 11 of #95). */
 function flipBoard() {
-  // Chessground drops the selected piece when it turns the board; pick it up again (#151).
+  if (flipButton.disabled) {
+    return; // the promotion picker is open
+  }
+  // Chessground drops the selected piece when it turns the board; pick it up again (#151),
+  // quietly: it is the same piece, so no blink or sound (#192).
   const selected = ground.state.selected;
   ground.toggleOrientation();
   if (selected) {
+    flipping = true;
     ground.selectSquare(selected);
+    flipping = false;
   }
-  promotionPicker.close(); // it was placed for the old orientation; the pawn goes back
   renderOrientation();
 }
 
@@ -891,7 +906,7 @@ timeSelect.addEventListener('change', () => {
   applyBeforeFirstMove();
 });
 
-byId('flip').addEventListener('click', flipBoard);
+flipButton.addEventListener('click', flipBoard);
 document.addEventListener('keydown', (event) => {
   const target = /** @type {HTMLElement} */ (event.target);
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);

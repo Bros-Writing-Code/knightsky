@@ -21,6 +21,13 @@ export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
   let left = fullTime();
   /** @type {ColorName | null} */
   let running = null;
+  /**
+   * Whose move the clock is on, even before it first runs, so White's first move earns the
+   * increment too. Null right after restore(), so the next start() adds none.
+   *
+   * @type {ColorName | null}
+   */
+  let toMove = 'white';
   let startedAt = 0;
 
   /** Charges the time since the last start to the running side. */
@@ -48,10 +55,11 @@ export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
      */
     start(color) {
       charge();
-      if (running && running !== color) {
-        left[running] += incrementMs;
+      if (toMove && toMove !== color) {
+        left[toMove] += incrementMs;
       }
       running = color;
+      toMove = color;
       startedAt = now();
     },
 
@@ -79,6 +87,7 @@ export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
     restore(times) {
       left = { ...times };
       running = null;
+      toMove = null;
     },
 
     /**
@@ -93,6 +102,7 @@ export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
       }
       left = fullTime();
       running = null;
+      toMove = 'white';
     },
 
     remaining,

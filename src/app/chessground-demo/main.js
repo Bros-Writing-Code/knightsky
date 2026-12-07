@@ -18,6 +18,7 @@ import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js'
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock, lowTimeBeeps } from './clock.js';
 import { createGame, loadGame } from './game.js';
+import { describeEnd, statusLine } from './gameEnd.js';
 import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
 import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
 
@@ -31,17 +32,8 @@ const SECONDS_PER_MINUTE = 60;
 
 /** @typedef {'q' | 'r' | 'b' | 'n'} PromotionPiece */
 
-/** @type {Record<ColorName, string>} */
-const COLOR_LABELS = { white: 'White', black: 'Black' };
 /** @type {Record<ColorName, ColorName>} */
 const OPPONENTS = { white: 'black', black: 'white' };
-/** @type {Record<string, string>} */
-const DRAW_TEXTS = {
-  stalemate: 'Draw by stalemate.',
-  'threefold-repetition': 'Draw by threefold repetition.',
-  'fifty-move-rule': 'Draw by the fifty-move rule.',
-  'insufficient-material': 'Draw by insufficient material.',
-};
 /** @type {Record<string, string>} */
 const PHASE_TEXTS = {
   waiting: 'waiting for them to accept',
@@ -254,53 +246,17 @@ function statusText() {
     const view = online?.get(onlineGameId);
     return view ? onlineStatusText(view) : '';
   }
-  if (timeLoser) {
-    return `${COLOR_LABELS[OPPONENTS[timeLoser]]} wins on time.`;
-  }
-  if (resignedColor) {
-    return `${COLOR_LABELS[OPPONENTS[resignedColor]]} wins by resignation.`;
-  }
-  const { status, winner, drawReason, inCheck } = game.status();
-  // `&& winner` only narrows the type for @ts-check: checkmate always has a winner.
-  if (status === 'checkmate' && winner) {
-    return `Checkmate. ${COLOR_LABELS[winner]} wins.`;
-  }
-  if (drawReason) {
-    return DRAW_TEXTS[drawReason];
-  }
-  const text = `${COLOR_LABELS[game.turn()]} to move`;
-  return inCheck ? `${text}, in check` : text;
+  return statusLine(gameEnd(), game.turn(), game.status());
 }
 
-/**
- * Who won and how, for the game-over panel (QoL 10 of #95).
- * @returns {{ winner: ColorName | null, result: string, reason: string }}
- */
-function gameOverSummary() {
-  if (timeLoser) {
-    return winnerSummary(OPPONENTS[timeLoser], 'on time');
-  }
-  if (resignedColor) {
-    return winnerSummary(OPPONENTS[resignedColor], 'by resignation');
-  }
-  const { winner, drawReason } = game.status();
-  if (winner) {
-    return winnerSummary(winner, 'by checkmate');
-  }
-  const reason = drawReason ? DRAW_TEXTS[drawReason].replace(/^Draw /, '').replace(/\.$/, '') : '';
-  return { winner: null, result: 'Draw', reason };
-}
-
-/**
- * @param {ColorName} winner
- * @param {string} reason
- */
-function winnerSummary(winner, reason) {
-  return { winner, result: `${COLOR_LABELS[winner]} wins`, reason };
+/** How this local game ended, or null while it's going: one answer for the status line and the panel. */
+function gameEnd() {
+  return describeEnd({ timeLoser, resignedColor, status: game.status() });
 }
 
 function showGameOver() {
-  const { winner, result, reason } = gameOverSummary();
+  // endGame() only runs once the game is over, so there is always an ending; a draw is the fallback.
+  const { winner, result, reason } = gameEnd() ?? { winner: null, result: 'Draw', reason: '' };
   const pgn = game.pgn(resultToken(winner), pgnPlayers());
   gameOverPanel.show({ result, reason, pgn, onRematch: rematch });
 }

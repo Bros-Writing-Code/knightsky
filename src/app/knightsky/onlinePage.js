@@ -105,8 +105,13 @@ class OnlinePage {
       });
       this.premoves?.drawArrows();
       if (next) {
-        // After this render finishes, so the move isn't played in the middle of it.
-        setTimeout(() => void this.move(next.from, next.to, next.promotion), 0);
+        // After this render finishes, so the move isn't played in the middle of it; only if the
+        // same game is still shown in the same position (not if I switched games meanwhile).
+        setTimeout(() => {
+          if (view.gameId === this.selectedId && key === this.positionKey) {
+            void this.move(next.from, next.to, next.promotion);
+          }
+        }, 0);
       }
       el('game-status').textContent = display.status;
       renderMoveList(el('move-list'), el('moves-empty'), view.pgn);
@@ -126,14 +131,15 @@ class OnlinePage {
 
   /**
    * Premoves (#139): once the opponent's move lands, the first queued move is taken to play if
-   * it's still legal (through move(), like any online move). On their turn the queue waits;
-   * when the game can't be played on (ended, or a write in progress) it is dropped.
+   * it's still legal (through move(), like any online move). On their turn, and while a move
+   * is being sent, the queue waits. It is dropped when the game can't be played on (not started,
+   * ended) or my last move failed to send, as the rest was built on it.
    */
   takePremove(view) {
-    if (!this.premoves || view.phase === 'theirTurn') {
+    if (!this.premoves || view.phase === 'theirTurn' || view.phase === 'sending') {
       return null;
     }
-    if (view.phase !== 'myTurn') {
+    if (view.phase !== 'myTurn' || view.error) {
       this.premoves.clear();
       return null;
     }

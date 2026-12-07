@@ -24,7 +24,7 @@ import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
-import { createSoundPlayer, soundForMove } from '../board/sounds.js';
+import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
 import { parseUci } from '../board/uci.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
@@ -438,6 +438,7 @@ async function playBotMove() {
  */
 function play(from, to, promotion = '') {
   if (mode === 'online') {
+    resignConfirm.reset(); // my own move cancels a half-finished resign here too (#192 review)
     // The store shows the move at once; redraw afterwards in case it refused or the write failed.
     online?.move(onlineGameId, from + to + promotion).then(renderOnlineGame);
     return;
@@ -912,8 +913,8 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// iOS Safari only starts audio inside a tap, so get it ready on the first one (#192).
-document.addEventListener('pointerdown', () => sounds.unlock(), { once: true });
+// iOS Safari only starts audio inside a tap, so get it ready on taps until it runs (#192).
+unlockOnGesture(sounds, document);
 soundButton.addEventListener('click', () => {
   sounds.setMuted(!sounds.isMuted());
   renderSoundButton();

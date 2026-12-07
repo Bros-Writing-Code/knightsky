@@ -56,6 +56,37 @@ export function soundForMove({ san, gameOver }) {
 }
 
 /**
+ * Events that count as a tap or key press for starting audio. On touch screens `pointerdown`
+ * comes before the browser treats the tap as a user gesture, so it can't start audio; `pointerup`
+ * and `touchend` can (#192 review).
+ */
+export const UNLOCK_EVENTS = /** @type {const} */ (['pointerup', 'touchend', 'keydown']);
+
+/**
+ * Unlocks a sound player on taps and key presses until its audio is running, then stops
+ * listening. A tap that doesn't manage it (e.g. the very first one on iOS) is followed by another.
+ *
+ * @param {{ unlock: () => Promise<boolean> }} player
+ * @param {Pick<EventTarget, 'addEventListener' | 'removeEventListener'>} target - e.g. document
+ */
+export function unlockOnGesture(player, target) {
+  let done = false;
+  function onGesture() {
+    void player.unlock().then((running) => {
+      if (running && !done) {
+        done = true;
+        for (const type of UNLOCK_EVENTS) {
+          target.removeEventListener(type, onGesture);
+        }
+      }
+    });
+  }
+  for (const type of UNLOCK_EVENTS) {
+    target.addEventListener(type, onGesture);
+  }
+}
+
+/**
  * Creates the sound player for a page.
  *
  * @param {{ storage?: Pick<Storage, 'getItem' | 'setItem'>,
@@ -92,12 +123,18 @@ export function createSoundPlayer({ storage, createContext } = {}) {
     /**
      * Gets audio ready; call it from inside a tap or click. iOS Safari only starts audio from a
      * user gesture, and a sound such as the bot's reply plays later, outside one (#192).
+     *
+     * @returns {Promise<boolean>} Whether audio is running now; if not, try again on the next tap.
      */
-    unlock() {
+    async unlock() {
       try {
-        audio();
+        const ready = audio();
+        if (ready.state !== 'running') {
+          await ready.resume();
+        }
+        return ready.state === 'running';
       } catch {
-        // No audio: nothing to unlock.
+        return false; // no audio, or the browser refused this time
       }
     },
 

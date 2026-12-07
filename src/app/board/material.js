@@ -36,16 +36,17 @@ const CAPTURED_GLYPHS = {
 export function capturedSummary(states) {
   /** @type {Record<ColorName, Record<string, number>>} */
   const taken = { white: emptyCounts(), black: emptyCounts() };
+  const counts = states.map(materialCount); // once per state (#195)
   for (let i = 1; i < states.length; i++) {
     const mover = COLOR_NAMES[states[i - 1].currentTurn];
     const opponent = opposite(mover);
-    const before = materialCount(states[i - 1])[opponent];
-    const after = materialCount(states[i])[opponent];
+    const before = counts[i - 1][opponent];
+    const after = counts[i][opponent];
     for (const piece of ORDER) {
       taken[mover][piece] += Math.max(before[piece] - after[piece], 0);
     }
   }
-  const { difference } = materialCount(states[states.length - 1]);
+  const { difference } = counts[counts.length - 1];
   /** @param {ColorName} capturedColor  @param {Record<string, number>} counts */
   const glyphs = (capturedColor, counts) =>
     ORDER.map((piece) => CAPTURED_GLYPHS[capturedColor][piece].repeat(counts[piece])).join('');

@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { createGame, replayMoves } from '../../../engine/index.js';
+import { describe, expect, it, vi } from 'vitest';
+import { createGame, materialCount, replayMoves } from '../../../engine/index.js';
 import { capturedSummary, renderMaterial } from '../material.js';
+
+// The real materialCount, wrapped so a test can count the calls (#195).
+vi.mock('../../../engine/index.js', async (importOriginal) => {
+  const engine = await importOriginal();
+  return { ...engine, materialCount: vi.fn(engine.materialCount) };
+});
 
 /** Every state of a game, from the start (or `fen`) through each UCI move. */
 function statesOf(ucis, fen) {
@@ -14,6 +20,13 @@ function statesOf(ucis, fen) {
 }
 
 describe('capturedSummary', () => {
+  it('counts the material of each state once (#195)', () => {
+    const states = statesOf(['e2e4', 'd7d5', 'e4d5', 'd8d5']);
+    vi.mocked(materialCount).mockClear();
+    capturedSummary(states);
+    expect(materialCount).toHaveBeenCalledTimes(states.length);
+  });
+
   it('lists captures even when material is level', () => {
     // Each side takes a pawn: 1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nxe4.
     const states = statesOf(['e2e4', 'e7e5', 'g1f3', 'g8f6', 'f3e5', 'f6e4']);

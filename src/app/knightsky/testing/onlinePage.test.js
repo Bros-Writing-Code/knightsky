@@ -288,6 +288,45 @@ describe('online Play screen', () => {
       expect(premoves.clear).toHaveBeenCalled();
     });
 
+    it('does not play a queued premove in a game I switched to before it was sent', async () => {
+      const premoves = fakeQueue({ from: 'e7', to: 'e5', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'myTurn' }));
+      views.set('game-b', view({ gameId: 'game-b', phase: 'myTurn' }));
+      store.move.mockResolvedValue({ ok: true });
+      page.select('game-a'); // A's premove is taken and waits for this render to finish
+      premoves.next.mockReturnValue(null);
+      page.select('game-b');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(store.move).not.toHaveBeenCalled();
+    });
+
+    it('keeps the rest of the queue while my move is being sent', async () => {
+      const premoves = fakeQueue();
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'sending' }));
+      page.select('game-a');
+      premoves.clear.mockClear();
+      options.onChange('game-a', 'updated');
+      expect(premoves.clear).not.toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled();
+      expect(premoves.drawArrows).toHaveBeenCalled();
+    });
+
+    it('drops the queue when my move failed to send', async () => {
+      const premoves = fakeQueue({ from: 'e7', to: 'e5', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'sending' }));
+      page.select('game-a');
+      views.set(
+        'game-a',
+        view({ phase: 'myTurn', error: { code: 'NetworkError', message: 'Offline' } }),
+      );
+      options.onChange('game-a', 'updated');
+      expect(premoves.clear).toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled();
+    });
+
     it('is off unless the page passes a queue', async () => {
       const page = await mounted();
       views.set('game-a', view({ phase: 'theirTurn' }));

@@ -35,7 +35,9 @@
       <div id="color-options" role="group" aria-label="Your colour">
         <button type="button" data-color="white" aria-pressed="true">Play White</button>
         <button type="button" data-color="black" aria-pressed="false">Play Black</button>
-        <label for="time-control">Time</label>
+      </div>
+      <div id="time-options">
+        <label for="time-control">Time control</label>
         <select id="time-control"></select>
       </div>
       <p id="opponent"></p>
@@ -50,11 +52,13 @@
       </p>
       <p>
         <button id="new-game" type="button">Start New Game</button>
-        <button id="flip" type="button" title="Flip board (F)">Flip board</button>
+        <button id="flip" type="button" title="Flip board (F)" aria-keyshortcuts="F">
+          Flip board
+        </button>
         <button id="undo" type="button" hidden>Undo</button>
         <button id="hint" type="button" hidden>Hint</button>
         <button id="resign" type="button">Resign</button>
-        <button id="sound" type="button" aria-pressed="true">Sound on</button>
+        <button id="sound" type="button" aria-pressed="true">Sound</button>
       </p>
     </main>
     <footer><small>Knightsky v%APP_VERSION%</small></footer>

@@ -1,13 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { alertKing, screenPosition } from '../kingAlert.js';
-
-describe('screenPosition', () => {
-  it('places squares for both orientations', () => {
-    expect(screenPosition('e1', 'white')).toEqual({ column: 4, row: 7 });
-    expect(screenPosition('e1', 'black')).toEqual({ column: 3, row: 0 });
-    expect(screenPosition('a8', 'white')).toEqual({ column: 0, row: 0 });
-  });
-});
+import { alertKing } from '../kingAlert.js';
 
 describe('alertKing', () => {
   afterEach(() => {

@@ -1,8 +1,15 @@
+// Model tests use local game records and the real engine; no account or DOM is needed.
+
 import { describe, it, expect } from 'vitest';
 import { startedAt, finishedGames, gameStats, inspectGame, exportPGN } from '../profileModel.js';
 
+// Position after 1. e4, including the en passant target.
 const FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
 
+/**
+ * Creates a completed-game fixture, overriding only the fields relevant to a test.
+ * @param {object} overrides Record value fields to replace.
+ */
 function record(overrides = {}) {
   return {
     uri: 'at://did:plc:player/app.knightsky.game/2222222222222',

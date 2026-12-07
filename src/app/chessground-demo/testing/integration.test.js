@@ -5,9 +5,13 @@
  *
  * To add a scenario, play its moves with `play()` and check what the page would show.
  */
-import { describe, expect, it } from 'vitest';
-import book from '../../../engine/data/openings.json';
-import { GameStatetoFEN, openingAfterMoves, replayPGN } from '../../../engine/index.js';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  GameStatetoFEN,
+  loadOpeningBook,
+  openingAfterMoves,
+  replayPGN,
+} from '../../../engine/index.js';
 import { resultToken } from '../../board/gameOver.js';
 import { capturedSummary } from '../../board/material.js';
 import { createClock } from '../clock.js';
@@ -29,6 +33,13 @@ function play(game, moves) {
 
 /** A new game with these moves played. */
 const gameAfter = (moves) => play(createGame(), moves);
+
+/** @type {import('../../../engine/openings.js').OpeningBook} */
+let book;
+// Through the engine's public API, as the page loads it (#195).
+beforeAll(async () => {
+  book = await loadOpeningBook();
+});
 
 /** What the page shows: material, opening and the PGN the panel would copy. */
 function pageView(game) {

@@ -294,6 +294,20 @@ describe('online Play screen', () => {
       expect(drawButton().disabled).toBe(false); // still usable after A's offer settles
     });
 
+    it("says how the opponent's offer ends, on my turn and on theirs", async () => {
+      const page = await mounted();
+      views.set('game-a', view({ drawOffered: true, phase: 'myTurn' }));
+      page.select('game-a');
+      expect(elements.get('game-status').textContent).toContain('Accept it, or move to decline.');
+      views.set('game-a', view({ drawOffered: true, phase: 'theirTurn' }));
+      options.onChange('game-a', 'updated');
+      const status = elements.get('game-status').textContent;
+      expect(status).toContain('You can accept it until they move.');
+      expect(status).not.toContain('move to decline');
+      expect(drawButton().textContent).toBe('Accept draw');
+      expect(drawButton().disabled).toBe(false);
+    });
+
     it('is disabled before the game starts and after it ends', async () => {
       const page = await mounted();
       views.set('game-a', view({ phase: 'waiting' }));

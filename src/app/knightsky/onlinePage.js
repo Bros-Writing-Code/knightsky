@@ -14,6 +14,9 @@ class OnlinePage {
     this.positionKey = '';
     this.lifecycle = 0;
     this.names = new Map();
+    /** "gameId pgn" of the position where my draw offer stands; the opponent's move ends it. */
+    this.offeredAt = '';
+    this.drawing = false;
   }
 
   nameOf(did) {
@@ -100,10 +103,54 @@ class OnlinePage {
       el('game-status').textContent = display.status;
       renderMoveList(el('move-list'), el('moves-empty'), view.pgn);
       this.renderPlayers(view);
+      this.renderDraw(view);
     } catch {
       this.currentGame = undefined;
       this.ground.set({ movable: { color: undefined, dests: new Map() } });
       el('game-status').textContent = 'Could not load this game position.';
+      this.renderDraw(undefined);
+    }
+  }
+
+  /**
+   * The draw button (#116): Accept draw when the opponent offers one, Draw offered while mine
+   * stands, otherwise Offer draw. Only in a game that is going on, and not while a draw is saving.
+   */
+  renderDraw(view) {
+    const button = el('offer-draw');
+    const playing = view?.phase === 'myTurn' || view?.phase === 'theirTurn';
+    const offered = playing && this.offeredAt === `${view.gameId} ${view.pgn}`;
+    button.textContent =
+      playing && view.drawOffered ? 'Accept draw' : offered ? 'Draw offered' : 'Offer draw';
+    button.disabled = !playing || this.drawing || (offered && !view.drawOffered);
+  }
+
+  /** Offers a draw, or accepts the opponent's offer, in the selected game (#116). */
+  async draw() {
+    const id = this.selectedId;
+    const source = this.store;
+    const view = source?.get(id);
+    if (!view || this.drawing) {
+      return;
+    }
+    const accepting = view.drawOffered;
+    this.drawing = true;
+    this.renderDraw(view);
+    const result = await (accepting ? source.acceptDraw(id) : source.offerDraw(id));
+    this.drawing = false;
+    if (source !== this.store || id !== this.selectedId) {
+      return;
+    }
+    const latest = source.get(id);
+    if (result.ok && !accepting && latest) {
+      this.offeredAt = `${id} ${latest.pgn}`;
+    }
+    if (latest) {
+      this.renderGame(latest);
+    }
+    if (!result.ok) {
+      el('game-status').textContent =
+        `Could not ${accepting ? 'accept' : 'offer'} a draw: ${result.error}.`;
     }
   }
 
@@ -200,6 +247,9 @@ class OnlinePage {
       movable: { color: undefined, dests: new Map() },
     });
     renderMoveList(el('move-list'), el('moves-empty'), '');
+    this.offeredAt = '';
+    this.drawing = false;
+    this.renderDraw(undefined);
     el('opponent-name').textContent = 'Opponent';
     el('opponent-detail').textContent = 'Waiting for a game';
     el('player-detail').textContent = 'Waiting for a game';
@@ -279,6 +329,7 @@ export function mountOnlinePage(options) {
   el('online-games-section').hidden = false;
   el('game-format').textContent = 'Correspondence · no time limit';
   onSessionDeleted((sub) => page.sessionDeleted(sub));
+  el('offer-draw').addEventListener('click', () => void page.draw());
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
       page.stop();

@@ -32,6 +32,7 @@ land first; the online parts are tracked in #179, #181 and #178, so no issue clo
 | As a player, I want to see who is ahead in material, so I can judge the position at a glance. | #137 | #156 | Unit tests for the material count; hand-tested captures and promotions |
 | As a player, I want to take back a move against the bot, so one misclick doesn't ruin a practice game. | #138 | #157, #180 | Unit tests for undo; integration tests (undo, and the clock after undo); found by playtesting that the clocks kept running, fixed in #180 |
 | As a player, I want to premove while the bot thinks, so fast games flow like on other sites. | #139 | #159 | Hand-tested legal, illegal and cancelled premoves |
+| As a player in a fast game, I want to queue several premoves in a row, so I can play out a sequence I've already worked out without waiting for each reply. | #139 | To do | Found by playtesting the Play screen against Bot Max: only one premove can wait at a time, like lichess, while chess.com allows several |
 | As a player, I want to choose what my pawn promotes to, so I can underpromote when it matters. | #140 | #160 | Unit tests for the picker layout and keyboard focus; hand-tested both colours and a flipped board |
 | As a player, I want to pick the bot's strength, so I get a game at my level. | #141 | #161 | Unit tests for the Elo options (Stockfish's range is 1320 to 3190) |
 | As a player, I want board coordinates, so I can read and talk about moves. | #146 | #162 | Unit tests for the labels in both orientations |
@@ -115,8 +116,12 @@ The automated suite grew to 747 tests across 50 files.
 
 ## What is left
 
-- Bringing the QoL features into the new Play screen (#188), which has its own simple bot game
-  and none of these features yet, including Offer draw (#116) and Resign in online games.
+- Bringing the QoL features into the new Play screen (#188, #210), in progress as a stack of
+  small PRs: the demo's board, the QoL features against the computer, online premoves (#139),
+  then the Play screen spec. Offer draw in online games (#116) has its own PR; Resign online is
+  #117.
+- Multiple premoves (#139): Chessground keeps only one premove, so several need our own queue,
+  drawn on the board and dropped from the first move that becomes illegal.
 - #179: the same features in online games.
 - #178 and #181: timeouts and time control in invites, after the online clock (#64) and
   invites (#68).

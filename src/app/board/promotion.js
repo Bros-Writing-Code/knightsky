@@ -9,6 +9,7 @@
  * picker inside the board element (the one Chessground turned into `.cg-wrap`).
  */
 import './promotion.css';
+import { isShortcut } from './shortcut.js';
 
 /** @typedef {'white' | 'black'} ColorName */
 /** @typedef {'q' | 'n' | 'r' | 'b'} PromotionPiece */
@@ -120,7 +121,7 @@ export function createPromotionPicker(board) {
 
         /** @param {KeyboardEvent} event */
         function onKey(event) {
-          if (event.key === 'Escape') {
+          if (isShortcut(event, 'Escape')) {
             event.preventDefault();
             finish(null);
             return;

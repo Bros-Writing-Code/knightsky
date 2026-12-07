@@ -15,6 +15,7 @@ import { alertKing } from '../board/kingAlert.js';
 import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
+import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
@@ -885,9 +886,7 @@ timeSelect.addEventListener('change', () => {
 
 flipButton.addEventListener('click', flipBoard);
 document.addEventListener('keydown', (event) => {
-  const target = /** @type {HTMLElement} */ (event.target);
-  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-  if ((event.key === 'f' || event.key === 'F') && !typing && !event.ctrlKey && !event.metaKey) {
+  if (isShortcut(event, 'f')) {
     flipBoard();
   }
 });

@@ -5,6 +5,7 @@
  * what Rematch does and supplies the PGN.
  */
 import './gameOver.css';
+import { isShortcut } from './shortcut.js';
 
 /** @typedef {'white' | 'black'} ColorName */
 
@@ -32,7 +33,7 @@ export function createGameOverPanel(board) {
 
   /** @param {KeyboardEvent} event */
   function onKey(event) {
-    if (event.key === 'Escape') {
+    if (isShortcut(event, 'Escape')) {
       close();
     }
   }

@@ -12,6 +12,7 @@ import {
   replayPGN,
 } from '../../engine/index.js';
 import { COLOR_NAMES } from '../../shared/colors.js';
+import { parseUci } from '../board/uci.js';
 
 /** @typedef {import('../../engine/types.js').Result<string>} MoveResult */
 /** @typedef {import('../../engine/types.js').GameStatus} GameStatus */
@@ -73,6 +74,27 @@ function engineSquare(square) {
 }
 
 /**
+ * A promotion written without its piece ("a7a8") becomes a queen; any other move is unchanged.
+ *
+ * @param {GameState} state
+ * @param {string} uci
+ * @returns {string}
+ */
+function withDefaultPromotion(state, uci) {
+  const queen = uci + DEFAULT_PROMOTION;
+  return uci.length === 4 && engineLegalMoves(state).includes(queen) ? queen : uci;
+}
+
+/**
+ * @param {string} uci
+ * @returns {[string, string]} The move's origin and target squares.
+ */
+function squaresOf(uci) {
+  const { from, to } = parseUci(uci);
+  return [from, to];
+}
+
+/**
  * Groups UCI moves by origin square, as Chessground's `dests` wants them.
  *
  * @param {string[]} ucis
@@ -82,8 +104,7 @@ function targetsByOrigin(ucis) {
   /** @type {Map<string, string[]>} */
   const targets = new Map();
   for (const uci of ucis) {
-    const from = uci.slice(0, 2);
-    const to = uci.slice(2, 4);
+    const { from, to } = parseUci(uci);
     const tos = targets.get(from) ?? [];
     if (!tos.includes(to)) {
       tos.push(to);
@@ -170,7 +191,7 @@ function wrap(state) {
     lastMove() {
       const last = state.moveHistory.at(-1);
       const uci = last && moveToUCI(last);
-      return uci ? [uci.slice(0, 2), uci.slice(2, 4)] : undefined;
+      return uci ? squaresOf(uci) : undefined;
     },
 
     legalMoves() {
@@ -186,10 +207,7 @@ function wrap(state) {
      * @returns {MoveResult}
      */
     move(uci, clocks) {
-      const toPlay =
-        uci.length === 4 && isPromotion(uci.slice(0, 2), uci.slice(2, 4))
-          ? uci + DEFAULT_PROMOTION
-          : uci;
+      const toPlay = withDefaultPromotion(state, uci);
       const result = applyMove(state, toPlay);
       if (!result.ok) {
         return { ok: false, error: result.error };

@@ -18,6 +18,7 @@ import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
+import { parseUci } from '../board/uci.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
@@ -402,11 +403,8 @@ async function playBotMove() {
     if (thisGame !== gameId || thisRequest !== botRequest || gameOver) {
       return;
     } // new game, undo, or game ended while thinking
-    play(
-      /** @type {Key} */ (uci.slice(0, 2)),
-      /** @type {Key} */ (uci.slice(2, 4)),
-      /** @type {PromotionPiece | ''} */ (uci.slice(4)),
-    );
+    const { from, to, promotion } = parseUci(uci);
+    play(from, to, promotion);
     // My premove, if any (#139). Chessground only plays it if it's legal now; otherwise it's
     // dropped quietly.
     if (!gameOver) {

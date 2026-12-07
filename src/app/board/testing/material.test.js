@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGame, materialCount, replayMoves } from '../../../engine/index.js';
 import { capturedSummary, renderMaterial } from '../material.js';
 
@@ -66,28 +66,43 @@ describe('capturedSummary', () => {
 });
 
 describe('renderMaterial', () => {
-  const element = () => {
-    const attributes = new Map();
-    return {
-      textContent: '',
-      setAttribute: (name, value) => attributes.set(name, value),
-      removeAttribute: (name) => attributes.delete(name),
-      attributes,
-    };
-  };
-
-  it('shows the pieces and lead for the side ahead', () => {
-    const el = element();
-    renderMaterial(el, { pieces: '♛♟', plus: 7 });
-    expect(el.textContent).toBe('♛♟ +7');
-    expect(el.attributes.get('aria-label')).toBe('Up 7 in material');
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('shows only the pieces when not ahead, and clears an old label', () => {
-    const el = element();
-    renderMaterial(el, { pieces: '♟', plus: 3 });
-    renderMaterial(el, { pieces: '♞', plus: 0 });
-    expect(el.textContent).toBe('♞');
-    expect(el.attributes.has('aria-label')).toBe(false);
+  /** Renders into a stand-in element and gives back its two spans. */
+  function render(side) {
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const attributes = new Map();
+        return {
+          className: '',
+          textContent: '',
+          setAttribute: (name, value) => attributes.set(name, value),
+          attributes,
+        };
+      },
+    });
+    let children = [];
+    renderMaterial({ replaceChildren: (...nodes) => (children = nodes) }, side);
+    const [icons, words] = children;
+    return { icons, words };
+  }
+
+  it('shows the pieces and lead, hidden from screen readers', () => {
+    const { icons } = render({ pieces: '♛♟', plus: 7 });
+    expect(icons.textContent).toBe('♛♟ +7');
+    expect(icons.attributes.get('aria-hidden')).toBe('true');
+  });
+
+  it('reads the captured pieces and the lead together, in words (#196)', () => {
+    const { words } = render({ pieces: '♛♟', plus: 7 });
+    expect(words.className).toBe('visually-hidden');
+    expect(words.textContent).toBe('Captured: queen, pawn. Up 7.');
+    expect(render({ pieces: '♘♙♙', plus: 0 }).words.textContent).toBe('Captured: knight, 2 pawns.');
+  });
+
+  it('shows only the pieces when not ahead', () => {
+    expect(render({ pieces: '♞', plus: 0 }).icons.textContent).toBe('♞');
   });
 });

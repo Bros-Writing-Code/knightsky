@@ -225,8 +225,12 @@ function renderAuth(context) {
           : 'Accept and play';
   const decline = element('invite-decline');
   decline.hidden = Boolean(context.acceptance);
-  element('invite-play').hidden =
-    !context.acceptance || context.acceptance.value.status === 'ended';
+  const play = element('invite-play');
+  play.hidden = !context.acceptance || context.acceptance.value.status === 'ended';
+  if (context.uri) {
+    // Play selects the game by its invitation URI, which is also the game ID.
+    play.setAttribute('href', `./play.html?game=${encodeURIComponent(context.uri)}`);
+  }
   decline.setAttribute(
     'aria-disabled',
     String(context.action === 'accept' || Boolean(context.acceptance)),

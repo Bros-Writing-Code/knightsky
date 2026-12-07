@@ -995,6 +995,9 @@ it('writes only on an explicit click, blocks duplicate actions, and displays sav
   expect(elements['invite-accept'].disabled).toBe(true);
   expect(elements['invite-decline'].hidden).toBe(true);
   expect(elements['invite-play'].hidden).toBe(false);
+  expect(elements['invite-play'].getAttribute('href')).toBe(
+    `./play.html?game=${encodeURIComponent(GAME_URI)}`,
+  );
   expect(elements['invite-switch-account'].disabled).toBe(true);
   expect(stored.has(PENDING_KEY)).toBe(false);
   expect(window.location.href).toBe(LINK);

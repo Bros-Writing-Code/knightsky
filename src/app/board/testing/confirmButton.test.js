@@ -62,4 +62,18 @@ describe('createConfirmButton', () => {
     button.click();
     expect(onConfirm).not.toHaveBeenCalled();
   });
+  it('tells onArm when it is waiting for the second click (#196)', () => {
+    const button = fakeButton();
+    const onArm = vi.fn();
+    createConfirmButton(button, {
+      label: 'Resign',
+      confirmLabel: 'Confirm resign?',
+      onConfirm: vi.fn(),
+      onArm,
+    });
+    button.click();
+    expect(onArm).toHaveBeenCalledTimes(1);
+    button.click(); // confirming doesn't arm it again
+    expect(onArm).toHaveBeenCalledTimes(1);
+  });
 });

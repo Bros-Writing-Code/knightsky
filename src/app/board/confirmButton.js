@@ -12,9 +12,10 @@ const CONFIRM_MS = 3000;
 
 /**
  * @param {Pick<HTMLElement, 'textContent' | 'addEventListener' | 'classList'>} button
- * @param {{ label: string, confirmLabel: string, onConfirm: () => void }} options
+ * @param {{ label: string, confirmLabel: string, onConfirm: () => void, onArm?: () => void }}
+ *   options - `onArm` runs on the first click, e.g. to announce the question (#196).
  */
-export function createConfirmButton(button, { label, confirmLabel, onConfirm }) {
+export function createConfirmButton(button, { label, confirmLabel, onConfirm, onArm }) {
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
 
@@ -36,6 +37,7 @@ export function createConfirmButton(button, { label, confirmLabel, onConfirm }) 
     button.textContent = confirmLabel;
     button.classList.add('confirming');
     timer = setTimeout(reset, CONFIRM_MS);
+    onArm?.();
   });
   reset();
 

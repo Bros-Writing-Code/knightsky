@@ -9,6 +9,13 @@ import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { opposite } from '../../shared/colors.js';
+import {
+  RESIGN_ARMED,
+  createAnnouncer,
+  flipMessage,
+  hintMessage,
+  refusedMessage,
+} from '../board/announcer.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { renderCoordinates } from '../board/coordinates.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
@@ -146,11 +153,14 @@ const gameOverPanel = createGameOverPanel(boardElement);
 const sounds = createSoundPlayer({ storage });
 const soundButton = byId('sound');
 const lowTimeWarner = createLowTimeWarner();
+/** Reads out what the board only shows or plays (#196). */
+const announcer = createAnnouncer(document.body);
 // Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
 const resignConfirm = createConfirmButton(resignGameButton, {
   label: 'Resign',
   confirmLabel: 'Confirm resign?',
   onConfirm: resignGame,
+  onArm: () => announcer.say(RESIGN_ARMED),
 });
 const modeOptions = byId('mode-options');
 const colorOptions = byId('color-options');
@@ -214,6 +224,9 @@ async function showHint() {
     if (version === boardVersion && !gameOver && game.turn() === humanColor) {
       hintsUsed += 1;
       ground.setAutoShapes([hintArrow(uci)]);
+      // Only for screen readers: sighted players get the arrow, like lichess and chess.com.
+      const move = parseUci(uci);
+      announcer.say(hintMessage(ground.state.pieces.get(move.from)?.role ?? 'piece', move));
     } // otherwise a move, undo or new game happened while it was thinking
   } catch (error) {
     console.error(error);
@@ -362,9 +375,11 @@ function onSelect(square) {
   const turn = game.turn();
   const piece = ground.state.pieces.get(square);
   const quiet = flipping || gameOver || piece?.color !== turn || whoCanMove() !== turn;
-  if (quiet || !game.whyNoMoves(square)) {
+  const reason = quiet ? null : game.whyNoMoves(square);
+  if (!reason) {
     return;
   }
+  announcer.say(refusedMessage(reason));
   const king = [...ground.state.pieces].find(([, p]) => p.role === 'king' && p.color === turn);
   if (king) {
     alertKing(boardElement, king[0], ground.state.orientation);
@@ -500,6 +515,7 @@ function flipBoard() {
     }, 1);
   }
   renderOrientation();
+  announcer.say(flipMessage(ground.state.orientation));
 }
 
 function whoCanMove() {

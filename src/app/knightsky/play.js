@@ -3,6 +3,7 @@ import { RESIGN_ARMED, createAnnouncer, flipMessage, refusedMessage } from '../b
 import { createConfirmButton } from '../board/confirmButton.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
+import { createPremoveQueue } from '../board/premoves.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
@@ -24,7 +25,10 @@ const ground = createBoard(boardElement, {
   viewOnly: false,
   onMove,
   onSelect,
+  onPremove: (from, to) => premoves.add(from, to),
 });
+/** Several premoves in a row (#139), against the computer and online. */
+const premoves = createPremoveQueue(ground);
 // The demo page's shared pieces (#210): sounds, announcements, the game-over panel, the promotion
 // picker over the board and the two-click Resign. Bot games use all of them; online games get
 // them in the next step.
@@ -59,6 +63,8 @@ el('flip-board').addEventListener('click', flipBoard);
 document.addEventListener('keydown', (event) => {
   if (isShortcut(event, 'f') && !el('flip-board').disabled) {
     flipBoard();
+  } else if (isShortcut(event, 'Escape')) {
+    clearPremoves();
   }
 });
 
@@ -70,7 +76,7 @@ function render(state) {
   const { game, clock, active, thinking, humanColor, level, lastMove, pgn, result } = state;
   if (!active) {
     promotionPicker.close();
-    ground.cancelPremove();
+    premoves.clear();
   }
   ground.set({
     fen: game.fen(),
@@ -82,7 +88,9 @@ function render(state) {
   });
   playSounds(state);
   if (active && !thinking && game.turn() === humanColor) {
-    ground.playPremove();
+    playNextPremove(game);
+  } else if (active) {
+    premoves.redraw(); // the computer's turn: keep the queued moves on the board
   }
   el('game-status').textContent =
     result ||
@@ -96,6 +104,41 @@ function render(state) {
   renderMoveList(el('move-list'), el('moves-empty'), pgn);
   showGameOver(state);
 }
+
+/** Plays the first queued premove once it's my turn, if it's still legal (#139). */
+function playNextPremove(game) {
+  const next = premoves.next(game);
+  if (!next) {
+    return;
+  }
+  const version = gameVersion;
+  // After this render finishes, so the move isn't played in the middle of it.
+  setTimeout(() => {
+    if (version === gameVersion) {
+      resignConfirm.reset();
+      controller.move(next.from + next.to + next.promotion);
+    }
+  }, 0);
+}
+
+/** Right-click on the board or Escape drops every queued premove, like chess.com. */
+function clearPremoves() {
+  if (premoves.size === 0) {
+    return false;
+  }
+  premoves.clear();
+  if (isBot) {
+    render(controller.snapshot());
+  } else {
+    onlinePage?.redraw();
+  }
+  return true;
+}
+boardElement.addEventListener('contextmenu', (event) => {
+  if (clearPremoves()) {
+    event.preventDefault();
+  }
+});
 
 /** One sound per new move, from its SAN, and the end sound when the game ends without one. */
 function playSounds({ game, active, result }) {
@@ -183,7 +226,7 @@ function startGame(color, level) {
   promotionPicker.close();
   gameOverPanel.close();
   resignConfirm.reset();
-  ground.cancelPremove();
+  premoves.clear();
   heard = 0;
   shownEnd = false;
   el('bot-color').value = color;
@@ -222,6 +265,7 @@ if (isBot) {
     gameVersion += 1;
     promotionPicker.close();
     resignConfirm.reset();
+    premoves.clear();
     if (controller.snapshot().active) {
       controller.resign();
     }
@@ -231,5 +275,6 @@ if (isBot) {
   });
   setInterval(() => controller.tick(), 100);
 } else {
-  onlinePage = mountOnlinePage({ ground, dialog });
+  ground.set({ premovable: { enabled: true } });
+  onlinePage = mountOnlinePage({ ground, dialog, premoves });
 }

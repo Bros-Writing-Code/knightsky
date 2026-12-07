@@ -25,10 +25,8 @@ export function resultToken(winner) {
  * Creates the panel for one board.
  *
  * @param {HTMLElement} board - The board element, already set up by Chessground.
- * @param {{ copy?: (text: string) => Promise<void> }} [options] - `copy` is replaceable for
- *   tests; it defaults to the clipboard.
  */
-export function createGameOverPanel(board, { copy } = {}) {
+export function createGameOverPanel(board) {
   /** @type {HTMLElement | null} */
   let panel = null;
 
@@ -68,7 +66,7 @@ export function createGameOverPanel(board, { copy } = {}) {
     });
     const copyButton = button('Copy PGN', async () => {
       try {
-        await (copy ?? ((text) => navigator.clipboard.writeText(text)))(pgn);
+        await navigator.clipboard.writeText(pgn);
         copyButton.textContent = 'Copied!';
       } catch {
         copyButton.textContent = 'Copy failed';
@@ -85,7 +83,7 @@ export function createGameOverPanel(board, { copy } = {}) {
     rematch.focus();
   }
 
-  return { show, close, isOpen: () => panel !== null };
+  return { show, close };
 }
 
 /**

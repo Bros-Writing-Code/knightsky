@@ -38,6 +38,7 @@ const OVERLAP_MS = 5000;
  *   myDid: string,
  *   onChange: (gameId: string, change: Change) => void,
  *   onError: (gameId: string | null, error: WatchError) => void,
+ *   onReconnect?: () => void,
  *   fetch?: typeof fetch,
  *   jetstreamUrl?: string,
  *   webSocket?: typeof WebSocket,
@@ -75,6 +76,7 @@ const OVERLAP_MS = 5000;
  * - onError(gameId, error) reports a problem with one game, or with the stream when gameId is
  *   null. Codes: PdsResolutionFailed, NetworkError, RateLimited, HttpError, RecordNotFound,
  *   InvalidRecord, UnexpectedError. Watching continues.
+ * - onReconnect() reports a subscription opening after a connection failure.
  *
  * Throws a TypeError right away if the options are invalid.
  *
@@ -114,6 +116,7 @@ function createContext(options) {
     myDid,
     onChange,
     onError,
+    onReconnect: options.onReconnect,
     jetstreamUrl: options.jetstreamUrl ?? JETSTREAM,
     webSocket: options.webSocket,
     reader: createPdsReader({ fetch: options.fetch, signal: controller.signal }),
@@ -275,7 +278,6 @@ function onStreamOpen(ctx, stream) {
   }
   stream.opens += 1;
   stream.failures = 0;
-  ctx.networkErrorReported = false;
   if (stream === ctx.pending) {
     if (ctx.stream) {
       retire(ctx, ctx.stream);
@@ -285,6 +287,14 @@ function onStreamOpen(ctx, stream) {
     runPlan(ctx, stream.plan);
   } else if (stream === ctx.stream && stream.opens > 1 && !stream.sawEvent) {
     runPlan(ctx, { all: true, games: new Set() });
+  }
+  if (stream === ctx.stream && ctx.networkErrorReported) {
+    ctx.networkErrorReported = false;
+    try {
+      ctx.onReconnect?.();
+    } catch (error) {
+      report(ctx, null, error);
+    }
   }
 }
 

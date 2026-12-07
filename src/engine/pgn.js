@@ -390,7 +390,7 @@ function checkNotFinished(result) {
  * @param {string[]} sans
  * @returns {string}
  */
-function formatPGN(sans) {
+export function formatPGN(sans) {
   return sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(' ');
 }
 
@@ -407,6 +407,18 @@ function formatPGN(sans) {
 export function replayPGN(pgn) {
   const parsed = parsePGN(pgn);
   return parsed.ok ? { ok: true, value: parsed.value.state } : parsed;
+}
+
+/**
+ * The moves of a PGN game in UCI, from the standard starting position. For engine modules that
+ * walk a game move by move, such as opening detection; not part of the public API.
+ *
+ * @param {string} pgn - e.g. "1. e4 e5 2. Nf3".
+ * @returns {Result<string[]>} e.g. { ok: true, value: ['e2e4', 'e7e5', 'g1f3'] }
+ */
+export function pgnMoves(pgn) {
+  const parsed = parsePGN(pgn);
+  return parsed.ok ? { ok: true, value: parsed.value.ucis } : parsed;
 }
 
 /**

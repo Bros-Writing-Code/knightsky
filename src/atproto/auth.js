@@ -106,8 +106,8 @@ export async function signIn(handle) {
  * Looks up a player's public profile. The session only carries the DID, so
  * this asks Bluesky's public AppView, which needs no login.
  *
- * @param {string} did
- * @returns {Promise<{ handle: string, displayName?: string }>}
+ * @param {string} did a DID, or a handle such as "alice.bsky.social"
+ * @returns {Promise<{ did: string, handle: string, displayName?: string }>}
  */
 export async function getProfile(did) {
   const url = `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`;

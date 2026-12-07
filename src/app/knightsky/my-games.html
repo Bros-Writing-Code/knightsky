@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Knightsky — My games</title>
     <link rel="stylesheet" href="./myGames.css" />
+    <link rel="stylesheet" href="./challengeModal.css" />
   </head>
   <body>
     <header class="site-header">
@@ -38,8 +39,13 @@
     </p>
     <main id="my-games"></main>
     <script type="module">
+      import { openChallengeModal } from './challengeModal.js';
+      import { connectChallenges } from './challengeServices.js';
       import { mountMyGames } from './myGames.js';
       import { SAMPLE_CORRESPONDENCE, SAMPLE_LIVE } from './sampleGames.js';
+
+      // Challenges are real even while the game lists are samples. The login page is the app root.
+      const challenges = connectChallenges('../');
 
       // For checking states: ?live=0 (none), ?live=1 (one); ?corr=0 (no correspondence).
       const params = new URLSearchParams(window.location.search);
@@ -48,6 +54,7 @@
       mountMyGames(document.getElementById('my-games'), {
         live: SAMPLE_LIVE.slice(0, liveCount),
         correspondence: SAMPLE_CORRESPONDENCE.slice(0, corrCount),
+        onChallenge: async () => openChallengeModal(await challenges),
       });
     </script>
   </body>

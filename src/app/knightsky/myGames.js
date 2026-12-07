@@ -28,7 +28,7 @@ const TICK_MS = 1000;
  * @param {(Node | string)[]} [children]
  * @returns {HTMLElement}
  */
-function el(tag, attrs = {}, children = []) {
+export function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
     if (value !== false) {
@@ -43,7 +43,7 @@ function el(tag, attrs = {}, children = []) {
  * Picks a stable avatar colour from a handle, so a player keeps their colour.
  * @param {string} handle
  */
-function avatarColor(handle) {
+export function avatarColor(handle) {
   let hash = 0;
   for (const char of handle) {
     hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
@@ -173,14 +173,22 @@ function arrowButton(direction, what) {
   return button;
 }
 
-/** The Start a game card. The challenge modal is separate work, so its button only says so. */
-function startCard() {
+/**
+ * The Start a game card.
+ * @param {(() => void) | undefined} onChallenge opens the challenge modal; without it the button
+ *   only says the modal is not available.
+ */
+function startCard(onChallenge) {
   const note = el('p', { class: 'muted small', role: 'status' });
   const challenge = el('button', { type: 'button', class: 'start-option' }, [
     el('strong', {}, ['Challenge a player']),
   ]);
   challenge.addEventListener('click', () => {
-    note.textContent = 'The challenge modal is not built yet.';
+    if (onChallenge) {
+      onChallenge();
+    } else {
+      note.textContent = 'The challenge modal is not available here.';
+    }
   });
   return el('div', { class: 'start-card' }, [
     el('h3', {}, ['Start a game']),
@@ -228,9 +236,10 @@ function liveDots(live, current, pick) {
 /**
  * The Live now section: one live game at a time, with arrows and dots when there are more.
  * @param {import('./myGamesModel.js').LiveGame[]} live
+ * @param {(() => void) | undefined} onChallenge
  * @returns {{ section: HTMLElement, redrawClocks: () => void }}
  */
-function liveSection(live) {
+function liveSection(live, onChallenge) {
   let index = 0;
   const slot = el('div', { class: 'live-slot', 'aria-live': 'polite' });
   const dots = el('div', { class: 'dots' });
@@ -272,7 +281,10 @@ function liveSection(live) {
         live.length === 1 ? '1 game' : `${live.length} games`,
       ]),
     ]),
-    el('div', { class: 'live-row' }, [live.length ? carousel : emptyLive(), startCard()]),
+    el('div', { class: 'live-row' }, [
+      live.length ? carousel : emptyLive(),
+      startCard(onChallenge),
+    ]),
   ]);
 
   // Only the clock text changes, so focus on the controls stays put.
@@ -361,13 +373,14 @@ function correspondenceSection(games, maxPages) {
  *   live: import('./myGamesModel.js').LiveGame[],
  *   correspondence: import('./myGamesModel.js').CorrespondenceGame[],
  *   maxCorrespondencePages?: number,
- * }} data
+ *   onChallenge?: () => void,
+ * }} data `onChallenge` runs when the player presses Challenge a player.
  * @returns {() => void} Stops the clock timer and the resize watcher.
  */
 export function mountMyGames(root, data) {
   // Copies, because the clock timer counts these down.
   const live = data.live.map((game) => ({ ...game }));
-  const liveView = liveSection(live);
+  const liveView = liveSection(live, data.onChallenge);
   const corrView = correspondenceSection(
     data.correspondence,
     data.maxCorrespondencePages ?? DEFAULT_MAX_CORRESPONDENCE_PAGES,

@@ -77,4 +77,46 @@ describe('createClock', () => {
     clock.stop();
     expect(clock.remaining('white')).toBe(0);
   });
+
+  it('adds the increment to the side that just moved', () => {
+    let time = 0;
+    const clock = createClock({ initialSeconds: 180, incrementSeconds: 2, now: () => time });
+    clock.start('white');
+    time += 5000;
+    clock.start('black'); // White moved: -5 s, +2 s
+    expect(clock.remaining('white')).toBe(180000 - 5000 + 2000);
+    clock.start('black'); // same side again (e.g. after an undo): no increment
+    expect(clock.remaining('black')).toBe(180000);
+  });
+
+  it('switches time control on reset', () => {
+    const { clock } = setup();
+    clock.reset({ initialSeconds: 60, incrementSeconds: 0 });
+    expect(clock.remaining('white')).toBe(60000);
+  });
+
+  it('never flags without a clock', () => {
+    let time = 0;
+    const clock = createClock({ initialSeconds: Infinity, now: () => time });
+    clock.start('white');
+    time += 1e9;
+    expect(clock.flagged()).toBeNull();
+  });
+
+  it('puts back a snapshot, then runs again without an increment', () => {
+    let time = 0;
+    const clock = createClock({ initialSeconds: 180, incrementSeconds: 2, now: () => time });
+    clock.start('white');
+    time += 4000;
+    const saved = clock.snapshot();
+    expect(saved).toEqual({ white: 176000, black: 180000 });
+    clock.start('black'); // White moved: +2 s
+    time += 7000;
+    clock.restore(saved); // undo: back to before White's move
+    expect(clock.snapshot()).toEqual(saved);
+    clock.start('white');
+    time += 1000;
+    expect(clock.remaining('white')).toBe(175000);
+    expect(clock.remaining('black')).toBe(180000);
+  });
 });

@@ -313,3 +313,33 @@ export function moveGenerator(state, selectedSquare) {
     })
     .map(toSquare);
 }
+
+/**
+ * Why the side to move's piece on a square has no legal moves, for UI feedback: 'check' if it
+ * has moves on its own but none deals with check, 'pinned' if it has moves but every one would
+ * expose the king, or null if it has legal moves, is simply blocked, or isn't the mover's piece.
+ *
+ * @param {import('./types.js').GameState} state
+ * @param {{ row: number, col: number }} square
+ * @returns {'check' | 'pinned' | null}
+ */
+export function noMovesReason(state, square) {
+  const from = indexOf(square);
+  if (from < 0) {
+    return null;
+  }
+  const board = boardOf(state);
+  const piece = pieceAt(board, from);
+  if (!piece || piece.color !== state.currentTurn) {
+    return null;
+  }
+  if (
+    moveGenerator(state, square).length > 0 ||
+    candidates(state, board, from, piece).length === 0
+  ) {
+    return null;
+  }
+  const enemy = piece.color === 'w' ? 'b' : 'w';
+  const king = findKing(board, piece.color);
+  return king >= 0 && isAttacked(board, king, enemy) ? 'check' : 'pinned';
+}

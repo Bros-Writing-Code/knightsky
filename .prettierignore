@@ -12,3 +12,5 @@ design/claude-design-artifacts/
 benchmarks/engine/fixtures/games.json
 benchmarks/engine/results/
 benchmarks/engine/charts/
+# Generated from lichess-org/chess-openings by scripts/build-openings.js.
+src/engine/data/openings.json

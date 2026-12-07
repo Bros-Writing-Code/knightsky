@@ -3,18 +3,17 @@
  * onlineGames.js — the signed-in player's online games, ready for the board.
  *
  * watchGames reports records but knows no chess; the engine knows chess but no records. This
- * module joins them: it referees every opponent record, writes reject records for bad ones, and
- * writes the player's moves. See docs/adr/0010-online-games-store.md.
+ * module joins them: it has respondToOpponent() referee every opponent record, writes reject
+ * records for bad ones, and writes the player's moves. See docs/adr/0010-online-games-store.md.
  */
 import { codedError, asCodedError } from '../../atproto/pds.js';
-import { gameEndFields } from '../../atproto/records.js';
+import { drawState, endFieldsFromOpponent, gameEndFields } from '../../atproto/records.js';
+import { respondToOpponent } from '../../atproto/respond.js';
 import { watchGames } from '../../atproto/watchGames.js';
 import { appendMove, replayPGN } from '../../engine/index.js';
-import { judgeOpponentRecord } from './referee.js';
 
 /** The lexicon caps a reject message at 200 graphemes; engine errors quote untrusted SAN. */
 const MAX_MESSAGE_LENGTH = 200;
-const OPPOSITE_RESULT = { win: 'loss', loss: 'win', draw: 'draw' };
 const START = /** @type {Position} */ ({
   pgn: '',
   state: /** @type {{ value: GameState }} */ (replayPGN('')).value,
@@ -27,9 +26,9 @@ const START = /** @type {Position} */ ({
  * @typedef {import('../../atproto/records.js').PlayerColor} PlayerColor
  * @typedef {import('../../atproto/records.js').GameResult} GameResult
  * @typedef {import('../../atproto/records.js').RejectReason} RejectReason
- * @typedef {import('./referee.js').Position} Position
+ * @typedef {{ pgn: string, state: GameState }} Position
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
- *   'postMove' | 'reject' | 'resign'>} Writer
+ *   'createInvite' | 'postMove' | 'updateGame' | 'offerDraw' | 'acceptDraw' | 'reject' | 'resign'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
  *   waiting: the invitation is not accepted yet; sending: my move is being written.
  * @typedef {{
@@ -91,6 +90,8 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
   let stopped = false;
 
   const watcher = watch({ myDid, onChange: handleChange, onError });
+  /** @type {Store} */
+  const store = { entries, myCids, writer, onChange, isStopped: () => stopped };
 
   /**
    * Every watchGames change carries the whole game, so both records are reconciled each time.
@@ -146,23 +147,9 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       if (!next.ok) {
         return next;
       }
-      entry.pending = next.value;
-      entry.error = null;
-      onChange(gameId, 'updated');
-      try {
-        const record = await writer.postMove(entry.mine, next.value);
-        myCids.add(record.cid);
-        entry.mine = record;
-        entry.minePosition = next.value;
-        entry.rejection = null;
-      } catch (error) {
-        entry.error = asCodedError(error);
-      }
-      entry.pending = null;
-      if (!stopped) {
-        onChange(gameId, 'updated');
-      }
-      return entry.error ? { ok: false, error: entry.error.message } : { ok: true };
+      return writeMine(store, gameId, entry, next.value, () =>
+        writer.postMove(entry.mine, next.value),
+      );
     },
 
     /**
@@ -203,6 +190,36 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       return result;
     },
 
+    /**
+     * Invites a player to a new game: writes the invitation to my repo, then watches it, so the
+     * game appears with phase `waiting` until they accept. Used for any new game, rematches
+     * included.
+     *
+     * @param {string} opponentDid
+     * @param {PlayerColor} color my color
+     * @param {{ initialMs: number, incrementMs: number }} [clock] omit for an untimed game
+     * @returns {Promise<{ ok: true, gameId: string, link: string } | { ok: false, error: string }>}
+     *   `link` is the invite link to share; on failure nothing is watched.
+     */
+    sendInvite: (opponentDid, color, clock) =>
+      sendInvite({ writer, watcher }, { opponent: opponentDid, color, clock }),
+
+    /**
+     * #116: offers a draw in a game that is going on. The opponent accepts, or declines by moving.
+     *
+     * @param {string} gameId
+     * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+     */
+    offerDraw: (gameId) => drawAction(store, gameId, 'offer'),
+
+    /**
+     * #116: accepts the opponent's standing draw offer, which ends the game as a draw.
+     *
+     * @param {string} gameId
+     * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+     */
+    acceptDraw: (gameId) => drawAction(store, gameId, 'accept'),
+
     /** Watches a game started in this tab, given my record's AT-URI (after createInvite or acceptInvite). */
     add: (/** @type {string} */ myRecordUri) => watcher.add(myRecordUri),
 
@@ -212,6 +229,97 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       watcher.stop();
     },
   };
+}
+
+/**
+ * Writes an invitation and watches it; split out of createOnlineGames to keep that short.
+ *
+ * @param {{ writer: Writer, watcher: { add: (uri: string) => void } }} ctx
+ * @param {{ opponent: string, color: PlayerColor, clock?: { initialMs: number, incrementMs: number } }} terms
+ * @returns {Promise<{ ok: true, gameId: string, link: string } | { ok: false, error: string }>}
+ */
+async function sendInvite({ writer, watcher }, terms) {
+  try {
+    const { uri, link } = await writer.createInvite(terms);
+    watcher.add(uri);
+    return { ok: true, gameId: uri, link };
+  } catch (error) {
+    return { ok: false, error: asCodedError(error).message };
+  }
+}
+
+/**
+ * What the module-level helpers below need from a store.
+ *
+ * @typedef {{ entries: Map<string, Entry>, myCids: Set<string>, writer: Writer,
+ *   onChange: (gameId: string, kind: 'moved' | 'updated') => void, isStopped: () => boolean }} Store
+ */
+
+/**
+ * Writes to my record while showing `position` as pending. Until the write finishes the game is
+ * 'sending', so no second write (a move, an offer, a double-click) can start on the same record.
+ * On a failed write `entry.error` is set.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @param {Entry} entry
+ * @param {Position} position - What my record will hold once written.
+ * @param {() => Promise<FetchedRecord>} write
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
+async function writeMine(store, gameId, entry, position, write) {
+  entry.pending = position;
+  entry.error = null;
+  store.onChange(gameId, 'updated');
+  try {
+    const record = await write();
+    store.myCids.add(record.cid);
+    entry.mine = record;
+    entry.minePosition = position;
+    entry.rejection = null;
+  } catch (error) {
+    entry.error = asCodedError(error);
+  }
+  entry.pending = null;
+  if (!store.isStopped()) {
+    store.onChange(gameId, 'updated');
+  }
+  return entry.error ? { ok: false, error: entry.error.message } : { ok: true };
+}
+
+/**
+ * #116: writes a draw offer or acceptance to my record, with the agreed game so my record keeps up
+ * with the opponent's latest move. Both need a game that is going on and no write in progress; an
+ * acceptance also needs the opponent's standing offer.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @param {'offer' | 'accept'} action
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
+function drawAction(store, gameId, action) {
+  const entry = store.entries.get(gameId);
+  const now = entry && phase(entry);
+  if (!entry || entry.resigning || (now !== 'myTurn' && now !== 'theirTurn')) {
+    const error =
+      now === 'sending' || entry?.resigning
+        ? 'Still saving the last change'
+        : 'The game is not going on';
+    return Promise.resolve({ ok: false, error });
+  }
+  if (action === 'accept' && !view(entry).drawOffered) {
+    return Promise.resolve({ ok: false, error: 'There is no draw offer to accept' });
+  }
+  const position = settled(entry);
+  if (
+    action === 'offer' &&
+    entry.mine.value.status === 'drawOffered' &&
+    entry.minePosition?.pgn === position.pgn
+  ) {
+    return Promise.resolve({ ok: true }); // my offer already stands
+  }
+  const write = action === 'offer' ? store.writer.offerDraw : store.writer.acceptDraw;
+  return writeMine(store, gameId, entry, position, () => write(entry.mine, position));
 }
 
 /**
@@ -235,12 +343,12 @@ function referee({ myDid, writer, onError }, entry, record) {
     onError(entry.gameId, codedError('InvalidRecord', message, { uri: record.uri }));
     return 'updated';
   }
-  const me = { myColor: entry.mine.value.color, myStatus: entry.mine.value.status };
-  const verdict = judgeOpponentRecord(settled(entry), me, value);
-  if (!verdict.ok) {
-    entry.refused = verdict.reason;
+  // respondToOpponent returns none for a record still one move behind mine (waiting for a reply).
+  const response = respondToOpponent(entry.mine, record);
+  if (response.type === 'reject') {
+    entry.refused = response.reason;
     writer
-      .reject(record, verdict.reason, verdict.message.slice(0, MAX_MESSAGE_LENGTH))
+      .reject(record, response.reason, response.message.slice(0, MAX_MESSAGE_LENGTH))
       .catch((error) => {
         entry.judged.delete(record.cid); // retry when the record is next reported
         onError(entry.gameId, asCodedError(error));
@@ -248,9 +356,34 @@ function referee({ myDid, writer, onError }, entry, record) {
     return 'updated';
   }
   entry.opponent = record;
-  entry.theirs = verdict.position;
   entry.refused = null;
-  return verdict.moved ? 'moved' : 'updated';
+  if (response.type === 'end' || (response.type === 'move' && response.end)) {
+    writeEnd({ writer, onError }, entry, response);
+  }
+  if (response.type !== 'move') {
+    return 'updated';
+  }
+  entry.theirs = { pgn: response.pgn, state: response.state };
+  return 'moved';
+}
+
+/**
+ * #118: the opponent's record ended the game (their mating move, a resignation or an accepted
+ * draw), so my record says so too. Both records then agree, and the game counts as confirmed.
+ *
+ * @param {{ writer: Writer, onError: (gameId: string, error: CodedError) => void }} ctx
+ * @param {Entry} entry
+ * @param {Extract<import('../../atproto/respond.js').Response, { type: 'move' | 'end' }>} response
+ */
+function writeEnd({ writer, onError }, entry, response) {
+  if (entry.mine.value.status === 'ended') {
+    return;
+  }
+  const write =
+    response.type === 'end'
+      ? writer.updateGame(entry.mine, response.fields)
+      : writer.postMove(entry.mine, { pgn: response.pgn, state: response.state });
+  write.catch((error) => onError(entry.gameId, asCodedError(error)));
 }
 
 /**
@@ -317,9 +450,9 @@ function outcome(entry, state) {
   if (mine.status === 'ended') {
     return { termination: mine.termination, result: mine.result };
   }
-  const theirs = entry.opponent?.value;
-  if (theirs?.status === 'ended') {
-    return { termination: theirs.termination, result: OPPOSITE_RESULT[theirs.result] };
+  const theirs = entry.opponent && endFieldsFromOpponent(entry.opponent.value);
+  if (theirs) {
+    return { termination: theirs.termination, result: theirs.result };
   }
   const ended = gameEndFields(state, mine.color);
   return ended && { termination: ended.termination, result: ended.result };
@@ -361,7 +494,9 @@ function view(entry) {
     pgn: position.pgn,
     phase: phase(entry),
     outcome: outcome(entry, position.state),
-    drawOffered: entry.opponent?.value.status === 'drawOffered',
+    drawOffered:
+      entry.opponent !== null &&
+      drawState(entry.mine.value, entry.opponent.value) === 'theyOffered',
     canResign: canResign(entry),
     rejection: rejection ? { reason: rejection.reason, message: rejection.message } : null,
     refused: entry.refused,

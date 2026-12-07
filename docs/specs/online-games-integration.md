@@ -2,12 +2,12 @@
 
 Read this before working on online play. It shows how the pieces call each other and what each write must return, so new code fits the store from #62 without rework.
 
-Background: [ADR 0001](../adr/0001-move-record-format.md) (record format), [ADR 0008](../adr/0008-multi-game-listener.md) (listener), [ADR 0010](../adr/0010-online-games-store.md) (referee and store).
+Background: [ADR 0001](../adr/0001-move-record-format.md) (record format), [ADR 0008](../adr/0008-multi-game-listener.md) (listener), [ADR 0010](../adr/0010-online-games-store.md) (store).
 
 ## How the pieces fit
 
 ```
- main.js (UI)  ──move/add/list/get──▶  onlineGames.js (store)  ──judge──▶  referee.js ──▶ engine
+ main.js (UI)  ──move/add/list/get──▶  onlineGames.js (store)  ──judge──▶  respond.js ──▶ engine
       ▲                                   │          ▲
       └──── onChange(gameId, kind) ───────┘          │ onChange(gameId, { type, game, rejection })
                                           ▼          │
@@ -21,7 +21,7 @@ Background: [ADR 0001](../adr/0001-move-record-format.md) (record format), [ADR 
 | `src/engine/` | Chess rules, PGN, FEN | Records, network |
 | `src/atproto/watchGames.js` | Records, Jetstream, the lexicon | Chess |
 | `src/atproto/records.js` | How to write my records | Whose turn it is, legality |
-| `src/app/online/referee.js` | Whether an opponent record is acceptable | Network, state |
+| `src/atproto/respond.js` | Whether an opponent record is acceptable, and what to do about it | Network, state |
 | `src/app/online/onlineGames.js` | Each game's agreed position, my latest record | DOM |
 | `src/app/chessground-demo/main.js` | DOM, board | Records |
 
@@ -66,52 +66,20 @@ The `OnlineGame` view:
 | `pgn` | Agreed history, including a move still being written. Use it for the board and the move list (#71). |
 | `phase` | `waiting` (not accepted yet), `myTurn`, `theirTurn`, `sending`, `ended` |
 | `outcome` | `{ termination, result }` from my side when ended, else `null` |
-| `drawOffered` | The opponent's record is `drawOffered`. |
+| `drawOffered` | The opponent's draw offer stands (`drawState` is `theyOffered`); moving declines it. |
 | `canResign` | My turn or theirs, and no resign being written. |
 | `rejection` | `{ reason, message? }`: the opponent rejected my current move. The board has already rolled back. |
 | `refused` | The reject reason I sent about the opponent's latest record, if any |
 | `error` | CodedError of my last failed move write |
 
-## What each issue needs to deliver
+## Building on the store
 
-### #73 `updateGame` and `reject` (`src/atproto/records.js`)
+The writers are done: `createInvite`, `acceptInvite`, `updateGame`, `reject`, `postMove`, `offerDraw`, `acceptDraw` and `resign` in `src/atproto/records.js` (see its [README](../../src/atproto/README.md#writing-records)). `respondToOpponent()` in `src/atproto/respond.js` is the only referee.
 
-- `updateGame(myRecord, changes)`:
-  - Write `{ ...myRecord.value, ...changes }` with `com.atproto.repo.putRecord`, passing `swapRecord: myRecord.cid`.
-  - Map the PDS's swap failure (`InvalidSwap`) to `StaleRecord`.
-  - Before writing, check the value against the game lexicon, and check that `ended` comes with `termination` and `result`; otherwise fail with `InvalidRecord`.
-  - Resolve `{ uri: myRecord.uri, cid: <new cid>, value }`.
-- `reject(opponentRecord, reason, message?)`:
-  - Create an `app.knightsky.reject` record `{ $type, subject: { uri, cid }, reason, message? }`.
-  - Resolve `{ uri, cid, value }`. The store already cuts `message` to 200 characters.
-- Use the OAuth `session` passed to `createRecordWriter(session)`, for example through its `fetchHandler`.
-- Already done on top of these: `postMove`, `offerDraw`, `acceptDraw`, `resign`.
-- Known reasons: `wrongTurn`, `badPrev`, `illegalMove`, `badFEN`, `noDrawOffer`, `badClock`, `badTermination`.
-
-### #63 `createInvite` (`records.js`) and #68 invite UI
-
-- `createInvite({ opponent, color, clock? })` creates `app.knightsky.game` with:
-  - `{ $type, opponent, color, pgn: '', fen: START_FEN, status: 'active' }`;
-  - in a timed game, also `clock: { initialMs, incrementMs, remainingMs: initialMs }`, with no `movedAt`.
-- It resolves `{ uri, cid, value, link: inviteLink(uri) }`.
-- The UI (#68) then calls `online.add(uri)`. The game appears with `phase: 'waiting'`.
-
-### #114 `acceptInvite` (`records.js`) and #115 accept UI
-
-- `acceptInvite(invitation)`:
-  - First check that `invitation.value.opponent === session.sub` and that the invitation is not `ended`; fail with `InvalidRecord` otherwise.
-  - Create a game record with:
-    - `opponent`: the challenger's DID (from `invitation.uri`);
-    - `color`: the opposite of the invitation's;
-    - `challenge: { uri: invitation.uri, cid: invitation.cid }`;
-    - `pgn: ''`, `fen: START_FEN`, `status: 'active'`;
-    - in a timed game, the invitation's `initialMs` and `incrementMs`, with `remainingMs = initialMs`.
-  - Resolve `{ uri, cid, value }`.
-- The UI (#115) reads the invitation with `createPdsReader().getRecord(parseInviteLink(location.href))`, then calls `acceptInvite`, then `online.add(uri)`.
-
-### Other online features
-
-Draws, resign, game end, clocks and game lists build on the store: add a store method that calls the writer and keeps the returned record as `entry.mine` (see `move()`), and read games through `online.list()` / `online.get()` and `onChange`.
+- **Invites (#68, #115):** after `createInvite` or `acceptInvite`, call `online.add(uri)` with my new record's URI. The game appears with `phase: 'waiting'` until the opponent accepts.
+- **Draws, resign and game end (#116, #117, #118):** add a store method that calls the writer with `entry.mine` and keeps the returned record as `entry.mine` (see `move()`). The store's `referee()` already gets `respondToOpponent`'s response; act on its `end` and `fields` there.
+- **Clocks (#64, #65):** in progress on `feat/online-game-clock`.
+- **Game lists:** read `online.list()` / `online.get()` and `onChange`.
 
 ## Testing
 
@@ -122,4 +90,4 @@ Draws, resign, game end, clocks and game lists build on the store: add a store m
 ## Known limitations
 
 - A page reload can send a second reject for the same bad version.
-- An unparsable PGN and an illegal last move are both rejected as `illegalMove`.
+- Online games are untimed in the UI until #65.

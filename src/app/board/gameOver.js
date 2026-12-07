@@ -1,11 +1,15 @@
 // @ts-check
 /**
- * gameOver.js — the panel shown over the board when a game ends (QoL 10 of #95): the result
- * and reason, plus Rematch, Copy PGN and Close. Shared by every board page; the page decides
- * what Rematch does and supplies the PGN.
+ * gameOver.js — the panel shown when a game ends (QoL 10 of #95): the result and reason, plus
+ * Rematch, Copy PGN and Close. Shared by every board page; the page decides what Rematch does
+ * and supplies the PGN.
+ *
+ * It is a native <dialog> opened with showModal() (#196): the browser keeps focus inside it,
+ * Escape closes it, and the page behind can't be used until it closes. Focus then goes back to
+ * whatever had it before. It lives in <body>, not the board, so a board redraw (a flip) can't
+ * remove it.
  */
 import './gameOver.css';
-import { isShortcut } from './shortcut.js';
 
 /** @typedef {'white' | 'black'} ColorName */
 
@@ -23,25 +27,34 @@ export function resultToken(winner) {
 }
 
 /**
- * Creates the panel for one board.
+ * Keeps Tab inside the panel: past the last button it wraps to the first, and Shift+Tab from the
+ * first wraps to the last (#196). A modal <dialog> alone lets focus leave for the browser's own
+ * controls.
  *
- * @param {HTMLElement} board - The board element, already set up by Chessground.
+ * @param {Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>} event
+ * @param {HTMLElement[]} buttons - In tab order.
  */
-export function createGameOverPanel(board) {
-  /** @type {HTMLElement | null} */
+export function trapTab(event, buttons) {
+  if (event.key !== 'Tab') {
+    return;
+  }
+  const first = buttons[0];
+  const last = buttons[buttons.length - 1];
+  const edge = event.shiftKey ? first : last;
+  if (document.activeElement === edge) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}
+
+/** Creates the panel for one board page. */
+export function createGameOverPanel() {
+  /** @type {HTMLDialogElement | null} */
   let panel = null;
 
-  /** @param {KeyboardEvent} event */
-  function onKey(event) {
-    if (isShortcut(event, 'Escape')) {
-      close();
-    }
-  }
-
+  /** Closes the panel if it's open; focus goes back where it was. */
   function close() {
-    panel?.remove();
-    panel = null;
-    document.removeEventListener('keydown', onKey);
+    panel?.close(); // fires 'close', which tidies up
   }
 
   /**
@@ -50,10 +63,22 @@ export function createGameOverPanel(board) {
    */
   function show({ result, reason, pgn, onRematch }) {
     close();
-    panel = document.createElement('div');
-    panel.className = 'game-over';
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-labelledby', 'game-over-title');
+    const previousFocus = /** @type {HTMLElement | null} */ (document.activeElement);
+    const dialog = document.createElement('dialog');
+    panel = dialog;
+    dialog.className = 'game-over';
+    dialog.setAttribute('aria-labelledby', 'game-over-title');
+    // Escape (the browser's 'cancel') and every button end here.
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (panel !== dialog) {
+        return; // a newer panel is open (the 'close' event comes a moment later); it has focus
+      }
+      panel = null;
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+    });
 
     const title = document.createElement('h2');
     title.id = 'game-over-title';
@@ -78,9 +103,12 @@ export function createGameOverPanel(board) {
     const actions = document.createElement('div');
     actions.className = 'game-over-actions';
     actions.append(rematch, copyButton, closeButton);
-    panel.append(title, detail, actions);
-    board.append(panel);
-    document.addEventListener('keydown', onKey);
+    dialog.append(title, detail, actions);
+    dialog.addEventListener('keydown', (event) =>
+      trapTab(event, [rematch, copyButton, closeButton]),
+    );
+    document.body.append(dialog);
+    dialog.showModal();
     rematch.focus();
   }
 

@@ -149,7 +149,7 @@ const ground = Chessground(boardElement, {
   premovable: { enabled: false },
 });
 const promotionPicker = createPromotionPicker(boardElement);
-const gameOverPanel = createGameOverPanel(boardElement);
+const gameOverPanel = createGameOverPanel();
 const sounds = createSoundPlayer({ storage });
 const soundButton = byId('sound');
 const lowTimeWarner = createLowTimeWarner();

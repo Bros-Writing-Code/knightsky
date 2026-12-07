@@ -32,6 +32,11 @@ function setup() {
       cid: `mine-${++writes}`,
       value: { ...myRecord.value, pgn, fen: GameStatetoFEN(state), status: 'active' },
     })),
+    updateGame: vi.fn(async (myRecord, changes) => ({
+      uri: myRecord.uri,
+      cid: `mine-${++writes}`,
+      value: { ...myRecord.value, ...changes },
+    })),
     offerDraw: vi.fn(async (myRecord, { pgn, state }) => ({
       uri: myRecord.uri,
       cid: `mine-${++writes}`,
@@ -180,8 +185,8 @@ describe('createOnlineGames', () => {
     expect(games.get(MY_URI).phase).toBe('waiting');
   });
 
-  it('shows the result when the opponent resigns', () => {
-    const { games, change } = accepted();
+  it('shows the result when the opponent resigns, and records it in my record', () => {
+    const { games, writer, change } = accepted();
     change(
       'opponentUpdated',
       myInvite(),
@@ -195,6 +200,42 @@ describe('createOnlineGames', () => {
       phase: 'ended',
       outcome: { termination: 'resignation', result: 'win' },
     });
+    expect(writer.updateGame).toHaveBeenCalledWith(
+      expect.objectContaining({ cid: 'mine-0' }),
+      expect.objectContaining({ status: 'ended', termination: 'resignation', result: 'win' }),
+    );
+  });
+
+  it('records my loss in my record when the opponent checkmates me', () => {
+    const { games, writer, change } = setup();
+    change(
+      'added',
+      myInvite('mine-1', { pgn: '1. f3 e5 2. g4' }),
+      bobRecord('bob-1', {
+        pgn: '1. f3 e5 2. g4 Qh4#',
+        status: 'ended',
+        termination: 'checkmate',
+        result: 'win',
+      }),
+    );
+    expect(games.get(MY_URI)).toMatchObject({
+      phase: 'ended',
+      outcome: { termination: 'checkmate', result: 'loss' },
+    });
+    expect(writer.postMove).toHaveBeenCalledWith(
+      expect.objectContaining({ cid: 'mine-1' }),
+      expect.objectContaining({ pgn: '1. f3 e5 2. g4 Qh4#' }),
+    );
+  });
+
+  it('does not write the end again when my record already has it', () => {
+    const { writer, change } = setup();
+    change(
+      'added',
+      myInvite('mine-1', { status: 'ended', termination: 'resignation', result: 'win' }),
+      bobRecord('bob-1', { status: 'ended', termination: 'resignation', result: 'loss' }),
+    );
+    expect(writer.updateGame).not.toHaveBeenCalled();
   });
 
   it('does not reject a record one move behind mine, as after a reload while waiting', () => {

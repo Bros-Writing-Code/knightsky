@@ -382,8 +382,8 @@ main .preview-note {
 }
 
 [hidden] {
-/* Preserve the authentication gate even when layout rules set display. */
-/* Stack the dashboard and reduce card columns as space becomes limited. */
+  /* Preserve the authentication gate even when layout rules set display. */
+  /* Stack the dashboard and reduce card columns as space becomes limited. */
   display: none !important;
 }
 button:not(:disabled) {
@@ -402,19 +402,19 @@ button:not(:disabled) {
   background-size: 20px 20px;
 }
 .banner.has-image {
-/* Use the dotted fallback until a profile banner is available. */
+  /* Use the dotted fallback until a profile banner is available. */
   background-size: cover;
 }
 #bio {
   white-space: pre-wrap;
-/* Scroll the table rather than widening the whole page on small screens. */
+  /* Scroll the table rather than widening the whole page on small screens. */
   overflow-wrap: anywhere;
 }
 #notice {
   white-space: pre-line;
 }
 .export {
-/* Profile identity and dashboard layout. */
+  /* Profile identity and dashboard layout. */
   padding: 4px 8px;
   font-size: 12px;
 }

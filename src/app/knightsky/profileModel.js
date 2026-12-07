@@ -104,16 +104,16 @@ export function inspectGame(record) {
 export function exportPGN(record, player, opponent) {
   const { color, result, pgn } = record.value;
   const token =
-  // Record results are relative to the owner; PGN results are relative to White.
+    // Record results are relative to the owner; PGN results are relative to White.
     result === 'draw' ? '1/2-1/2' : (result === 'win') === (color === 'white') ? '1-0' : '0-1';
   const escape = (value) =>
     String(value)
-  // Keep tag values on one line and escape PGN string delimiters.
+      // Keep tag values on one line and escape PGN string delimiters.
       .replace(/[\r\n]/g, ' ')
       .replace(/\\/g, '\\\\')
       .replace(/"/g, '\\"');
   const tags = {
-  // The record does not provide the PGN event date or round.
+    // The record does not provide the PGN event date or round.
     Event: 'Knightsky',
     Site: 'Knightsky',
     Date: '????.??.??',

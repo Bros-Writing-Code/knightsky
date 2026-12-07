@@ -118,11 +118,38 @@ describe('clockError', () => {
 
   it('rejects a changed time control', () => {
     expect(check({ ...honest, incrementMs: 5_000 })).toBe('The time control changed');
-    expect(check(null)).toBe('The time control changed');
   });
 
-  it('rejects a move without movedAt', () => {
-    expect(check({ ...honest, movedAt: undefined })).toBe('A timed move needs movedAt');
+  it('rejects a timed move whose clock was removed (#211 review)', () => {
+    expect(check(null)).toBe('A timed game needs a clock in every record');
+    // Their earlier record dropped the clock too: my record still says the game is timed.
+    const bobUntimed = value('black', START_FEN, null);
+    expect(clockError(bobUntimed, bobAfterE5(null), aliceAfterE4, T0 + 6_000)).toBe(
+      'A timed game needs a clock in every record',
+    );
+    expect(clockError(bobUntimed, bobAfterE5(honest), aliceAfterE4, T0 + 6_000)).toBe(
+      'A timed game needs a clock in every record',
+    );
+  });
+
+  it('rejects a clock added to an untimed game', () => {
+    const aliceUntimed = value('white', AFTER_E4, null);
+    const bobUntimed = value('black', START_FEN, null);
+    expect(clockError(bobUntimed, bobAfterE5(honest), aliceUntimed, T0 + 6_000)).toBe(
+      'A clock was added to an untimed game',
+    );
+  });
+
+  it('rejects a move without a valid movedAt (#211 review)', () => {
+    for (const movedAt of [undefined, 'not a time', '', 12_345, null]) {
+      expect(check({ ...honest, movedAt })).toBe('movedAt is not a valid time');
+    }
+  });
+
+  it('rejects a remainingMs that is not a whole number of milliseconds', () => {
+    for (const remainingMs of ['182000', NaN, Infinity, -1, 1.5, undefined]) {
+      expect(check({ ...honest, remainingMs })).toMatch(/whole number/);
+    }
   });
 
   it('rejects a movedAt in the future or before my move', () => {

@@ -15,7 +15,7 @@ Timed online games need both players to see the same clock, and a client must be
 - White's clock starts with White's first move. After that, the player to move's clock runs from the opponent's `movedAt`.
 - Whose turn it is comes from the FEN of whichever record has more moves, so a client that hasn't written its reply yet still sees the right clock running.
 - A player has run out of time when the time since the opponent's `movedAt` is at least their `remainingMs` plus `CLOCK_TOLERANCE_MS` (2000 ms). The tolerance covers differences between the devices' clocks and network delay.
-- A new opponent move's `remainingMs` must be within the tolerance of their time at its `movedAt` plus the increment. Its `movedAt` must fall between my move and now. Otherwise the client rejects it with `badClock`.
+- A new opponent move's `remainingMs` must be within the tolerance of their time at its `movedAt` plus the increment. Its `movedAt` must be a valid time between my move and now, and `remainingMs` a whole number of milliseconds. My own record decides whether the game is timed: in a timed game every opponent record must carry a clock, and in an untimed one none may. Otherwise the client rejects it with `badClock`.
 - `src/atproto/clock.js` holds three pure functions: `clockState` for the board and for timeout claims, `nextClock` for the clock to write with a move, and `clockError` for checking an opponent's move. They take `now` as an argument and ignore `status`.
 
 ## Consequences

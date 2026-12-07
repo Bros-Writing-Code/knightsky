@@ -73,6 +73,7 @@ const { status, winner } = getGameStatus(state);           // 'active' | 'checkm
 | `toSAN(state, uci)` | SAN string, e.g. `'Nf3'`, `'exd6'`, `'O-O'`, `'e8=Q+'`, `'Qh4#'`; throws on an illegal move |
 | `fromSAN(state, san)` | `Result<string>` with the UCI move; accepts `+`/`#`/`!?`, `0-0`, and `e8Q` without `=` |
 | `replayPGN(pgn)` | `Result<GameState>` from the standard start; `''` is a game with no moves; the error names the failing move |
+| `formatPGN(sans)` | PGN movetext for SAN moves from the standard start, e.g. `['e4', 'e5']` → `'1. e4 e5'`; no tags and no result, the same canonical style `appendMove` writes |
 | `appendMove(pgn, uci)` | `Result<{ pgn, state }>`: checks the whole PGN, adds the move, returns canonical PGN and the new state |
 | `nextMove(oldPgn, newPgn)` | `Result<{ uci, san, color, state }>`: checks the new PGN is the old one plus exactly one legal move. Errors also carry a `code`: `INVALID_PREVIOUS`, `GAME_OVER`, `INVALID_PGN`, `CHANGED_MOVE`, `NO_NEW_MOVE` or `TOO_MANY_MOVES` |
 | `printBoard(state.board)` | ASCII board (debug only) |

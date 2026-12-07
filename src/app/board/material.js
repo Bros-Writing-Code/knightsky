@@ -3,11 +3,13 @@
  * material.js — the material beside each player (#137). Shared by every board page.
  *
  * capturedSummary() shows every piece each side has captured, like chess.com, plus "+N" for
- * the side ahead; materialSummary() shows only the difference, like lichess. Neither works out
- * captures as "starting set minus pieces on the board", which is wrong after a promotion:
- * captures come from the moves themselves, and the lead from the engine's materialCount().
+ * the side ahead. It doesn't work out captures as "starting set minus pieces on the board",
+ * which is wrong after a promotion: captures come from the moves themselves, and the lead from
+ * the engine's materialCount().
  */
 import { materialCount } from '../../engine/index.js';
+import { COLOR_NAMES, opposite } from '../../shared/colors.js';
+import { materialMessage } from './announcer.js';
 
 /** @typedef {import('../../engine/types.js').GameState} GameState */
 /** @typedef {'white' | 'black'} ColorName */
@@ -22,24 +24,6 @@ const CAPTURED_GLYPHS = {
   white: { q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
   black: GLYPHS,
 };
-const COLOR_NAMES = /** @type {const} */ ({ w: 'white', b: 'black' });
-
-/**
- * What to show beside each player: the pieces they have more of (as glyphs, most valuable
- * first) and their lead in points, 0 for the side that isn't ahead.
- *
- * @param {GameState} state
- * @returns {Record<ColorName, MaterialSide>}
- */
-export function materialSummary(state) {
-  const { ahead, difference } = materialCount(state);
-  /** @param {Record<string, number>} extra */
-  const glyphs = (extra) => ORDER.map((piece) => GLYPHS[piece].repeat(extra[piece])).join('');
-  return {
-    white: { pieces: glyphs(ahead.white), plus: Math.max(difference, 0) },
-    black: { pieces: glyphs(ahead.black), plus: Math.max(-difference, 0) },
-  };
-}
 
 /**
  * What to show beside each player: the pieces they captured (most valuable first, in the
@@ -53,16 +37,17 @@ export function materialSummary(state) {
 export function capturedSummary(states) {
   /** @type {Record<ColorName, Record<string, number>>} */
   const taken = { white: emptyCounts(), black: emptyCounts() };
+  const counts = states.map(materialCount); // once per state (#195)
   for (let i = 1; i < states.length; i++) {
     const mover = COLOR_NAMES[states[i - 1].currentTurn];
-    const opponent = mover === 'white' ? 'black' : 'white';
-    const before = materialCount(states[i - 1])[opponent];
-    const after = materialCount(states[i])[opponent];
+    const opponent = opposite(mover);
+    const before = counts[i - 1][opponent];
+    const after = counts[i][opponent];
     for (const piece of ORDER) {
       taken[mover][piece] += Math.max(before[piece] - after[piece], 0);
     }
   }
-  const { difference } = materialCount(states[states.length - 1]);
+  const { difference } = counts[counts.length - 1];
   /** @param {ColorName} capturedColor  @param {Record<string, number>} counts */
   const glyphs = (capturedColor, counts) =>
     ORDER.map((piece) => CAPTURED_GLYPHS[capturedColor][piece].repeat(counts[piece])).join('');
@@ -72,21 +57,32 @@ export function capturedSummary(states) {
   };
 }
 
+/** Each captured-piece glyph, hollow or solid, back to its letter. */
+const GLYPH_LETTERS = new Map(
+  Object.values(CAPTURED_GLYPHS).flatMap((glyphs) =>
+    Object.entries(glyphs).map(([letter, glyph]) => [glyph, letter]),
+  ),
+);
+
 function emptyCounts() {
   return { q: 0, r: 0, b: 0, n: 0, p: 0 };
 }
 
 /**
- * Shows one side's material in an element, e.g. "♛♟ +7", or nothing when level.
+ * Shows one side's material in an element, e.g. "♛♟ +7"; the captured pieces still show when
+ * material is level. Screen readers skip the glyphs and read the same thing in words, e.g.
+ * "Captured: queen, pawn. Up 7." (#196).
  *
- * @param {HTMLElement} element
+ * @param {Pick<HTMLElement, 'replaceChildren'>} element
  * @param {MaterialSide} side
  */
 export function renderMaterial(element, { pieces, plus }) {
-  element.textContent = plus > 0 ? `${pieces} +${plus}` : pieces;
-  if (plus > 0) {
-    element.setAttribute('aria-label', `Up ${plus} in material`);
-  } else {
-    element.removeAttribute('aria-label');
-  }
+  const icons = document.createElement('span');
+  icons.setAttribute('aria-hidden', 'true');
+  icons.textContent = plus > 0 ? `${pieces} +${plus}` : pieces;
+  const words = document.createElement('span');
+  words.className = 'visually-hidden';
+  const captured = [...pieces].map((glyph) => /** @type {string} */ (GLYPH_LETTERS.get(glyph)));
+  words.textContent = materialMessage({ captured, plus });
+  element.replaceChildren(icons, words);
 }

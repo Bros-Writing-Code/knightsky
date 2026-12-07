@@ -255,6 +255,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - **Clock:** starts full and not running, charges time to the right side, switches sides, stops, resets, flags at zero, and never goes below zero.
 - **Auth:** `getProfile` returns the profile, throws on an HTTP error, and passes on a network failure (`src/atproto/testing/auth.test.js`, with `fetch` mocked).
 - **Shared board features** (`src/app/board/testing/`): material summary (level, ahead, most valuable first, after a promotion), promotion picker layout for both colors and orientations plus arrow keys, and coordinate labels for both orientations.
+- **Screen readers and keyboard** (`src/app/board/testing/`, #196): the announcer's messages (why a piece can't move, the hint in words, the armed Resign, the flip, the captured pieces with the lead), a repeated message read again, the material in words beside the hidden glyphs, Tab wrapping inside the game-over panel, and shortcuts ignoring Alt and key repeats.
 - **Bot strength** (`botStrength.test.js`): presets, Elo levels and labels, clamping and remembering the Elo.
 - **Adapter:** undo to an exact earlier position, refusing to undo too far, reopening a finished game. 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, `isPromotion` tells a promotion from a normal move, promotion to a rook, bishop or knight (White, Black, and with a capture), and every ending in the status table except time.
 
@@ -277,7 +278,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Premove against the bot: play `1. e4`, then queue `d2d4` while the bot thinks. It plays right after the bot's reply.
 - [ ] Can't-move feedback: after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn blinks Black's king red.
 - [ ] Sounds: moves, captures and check each make a sound; Sound off silences them.
-- [ ] Game over: after Fool's Mate the panel says `Black wins / by checkmate`; Copy PGN gives `1. f3 e5 2. g4 Qh4# 0-1`; Rematch starts a new game.
+- [ ] Game over: after Fool's Mate the panel says `Black wins / by checkmate`; Copy PGN gives the Seven Tag Roster (Event, Site `KnightSky`, Date, Round `-`, White, Black, Result), then `1. f3 e5 2. g4 Qh4# 0-1`; Rematch starts a new game.
 - [ ] Flip: F turns the board, swaps the Black and White rows, and keeps the selection.
 - [ ] Hint against the bot: Hint shows a blue arrow, which goes away after my move.
 - [ ] Time control: with 3+2, each move adds 2 seconds to the side that moved; No clock hides the clocks.
@@ -294,6 +295,15 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Bot Easy, Play Black: the board turns with Black at the bottom and the bot plays White's first move. You can't move White's pieces.
 - [ ] Bot Max: start a game, then press Start New Game while the bot is thinking. The new board stays at the starting position.
 - [ ] Resign against the bot while it's thinking: the bot's side wins and the bot's answer doesn't appear on the board.
+- [ ] Screen reader (VoiceOver, #196): after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn reads `Can't move: your king is in check`. After `1. e4 e5 2. d3 Bb4+ 3. Nc3 Nf6`, picking up the c3 knight reads `Can't move: that piece is pinned`.
+- [ ] Screen reader: Hint against the bot reads e.g. `Hint: knight to f3`, with no new text on the page, only the arrow.
+- [ ] Screen reader: one click on Resign reads `Confirm resign? Press again to resign.`
+- [ ] Screen reader: F reads `Board flipped, Black at the bottom`, and again `Board flipped, White at the bottom`.
+- [ ] Screen reader: after `1. e4 d5 2. exd5`, White's row reads `Captured: pawn. Up 1.`, not the glyphs.
+- [ ] Sound button: its label stays `Sound`; VoiceOver reads it as a toggle button, pressed or not, and it's struck through when off.
+- [ ] Game-over panel: it opens over a dimmed page with focus on Rematch. Tab and Shift+Tab stay on its three buttons, the page behind can't be clicked, and Escape or Close puts focus back where it was (e.g. Resign). Pressing F while it's open flips the board and keeps the panel.
+- [ ] Time control: the dropdown has its own `Time control` label, outside the `Your colour` group.
+- [ ] F shortcut: holding F flips once; Alt+F, Ctrl+F and Cmd+F don't flip. VoiceOver reads the Flip button's shortcut as F.
 - [ ] Sign in on the root page, then open the demo: **Your online games** appears without signing in again.
 - [ ] Open the demo without signing in: there is no online section, and **Back to sign in** returns to the root page.
 - [ ] Online (needs a game made with `createInvite`/`acceptInvite`; there is no invite button yet, #66): **Your online games** lists the ongoing games with the opponent's handle.

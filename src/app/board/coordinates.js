@@ -6,6 +6,7 @@
  * by every board page; turn Chessground's own small coordinates off (`coordinates: false`).
  */
 import './coordinates.css';
+import { SQUARE } from './geometry.js';
 
 /** @typedef {'white' | 'black'} ColorName */
 /**
@@ -18,7 +19,6 @@ import './coordinates.css';
  */
 
 const FILES = 'abcdefgh';
-const SQUARE = 12.5; // percent of the board per square
 
 /**
  * The 16 labels for a board orientation: ranks down the left edge, files along the bottom.

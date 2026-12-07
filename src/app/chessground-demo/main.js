@@ -524,7 +524,11 @@ function flipBoard() {
   if (selected) {
     flipping = true;
     ground.selectSquare(selected);
-    flipping = false;
+    // Chessground reports the selection 1 ms later; this timer is queued after its own, so the
+    // guard is still on when onSelect runs, and off again right after.
+    setTimeout(() => {
+      flipping = false;
+    }, 1);
   }
   renderOrientation();
 }

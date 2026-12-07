@@ -29,6 +29,27 @@ const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
 
 /**
+ * Groups UCI moves by origin square, as Chessground's `dests` wants them.
+ *
+ * @param {string[]} ucis
+ * @returns {Map<string, string[]>} Target squares for each origin square.
+ */
+function targetsByOrigin(ucis) {
+  /** @type {Map<string, string[]>} */
+  const targets = new Map();
+  for (const uci of ucis) {
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const tos = targets.get(from) ?? [];
+    if (!tos.includes(to)) {
+      tos.push(to);
+    }
+    targets.set(from, tos);
+  }
+  return targets;
+}
+
+/**
  * Creates a game that wraps the engine's game state.
  * The state is kept so threefold repetition can see earlier positions.
  *
@@ -52,8 +73,14 @@ export function loadGame(pgn) {
   return wrap(replayed.value);
 }
 
-/** @param {GameState} state */
+/**
+ * @param {GameState} state - The position to start from. Undo (#138) can only go back to it: a game
+ *   loaded from PGN has no earlier states to return to.
+ */
 function wrap(state) {
+  /** Earlier states, one per move played, with the move that left each one (for undo, #138). */
+  /** @type {{ state: GameState, uci: string }[]} */
+  const history = [];
   /** @returns {ColorName} */
   function turn() {
     return COLOR_NAMES[state.currentTurn];
@@ -92,29 +119,23 @@ function wrap(state) {
 
     isPromotion,
 
+    /**
+     * @returns {import('../../engine/types.js').GameState} The engine's state, for shared board
+     *   features such as the material difference. States are never modified, so this is a snapshot.
+     */
+    state() {
+      return state;
+    },
+
     /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
     lastMove() {
       const last = state.moveHistory.at(-1);
-      if (!last) {
-        return undefined;
-      }
-      const uci = moveToUCI(last);
-      return [uci.slice(0, 2), uci.slice(2, 4)];
+      const uci = last && moveToUCI(last);
+      return uci ? [uci.slice(0, 2), uci.slice(2, 4)] : undefined;
     },
 
     legalMoves() {
-      /** @type {Map<string, string[]>} */
-      const targets = new Map();
-      for (const uci of engineLegalMoves(state)) {
-        const from = uci.slice(0, 2);
-        const to = uci.slice(2, 4);
-        const tos = targets.get(from) ?? [];
-        if (!tos.includes(to)) {
-          tos.push(to);
-        }
-        targets.set(from, tos);
-      }
-      return targets;
+      return targetsByOrigin(engineLegalMoves(state));
     },
 
     /**
@@ -133,8 +154,29 @@ function wrap(state) {
       if (!result.ok) {
         return { ok: false, error: result.error };
       }
+      history.push({ state, uci: toPlay });
       state = result.value;
       return { ok: true, value: GameStatetoFEN(state) };
+    },
+
+    /**
+     * Takes back the last `plies` moves (#138). Engine states are never modified, so each
+     * earlier state is an exact snapshot, including what threefold repetition has seen.
+     *
+     * @param {number} [plies] - How many moves to take back. Defaults to 1.
+     * @returns {boolean} Whether that many moves had been played (nothing changes if not).
+     */
+    undo(plies = 1) {
+      if (plies < 1 || plies > history.length) {
+        return false;
+      }
+      state = history.splice(history.length - plies)[0].state;
+      return true;
+    },
+
+    /** @returns {number} How many moves have been played. */
+    plyCount() {
+      return history.length;
     },
 
     status,

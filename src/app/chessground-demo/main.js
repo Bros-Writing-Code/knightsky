@@ -6,7 +6,11 @@ import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
-import { createStockfishBot } from '../../bot/stockfish.js';
+import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
+import { renderCoordinates } from '../board/coordinates.js';
+import { materialSummary, renderMaterial } from '../board/material.js';
+import { createPromotionPicker } from '../board/promotion.js';
+import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
 
@@ -58,15 +62,23 @@ const RESULT_TEXTS = { win: 'You win', loss: 'You lose', draw: 'Draw' };
  */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-const promotionDialog = /** @type {HTMLDialogElement} */ (byId('promotion-dialog'));
 const statusElement = byId('status');
+const opponentElement = byId('opponent');
+const eloSlider = /** @type {HTMLInputElement} */ (byId('bot-elo'));
+const eloValue = byId('bot-elo-value');
 const boardElement = byId('board');
 const newGameButton = /** @type {HTMLButtonElement} */ (byId('new-game'));
 const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
+const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
 const onlineSection = byId('online');
 const onlineList = byId('online-games');
 const onlineEmpty = byId('online-empty');
 const onlineNotice = byId('online-notice');
+/** @type {Record<ColorName, HTMLElement>} */
+const materialElements = {
+  white: byId('white-material'),
+  black: byId('black-material'),
+};
 /** @type {Record<ColorName, HTMLElement>} */
 const clockElements = {
   white: byId('white-clock'),
@@ -84,8 +96,6 @@ let gameOver = false;
 let timeLoser = null;
 /** @type {ColorName | null} */
 let resignedColor = null;
-/** @type {Key[] | undefined} */
-let lastMove;
 /** @type {"bot" | "pvp" | "online"} */
 let mode = 'pvp';
 /** @type {ReturnType<typeof import('../online/onlineGames.js').createOnlineGames> | null} */
@@ -98,23 +108,31 @@ const unread = new Set();
 const names = new Map();
 /** @type {ReturnType<typeof createStockfishBot> | null} */
 let bot = null;
-/** @type {"easy" | "medium" | "hard" | "max"} */
+/** @type {import('./botStrength.js').StrengthChoice} */
 let botLvl = 'easy';
+/** The slider's Elo (#141), remembered for the session; `gameElo` is what this game uses. */
+let botElo = loadElo(sessionStorageOrUndefined());
+let gameElo = botElo;
 /** @type {ColorName | "white" | "black"} */
 let humanColor = 'white';
 /** @type {number} */
 let gameId = 0;
+/** Bumped by undo, so a bot reply that was still being worked out is dropped. */
+let botRequest = 0;
 
 const ground = Chessground(boardElement, {
   orientation: 'white',
+  coordinates: false, // drawn bigger by renderCoordinates()
   movable: { free: false, events: { after: onMove } },
   premovable: { enabled: false },
 });
+const promotionPicker = createPromotionPicker(boardElement);
 
 /** Makes the board match the game. */
 function syncBoard() {
   const turn = game.turn();
   const dests = /** @type {Map<Key, Key[]>} */ (game.legalMoves());
+  const lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
   ground.set({
     fen: game.fen(),
     turnColor: turn,
@@ -122,6 +140,16 @@ function syncBoard() {
     lastMove,
     movable: { color: whoCanMove(), dests },
   });
+  renderMaterialDifference();
+  renderUndo();
+}
+
+/** Shows the material difference beside each player (#137). */
+function renderMaterialDifference() {
+  const summary = materialSummary(game.state());
+  for (const color of COLORS) {
+    renderMaterial(materialElements[color], summary[color]);
+  }
 }
 
 /**
@@ -172,10 +200,12 @@ function renderStatus() {
 
 function endGame() {
   clock.stop();
+  ground.cancelPremove();
   ground.stop();
   gameOver = true;
   renderStatus();
-  promotionDialog.close(); // no-op when closed; a pending choice resolves to null
+  renderUndo();
+  promotionPicker.close(); // no-op when closed; a pending choice resolves to null
 }
 
 function endOnTime() {
@@ -184,19 +214,15 @@ function endOnTime() {
 }
 
 /**
- * Asks the player which piece to promote to.
- * @returns {Promise<PromotionPiece | null>} The choice, or null if the dialog was dismissed.
+ * Asks the player which piece to promote to, with the picker on the board (#140).
+ * @param {Key} square - The promotion square.
+ * @returns {Promise<PromotionPiece | null>} The choice, or null if cancelled.
  */
-function askPromotion() {
-  return new Promise((resolve) => {
-    // Reset first so a choice from an earlier promotion cannot leak in.
-    promotionDialog.returnValue = '';
-    promotionDialog.addEventListener(
-      'close',
-      () => resolve(/** @type {PromotionPiece | null} */ (promotionDialog.returnValue || null)),
-      { once: true },
-    );
-    promotionDialog.showModal();
+function askPromotion(square) {
+  return promotionPicker.ask({
+    square,
+    color: game.turn(),
+    orientation: ground.state.orientation,
   });
 }
 
@@ -210,7 +236,7 @@ async function onMove(from, to) {
     return;
   }
   const thisGame = gameId;
-  const choice = await askPromotion();
+  const choice = await askPromotion(to);
   if (choice === null || gameOver || gameId !== thisGame) {
     // Chessground already moved the pawn, so put the real position back.
     syncBoard();
@@ -224,17 +250,23 @@ async function onMove(from, to) {
 
 async function playBotMove() {
   const thisGame = gameId;
+  const thisRequest = botRequest;
   bot ??= createStockfishBot();
   try {
-    const uci = await bot.getBotMove(game.fen(), botLvl);
-    if (thisGame !== gameId || gameOver) {
+    const uci = await bot.getBotMove(game.fen(), botLevel(botLvl, gameElo));
+    if (thisGame !== gameId || thisRequest !== botRequest || gameOver) {
       return;
-    } // new game or game ended while thinking
+    } // new game, undo, or game ended while thinking
     play(
       /** @type {Key} */ (uci.slice(0, 2)),
       /** @type {Key} */ (uci.slice(2, 4)),
       /** @type {PromotionPiece | ''} */ (uci.slice(4)),
     );
+    // My premove, if any (#139). Chessground only plays it if it's legal now; otherwise it's
+    // dropped quietly.
+    if (!gameOver) {
+      ground.playPremove();
+    }
   } catch (error) {
     console.error(error);
     statusElement.textContent = 'The bot failed to move. Start a new game.';
@@ -263,7 +295,6 @@ function play(from, to, promotion = '') {
     syncBoard();
     return;
   }
-  lastMove = [from, to];
   syncBoard();
   if (game.status().status === 'active') {
     clock.start(game.turn());
@@ -281,13 +312,9 @@ function whoCanMove() {
     const view = online?.get(onlineGameId);
     return view?.phase === 'myTurn' ? view.myColor : undefined;
   }
-  if (mode === 'pvp') {
-    return game.turn();
-  }
-  if (game.turn() === humanColor) {
-    return humanColor;
-  }
-  return undefined;
+  // Against the bot I can always move my pieces: on the bot's turn Chessground takes it as a
+  // premove (#139) and plays it once the bot has replied.
+  return mode === 'pvp' ? game.turn() : humanColor;
 }
 
 /** Starts a local game in the current mode; leaving an online game falls back to Player vs Player. */
@@ -296,6 +323,7 @@ function startNewGame() {
     mode = 'pvp';
     pressModeButton(modeOptions.querySelector('[data-mode="pvp"]'));
   }
+  gameElo = botElo;
   showGame(createGame(), mode === 'bot' ? humanColor : 'white');
   renderOnlineList(); // no online game is current any more
   if (mode === 'bot' && game.turn() !== humanColor) {
@@ -311,16 +339,18 @@ function startNewGame() {
  */
 function showGame(next, orientation) {
   game = next;
+  opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
-  promotionDialog.close(); // a pending choice resolves to null and is discarded
+  promotionPicker.close(); // a pending choice resolves to null and is discarded
   clock.reset();
   gameOver = false;
   timeLoser = null;
   resignedColor = null;
-  lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
   newGameButton.disabled = resignGameButton.disabled = mode === 'online'; // #117 adds online resign
   ground.cancelMove();
-  ground.set({ orientation });
+  ground.cancelPremove();
+  ground.set({ orientation, premovable: { enabled: mode === 'bot' } });
+  renderCoordinates(boardElement, ground.state.orientation);
   syncBoard();
   renderStatus();
   renderClocks();
@@ -331,6 +361,43 @@ function pressModeButton(selected) {
   for (const button of modeOptions.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button === selected));
   }
+}
+
+/**
+ * How many moves Undo takes back against the bot (#138): my move and the bot's reply, so it's
+ * my turn again; only my move while the bot is still thinking. 0 when there's nothing to undo.
+ * @returns {number}
+ */
+function undoPlies() {
+  if (mode !== 'bot' || timeLoser || resignedColor) {
+    return 0;
+  }
+  const plies = game.turn() === humanColor ? 2 : 1;
+  // Never undo past my first move: the bot would have to move first again.
+  const firstHumanPly = humanColor === 'white' ? 1 : 2;
+  return game.plyCount() - plies >= firstHumanPly - 1 ? plies : 0;
+}
+
+function renderUndo() {
+  undoButton.hidden = mode !== 'bot';
+  undoButton.disabled = undoPlies() === 0;
+}
+
+function undoMove() {
+  const plies = undoPlies();
+  if (plies === 0) {
+    return;
+  }
+  botRequest += 1; // drop a bot reply still being worked out
+  promotionPicker.close();
+  ground.cancelMove();
+  ground.cancelPremove();
+  game.undo(plies);
+  gameOver = false;
+  // Time already used stays used, like a takeback on lichess; my clock runs again.
+  clock.start(humanColor);
+  syncBoard();
+  renderStatus();
 }
 
 /** @param {string} did @returns {string} "@handle" once the profile arrives, the DID until then */
@@ -407,7 +474,6 @@ function renderOnlineGame() {
     return;
   }
   game = loadGame(view.pgn);
-  lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
   syncBoard();
   renderStatus();
 }
@@ -548,7 +614,37 @@ HumanOptions?.addEventListener('click', (event) => {
   startNewGame();
 });
 
+/** @returns {Storage | undefined} sessionStorage, or undefined where the browser blocks it. */
+function sessionStorageOrUndefined() {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function renderElo() {
+  eloSlider.value = String(botElo);
+  eloValue.textContent = String(botElo);
+}
+
+eloSlider.min = String(ELO_RANGE.min);
+eloSlider.max = String(ELO_RANGE.max);
+renderElo();
+eloSlider.addEventListener('input', () => {
+  botElo = clampElo(Number(eloSlider.value));
+  eloValue.textContent = String(botElo);
+});
+eloSlider.addEventListener('change', () => {
+  saveElo(sessionStorageOrUndefined(), botElo);
+  // Playing at a chosen Elo: start again at the new strength, like picking another level.
+  if (mode === 'bot' && botLvl === 'elo') {
+    startNewGame();
+  }
+});
+
 resignGameButton.addEventListener('click', resignGame);
+undoButton.addEventListener('click', undoMove);
 
 setInterval(() => {
   renderClocks();

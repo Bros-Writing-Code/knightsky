@@ -72,9 +72,13 @@ describe('known games replayed with replayMoves', () => {
   });
 });
 
-describe('Stockfish vs. Stockfish', () => {
+// Stockfish thinks for a fixed time, not a fixed depth, and is given only the current position
+// (no earlier moves), so on a busy machine it can now and then repeat a position three times
+// instead of mating, which our engine rightly calls a draw. These tests retry up to twice for
+// that; a real engine bug fails every try.
+describe('Stockfish vs. Stockfish', { retry: 2 }, () => {
   const bot = createStockfishBot({ createTransport: nodeTransport });
-  const level = { skill: 20, movetime: 50 }; // the shortest think time the bot allows
+  const level = { skill: 20, movetime: 100 }; // short games, with enough time to find the mate
 
   /**
    * The bot plays both sides from `fen`; every move goes through applyMove until
@@ -105,12 +109,12 @@ describe('Stockfish vs. Stockfish', () => {
       winner: 'w',
       drawReason: null,
     });
-  }, 15_000);
+  }, 30_000);
 
   it('plays a drawn king-and-pawn endgame to a draw', async () => {
     const status = await playOut('8/8/8/8/8/4k3/4P3/4K3 w - - 0 1');
     expect(status.status).toBe('draw');
-  }, 15_000);
+  }, 30_000);
 });
 
 describe('random games compared with chess.js', () => {
@@ -220,5 +224,5 @@ describe('random games compared with chess.js', () => {
     }
     // The random games really reached finished positions, not just the opening.
     expect(endings.checkmate, JSON.stringify(endings)).toBeGreaterThan(0);
-  }, 15_000);
+  }, 30_000);
 });

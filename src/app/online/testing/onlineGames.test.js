@@ -307,6 +307,35 @@ describe('createOnlineGames', () => {
     );
   });
 
+  it('starts no second write while a draw offer is being saved, and offers only once', async () => {
+    const { games, writer } = accepted();
+    let finish;
+    writer.offerDraw.mockImplementationOnce(
+      (myRecord) =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              ...myRecord,
+              cid: 'mine-offer',
+              value: { ...myRecord.value, status: 'drawOffered' },
+            });
+        }),
+    );
+    const offering = games.offerDraw(MY_URI);
+    expect(games.get(MY_URI).phase).toBe('sending');
+    expect(await games.move(MY_URI, 'e2e4')).toEqual({ ok: false, error: 'It is not your move' });
+    expect(await games.offerDraw(MY_URI)).toEqual({
+      ok: false,
+      error: 'Still saving the last change',
+    });
+    finish();
+    expect(await offering).toEqual({ ok: true });
+
+    // My offer stands for this position, so offering again writes nothing.
+    expect(await games.offerDraw(MY_URI)).toEqual({ ok: true });
+    expect(writer.offerDraw).toHaveBeenCalledTimes(1);
+  });
+
   it('accepts a standing draw offer, which ends the game as a draw', async () => {
     const { games, writer, change } = accepted();
     expect(await games.acceptDraw(MY_URI)).toEqual({

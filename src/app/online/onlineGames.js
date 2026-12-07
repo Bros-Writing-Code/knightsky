@@ -88,6 +88,8 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
   let stopped = false;
 
   const watcher = watch({ myDid, onChange: handleChange, onError });
+  /** @type {Store} */
+  const store = { entries, myCids, writer, onChange, isStopped: () => stopped };
 
   /**
    * Every watchGames change carries the whole game, so both records are reconciled each time.
@@ -139,23 +141,9 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       if (!next.ok) {
         return next;
       }
-      entry.pending = next.value;
-      entry.error = null;
-      onChange(gameId, 'updated');
-      try {
-        const record = await writer.postMove(entry.mine, next.value);
-        myCids.add(record.cid);
-        entry.mine = record;
-        entry.minePosition = next.value;
-        entry.rejection = null;
-      } catch (error) {
-        entry.error = asCodedError(error);
-      }
-      entry.pending = null;
-      if (!stopped) {
-        onChange(gameId, 'updated');
-      }
-      return entry.error ? { ok: false, error: entry.error.message } : { ok: true };
+      return writeMine(store, gameId, entry, next.value, () =>
+        writer.postMove(entry.mine, next.value),
+      );
     },
 
     /**
@@ -164,7 +152,7 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
      * @param {string} gameId
      * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
      */
-    offerDraw: (gameId) => drawAction({ entries, myCids, writer, onChange }, gameId, 'offer'),
+    offerDraw: (gameId) => drawAction(store, gameId, 'offer'),
 
     /**
      * #116: accepts the opponent's standing draw offer, which ends the game as a draw.
@@ -172,7 +160,7 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
      * @param {string} gameId
      * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
      */
-    acceptDraw: (gameId) => drawAction({ entries, myCids, writer, onChange }, gameId, 'accept'),
+    acceptDraw: (gameId) => drawAction(store, gameId, 'accept'),
 
     /** Watches a game started in this tab, given my record's AT-URI (after createInvite or acceptInvite). */
     add: (/** @type {string} */ myRecordUri) => watcher.add(myRecordUri),
@@ -186,37 +174,74 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
 }
 
 /**
- * #116: writes a draw offer or acceptance to my record, with the agreed game so my record keeps up
- * with the opponent's latest move. An offer needs a game that is going on; an acceptance needs
- * the opponent's standing offer.
+ * What the module-level helpers below need from a store.
  *
- * @param {{ entries: Map<string, Entry>, myCids: Set<string>, writer: Writer,
- *   onChange: (gameId: string, kind: 'moved' | 'updated') => void }} ctx
+ * @typedef {{ entries: Map<string, Entry>, myCids: Set<string>, writer: Writer,
+ *   onChange: (gameId: string, kind: 'moved' | 'updated') => void, isStopped: () => boolean }} Store
+ */
+
+/**
+ * Writes to my record while showing `position` as pending. Until the write finishes the game is
+ * 'sending', so no second write (a move, an offer, a double-click) can start on the same record.
+ * On a failed write `entry.error` is set.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @param {Entry} entry
+ * @param {Position} position - What my record will hold once written.
+ * @param {() => Promise<FetchedRecord>} write
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
+async function writeMine(store, gameId, entry, position, write) {
+  entry.pending = position;
+  entry.error = null;
+  store.onChange(gameId, 'updated');
+  try {
+    const record = await write();
+    store.myCids.add(record.cid);
+    entry.mine = record;
+    entry.minePosition = position;
+    entry.rejection = null;
+  } catch (error) {
+    entry.error = asCodedError(error);
+  }
+  entry.pending = null;
+  if (!store.isStopped()) {
+    store.onChange(gameId, 'updated');
+  }
+  return entry.error ? { ok: false, error: entry.error.message } : { ok: true };
+}
+
+/**
+ * #116: writes a draw offer or acceptance to my record, with the agreed game so my record keeps up
+ * with the opponent's latest move. Both need a game that is going on and no write in progress; an
+ * acceptance also needs the opponent's standing offer.
+ *
+ * @param {Store} store
  * @param {string} gameId
  * @param {'offer' | 'accept'} action
  * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
  */
-async function drawAction({ entries, myCids, writer, onChange }, gameId, action) {
-  const entry = entries.get(gameId);
-  if (!entry) {
-    return { ok: false, error: 'No such game' };
-  }
-  if (action === 'offer' && !['myTurn', 'theirTurn'].includes(phase(entry))) {
-    return { ok: false, error: 'The game is not going on' };
+function drawAction(store, gameId, action) {
+  const entry = store.entries.get(gameId);
+  const now = entry && phase(entry);
+  if (!entry || (now !== 'myTurn' && now !== 'theirTurn')) {
+    const error = now === 'sending' ? 'Still saving the last change' : 'The game is not going on';
+    return Promise.resolve({ ok: false, error });
   }
   if (action === 'accept' && !view(entry).drawOffered) {
-    return { ok: false, error: 'There is no draw offer to accept' };
+    return Promise.resolve({ ok: false, error: 'There is no draw offer to accept' });
   }
-  try {
-    const write = action === 'offer' ? writer.offerDraw : writer.acceptDraw;
-    const record = await write(entry.mine, settled(entry));
-    myCids.add(record.cid);
-    setMine(entry, record);
-  } catch (error) {
-    return { ok: false, error: asCodedError(error).message };
+  const position = settled(entry);
+  if (
+    action === 'offer' &&
+    entry.mine.value.status === 'drawOffered' &&
+    entry.minePosition?.pgn === position.pgn
+  ) {
+    return Promise.resolve({ ok: true }); // my offer already stands
   }
-  onChange(gameId, 'updated');
-  return { ok: true };
+  const write = action === 'offer' ? store.writer.offerDraw : store.writer.acceptDraw;
+  return writeMine(store, gameId, entry, position, () => write(entry.mine, position));
 }
 
 /**

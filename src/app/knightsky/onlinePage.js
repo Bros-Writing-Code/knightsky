@@ -7,13 +7,17 @@ import { onlineGameView } from './onlineGameView.js';
 const el = (id) => document.getElementById(id);
 
 class OnlinePage {
-  constructor({ ground, dialog }) {
+  constructor({ ground, dialog, premoves }) {
     this.ground = ground;
     this.dialog = dialog;
+    /** The page's premove queue (#139): my pieces stay movable on the opponent's turn. */
+    this.premoves = premoves;
     this.selectedId = new URLSearchParams(location.search).get('game') || '';
     this.positionKey = '';
     this.lifecycle = 0;
     this.names = new Map();
+    /** The queued premove taken to send after this render, with the position it is for. */
+    this.scheduled = null;
   }
 
   nameOf(did) {
@@ -90,13 +94,36 @@ class OnlinePage {
     try {
       const display = onlineGameView(view);
       this.currentGame = display.game;
+      // A premove already taken for this position stays the one shown and sent, so a second
+      // render before it is sent doesn't take the next one too (#139).
+      const scheduled = this.scheduled?.key === key ? this.scheduled.next : null;
+      const next = scheduled ?? this.takePremove(view);
       this.ground.set({
-        fen: this.currentGame.fen(),
+        // With queued premoves (#139) made on it, so they don't slide back and forth.
+        fen: this.premoves
+          ? this.premoves.fen(this.currentGame.fen(), next ? [next] : [])
+          : this.currentGame.fen(),
         turnColor: this.currentGame.turn(),
         check: this.currentGame.status().inCheck,
         lastMove: this.currentGame.lastMove(),
-        movable: { color: display.movableColor, dests: this.currentGame.legalMoves() },
+        movable: { color: this.movableColor(view, display), dests: this.currentGame.legalMoves() },
       });
+      this.premoves?.drawArrows();
+      if (next && !scheduled) {
+        // After this render finishes, so the move isn't played in the middle of it; only if the
+        // same game is still shown in the same position (not if I switched games meanwhile).
+        const taken = { next, key };
+        this.scheduled = taken;
+        setTimeout(() => {
+          if (this.scheduled !== taken) {
+            return; // dropped meanwhile (another game, or the queue was cleared)
+          }
+          this.scheduled = null;
+          if (view.gameId === this.selectedId && key === this.positionKey) {
+            void this.move(next.from, next.to, next.promotion);
+          }
+        }, 0);
+      }
       el('game-status').textContent = display.status;
       renderMoveList(el('move-list'), el('moves-empty'), view.pgn);
       this.renderPlayers(view);
@@ -104,6 +131,39 @@ class OnlinePage {
       this.currentGame = undefined;
       this.ground.set({ movable: { color: undefined, dests: new Map() } });
       el('game-status').textContent = 'Could not load this game position.';
+    }
+  }
+
+  /** My color on my turn; on theirs too when premoves are on, so I can queue them. */
+  movableColor(view, display) {
+    const theirTurn = this.premoves && view.phase === 'theirTurn';
+    return display.movableColor ?? (theirTurn ? view.myColor : undefined);
+  }
+
+  /**
+   * Premoves (#139): once the opponent's move lands, the first queued move is taken to play if
+   * it's still legal (through move(), like any online move). On their turn, and while a move
+   * is being sent, the queue waits. It is dropped when the game can't be played on (not started,
+   * ended), or my last move failed to send or was rejected by the opponent, as the rest was built
+   * on it.
+   */
+  takePremove(view) {
+    if (!this.premoves || view.phase === 'theirTurn' || view.phase === 'sending') {
+      return null;
+    }
+    if (view.phase !== 'myTurn' || view.error || view.rejection) {
+      this.premoves.clear();
+      this.scheduled = null;
+      return null;
+    }
+    return this.premoves.next(this.currentGame);
+  }
+
+  /** Draws the selected game again, e.g. after its queued premoves are dropped. */
+  redraw() {
+    const view = this.store?.get(this.selectedId);
+    if (view) {
+      this.renderGame(view);
     }
   }
 
@@ -121,6 +181,8 @@ class OnlinePage {
       this.dialog.close();
     }
     this.ground.cancelMove();
+    this.premoves?.clear(); // premoves belong to the game they were made in
+    this.scheduled = null;
     this.ground.set({ orientation: view.myColor });
     this.renderGame(view);
     this.renderList();
@@ -137,7 +199,12 @@ class OnlinePage {
     this.renderList();
   }
 
-  async move(from, to) {
+  /**
+   * @param {string} from
+   * @param {string} to
+   * @param {string} [premovePromotion] - Set for a premove, which promotes without asking.
+   */
+  async move(from, to, premovePromotion = '') {
     const view = this.store?.get(this.selectedId);
     if (!view || !this.currentGame || view.phase !== 'myTurn') {
       if (view) {
@@ -147,8 +214,8 @@ class OnlinePage {
     }
     const key = this.positionKey;
     const id = this.selectedId;
-    let promotion = '';
-    if (this.currentGame.isPromotion(from, to)) {
+    let promotion = premovePromotion;
+    if (!promotion && this.currentGame.isPromotion(from, to)) {
       this.dialog.returnValue = '';
       promotion = await new Promise((resolve) => {
         this.dialog.addEventListener('close', () => resolve(this.dialog.returnValue), {

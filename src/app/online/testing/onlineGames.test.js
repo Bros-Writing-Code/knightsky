@@ -18,7 +18,7 @@ const bobRecord = (cid, overrides = {}) =>
   version(BOB_URI, cid, { opponent: ALICE, color: 'black', ...overrides });
 
 /** A store driven by a fake watchGames and a writer that fulfils the records.js contract. */
-function setup() {
+function setup({ now } = {}) {
   let report;
   const watcher = { add: vi.fn(), stop: vi.fn() };
   const watch = vi.fn((options) => {
@@ -27,10 +27,16 @@ function setup() {
   });
   let writes = 0;
   const writer = {
-    postMove: vi.fn(async (myRecord, { pgn, state }) => ({
+    postMove: vi.fn(async (myRecord, { pgn, state, clock }) => ({
       uri: myRecord.uri,
       cid: `mine-${++writes}`,
-      value: { ...myRecord.value, pgn, fen: GameStatetoFEN(state), status: 'active' },
+      value: {
+        ...myRecord.value,
+        pgn,
+        fen: GameStatetoFEN(state),
+        status: 'active',
+        ...(clock && { clock }),
+      },
     })),
     resign: vi.fn(async (myRecord, game) => ({
       uri: myRecord.uri,
@@ -70,7 +76,7 @@ function setup() {
   };
   const onChange = vi.fn();
   const onError = vi.fn();
-  const games = createOnlineGames({ myDid: ALICE, writer, watch, onChange, onError });
+  const games = createOnlineGames({ myDid: ALICE, writer, watch, onChange, onError, now });
   /** Reports a watchGames change for my one game. */
   const change = (type, myRecord, opponentRecord, rejection) =>
     report.onChange(MY_URI, {
@@ -542,6 +548,102 @@ describe('createOnlineGames', () => {
       });
       await expect(resigning).resolves.toEqual({ ok: true });
       expect(writer.offerDraw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('clock (#65)', () => {
+    const START = Date.parse('2026-12-07T12:00:00.000Z');
+    const at = (seconds) => new Date(START + seconds * 1000).toISOString();
+    /** 3+2: 180 s each, 2 s added after each move. */
+    const timed = (movedAt, remainingMs = 180000) => ({
+      initialMs: 180000,
+      incrementMs: 2000,
+      remainingMs,
+      ...(movedAt && { movedAt }),
+    });
+
+    /** A timed game, me White, with my clock driven by `time.now`. */
+    function timedGame() {
+      const time = { now: START };
+      const ctx = setup({ now: () => time.now });
+      const invite = myInvite('mine-0', { clock: timed() });
+      ctx.change('added', invite, null);
+      ctx.change('opponentUpdated', invite, bobRecord('bob-0', { clock: timed() }));
+      return { ...ctx, time };
+    }
+
+    it('is null for an untimed game', () => {
+      const { games } = accepted();
+      expect(games.clock(MY_URI)).toBeNull();
+    });
+
+    it("writes my time with each move and runs the opponent's clock after it", async () => {
+      const { games, writer, time } = timedGame();
+      expect(games.clock(MY_URI)).toMatchObject({ white: 180000, running: null });
+
+      time.now = START + 5000; // White's clock starts with White's first move
+      await games.move(MY_URI, 'e2e4');
+      expect(writer.postMove).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ clock: timed(at(5), 182000) }),
+      );
+      time.now = START + 15000;
+      expect(games.clock(MY_URI)).toEqual({
+        white: 182000,
+        black: 170000,
+        running: 'black',
+        flagged: null,
+      });
+    });
+
+    it('accepts a reply whose clock adds up', async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 10000;
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(10), 172000) });
+      change('opponentUpdated', myInvite(), reply);
+
+      expect(writer.reject).not.toHaveBeenCalled();
+      expect(games.get(MY_URI)).toMatchObject({ phase: 'myTurn', pgn: '1. e4 e5' });
+    });
+
+    it('rejects a reply whose clock does not add up, with badClock', async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 60000;
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(60), 182000) });
+      change('opponentUpdated', myInvite(), reply);
+
+      expect(writer.reject).toHaveBeenCalledWith(reply, 'badClock', expect.any(String));
+      expect(games.get(MY_URI)).toMatchObject({ refused: 'badClock', pgn: '1. e4' });
+    });
+
+    it('refuses my move once my time has run out', async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(0), 182000) });
+      change('opponentUpdated', myInvite(), reply);
+      time.now = START + 185000; // 182 s left, plus the 2 s tolerance
+
+      expect(games.clock(MY_URI)).toMatchObject({ white: 0, running: 'white', flagged: 'white' });
+      expect(await games.move(MY_URI, 'g1f3')).toEqual({ ok: false, error: 'You ran out of time' });
+      expect(writer.postMove).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops the clocks at the last move once the game has ended', async () => {
+      const { games, time } = timedGame();
+      time.now = START + 5000;
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 20000;
+      await games.resign(MY_URI);
+      time.now = START + 100000;
+
+      expect(games.clock(MY_URI)).toEqual({
+        white: 182000,
+        black: 180000,
+        running: null,
+        flagged: null,
+      });
     });
   });
 });

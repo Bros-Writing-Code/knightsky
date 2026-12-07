@@ -236,9 +236,30 @@ function formatTime(ms) {
 }
 
 function renderClocks() {
+  if (mode === 'online') {
+    renderOnlineClocks();
+    return;
+  }
   for (const color of COLORS) {
-    // Online games are untimed until the AT clock lands (#64, #65).
-    clockElements[color].textContent = mode === 'online' ? '' : formatTime(clock.remaining(color));
+    clockElements[color].textContent = formatTime(clock.remaining(color));
+  }
+}
+
+/** Who had run out of time at the last render of an online game, to update the status once. */
+let onlineFlagged = /** @type {ColorName | null} */ (null);
+
+/** #65: an online game's clocks come from the two records (ADR 0016); untimed games hide them. */
+function renderOnlineClocks() {
+  const times = online?.clock(onlineGameId) ?? null;
+  for (const color of COLORS) {
+    clockElements[color].hidden = !times;
+    clockElements[color].textContent = times ? formatTime(times[color]) : '';
+  }
+  const flagged = times?.flagged ?? null;
+  if (flagged !== onlineFlagged) {
+    onlineFlagged = flagged;
+    renderStatus();
+    syncBoard(); // nobody can move once a clock has run out
   }
 }
 
@@ -507,7 +528,8 @@ function flipBoard() {
 function whoCanMove() {
   if (mode === 'online') {
     const view = online?.get(onlineGameId);
-    return view?.phase === 'myTurn' ? view.myColor : undefined;
+    const outOfTime = Boolean(online?.clock(onlineGameId)?.flagged);
+    return view?.phase === 'myTurn' && !outOfTime ? view.myColor : undefined;
   }
   // Against the bot I can always move my pieces: on the bot's turn Chessground takes it as a
   // premove (#139) and plays it once the bot has replied.
@@ -641,6 +663,10 @@ function onlineStatusText(view) {
     return `${RESULT_TEXTS[view.outcome.result]} by ${how}.`;
   }
   const notes = [];
+  const flagged = online?.clock(view.gameId)?.flagged;
+  if (flagged) {
+    notes.push(`${flagged === view.myColor ? 'You' : name} ran out of time.`);
+  }
   if (view.rejection) {
     const { reason, message } = view.rejection;
     const quote = message ? ` "${message}"` : '';

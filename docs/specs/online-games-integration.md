@@ -82,7 +82,7 @@ The writers are done: `createInvite`, `acceptInvite`, `updateGame`, `reject`, `p
 - **Draws (#116):** `online.offerDraw()` and `online.acceptDraw()`; `get(gameId).drawOffered` says when to show "Accept draw".
 - **Game end (#118):** when the opponent's record ends the game, the store writes the end to my record too.
 - **Resign (#117):** `online.resign()`; `get(gameId).canResign` says when to enable Resign.
-- **Clocks (#64, #65):** in progress on `feat/online-game-clock`.
+- **Clocks (#64, #65):** `online.clock(gameId)` gives `{ white, black, running, flagged }` (null when untimed), from `clockState()` in `src/atproto/clock.js` (ADR 0016). `move()` writes my clock with each move, and an opponent move whose clock doesn't add up is rejected with `badClock`. Ending a game on time is #178.
 - **Game lists:** read `online.list()` / `online.get()` and `onChange`.
 
 ## Testing
@@ -94,4 +94,4 @@ The writers are done: `createInvite`, `acceptInvite`, `updateGame`, `reject`, `p
 ## Known limitations
 
 - A page reload can send a second reject for the same bad version.
-- Online games are untimed in the UI until #65.
+- Until #181, the invite UI has no time control, so online games are untimed unless the invite is written with a `clock`.

@@ -6,6 +6,7 @@
  * module joins them: it has respondToOpponent() referee every opponent record, writes reject
  * records for bad ones, and writes the player's moves. See docs/adr/0010-online-games-store.md.
  */
+import { clockError, clockState, nextClock } from '../../atproto/clock.js';
 import { codedError, asCodedError } from '../../atproto/pds.js';
 import { drawState, endFieldsFromOpponent, gameEndFields } from '../../atproto/records.js';
 import { respondToOpponent } from '../../atproto/respond.js';
@@ -78,9 +79,18 @@ const START = /** @type {Position} */ ({
  *   onError: (gameId: string | null, error: CodedError) => void,
  *   onReconnect?: () => void,
  *   watch?: typeof watchGames,
- * }} options `watch` is replaceable for tests.
+ *   now?: () => number,
+ * }} options `watch` and `now` (milliseconds since the epoch) are replaceable for tests.
  */
-export function createOnlineGames({ myDid, writer, onChange, onError, onReconnect, watch }) {
+export function createOnlineGames({
+  myDid,
+  writer,
+  onChange,
+  onError,
+  onReconnect,
+  watch,
+  now = Date.now,
+}) {
   /** @type {Map<string, Entry>} */
   const entries = new Map();
   /**
@@ -108,7 +118,7 @@ export function createOnlineGames({ myDid, writer, onChange, onError, onReconnec
       setMine(entry, game.myRecord);
     }
     const kind = game.opponentRecord
-      ? referee({ myDid, writer, onError }, entry, game.opponentRecord)
+      ? referee({ myDid, writer, onError, now }, entry, game.opponentRecord)
       : 'updated';
     if (rejection?.value.subject.cid === entry.mine.cid) {
       entry.rejection = rejection;
@@ -124,6 +134,18 @@ export function createOnlineGames({ myDid, writer, onChange, onError, onReconnec
     get(gameId) {
       const entry = entries.get(gameId);
       return entry && view(entry);
+    },
+
+    /**
+     * #65: both sides' time in a timed game, worked out from the two records (ADR 0016). Once the
+     * game has ended the clocks stop at the last move. Call it on every tick of the UI's timer.
+     *
+     * @param {string} gameId
+     * @returns {import('../../atproto/clock.js').ClockState | null} null for an untimed game
+     */
+    clock(gameId) {
+      const entry = entries.get(gameId);
+      return entry ? clockOf(entry, now()) : null;
     },
 
     /**
@@ -144,12 +166,19 @@ export function createOnlineGames({ myDid, writer, onChange, onError, onReconnec
       if (!entry || phase(entry) !== 'myTurn') {
         return { ok: false, error: 'It is not your move' };
       }
+      const at = now();
+      const theirValue = entry.opponent?.value ?? null;
+      if (clockState(entry.mine.value, theirValue, at)?.flagged === entry.mine.value.color) {
+        return { ok: false, error: 'You ran out of time' };
+      }
       const next = appendMove(settled(entry).pgn, uci);
       if (!next.ok) {
         return next;
       }
+      // #65: a timed move carries my time left plus the increment, stamped now.
+      const clock = nextClock(entry.mine.value, theirValue, at);
       return writeMine(store, gameId, entry, next.value, () =>
-        writer.postMove(entry.mine, next.value),
+        writer.postMove(entry.mine, clock ? { ...next.value, clock } : next.value),
       );
     },
 
@@ -328,12 +357,13 @@ function drawAction(store, gameId, action) {
  * position alone; one that names another player is reported but not rejected, since it is not
  * part of this game.
  *
- * @param {{ myDid: string, writer: Writer, onError: (gameId: string, error: CodedError) => void }} ctx
+ * @param {{ myDid: string, writer: Writer, onError: (gameId: string, error: CodedError) => void,
+ *   now: () => number }} ctx
  * @param {Entry} entry
  * @param {FetchedRecord} record
  * @returns {'moved' | 'updated'} `moved` if it added a move that passed
  */
-function referee({ myDid, writer, onError }, entry, record) {
+function referee({ myDid, writer, onError, now }, entry, record) {
   if (record.cid === entry.opponent?.cid || entry.judged.has(record.cid)) {
     return 'updated';
   }
@@ -346,10 +376,21 @@ function referee({ myDid, writer, onError }, entry, record) {
   }
   // respondToOpponent returns none for a record still one move behind mine (waiting for a reply).
   const response = respondToOpponent(entry.mine, record);
-  if (response.type === 'reject') {
-    entry.refused = response.reason;
+  // #65: a new move's clock must add up (ADR 0016). Only a move is checked: a resign or draw
+  // offer keeps the old movedAt. With no earlier accepted record (e.g. on page load) there is
+  // nothing to check it against.
+  const badClock =
+    response.type === 'move' && entry.opponent
+      ? clockError(entry.opponent.value, value, entry.mine.value, now())
+      : null;
+  const refusal =
+    response.type === 'reject'
+      ? { reason: response.reason, message: response.message }
+      : badClock && { reason: /** @type {const} */ ('badClock'), message: badClock };
+  if (refusal) {
+    entry.refused = refusal.reason;
     writer
-      .reject(record, response.reason, response.message.slice(0, MAX_MESSAGE_LENGTH))
+      .reject(record, refusal.reason, refusal.message.slice(0, MAX_MESSAGE_LENGTH))
       .catch((error) => {
         entry.judged.delete(record.cid); // retry when the record is next reported
         onError(entry.gameId, asCodedError(error));
@@ -385,6 +426,24 @@ function writeEnd({ writer, onError }, entry, response) {
       ? writer.updateGame(entry.mine, response.fields)
       : writer.postMove(entry.mine, { pgn: response.pgn, state: response.state });
   write.catch((error) => onError(entry.gameId, asCodedError(error)));
+}
+
+/**
+ * The clocks of a game at `at`, stopped at the last move once the game has ended.
+ *
+ * @param {Entry} entry
+ * @param {number} at
+ */
+function clockOf(entry, at) {
+  const mine = entry.mine.value;
+  const theirs = entry.opponent?.value ?? null;
+  if (phase(entry) !== 'ended') {
+    return clockState(mine, theirs, at);
+  }
+  const movedAts = [mine.clock?.movedAt, theirs?.clock?.movedAt].filter(Boolean);
+  const lastMove = Math.max(0, ...movedAts.map((time) => Date.parse(/** @type {string} */ (time))));
+  const state = clockState(mine, theirs, lastMove);
+  return state && { ...state, running: null, flagged: null };
 }
 
 /**

@@ -31,43 +31,28 @@ const STORAGE_KEY = 'knightsky.muted';
 const VOLUME = 0.08;
 
 /**
- * Which sound a move makes. The most important wins: game end, then check, then promotion,
- * castling, capture, and a plain move.
+ * Which sound a move makes, read from its SAN (#195), which already says everything: `+` or `#`
+ * for check, `=` for a promotion, `O-O` for castling and `x` for a capture (en passant
+ * included). The most important wins: game end, then check, then promotion, castling, capture,
+ * and a plain move.
  *
- * @param {{ uci: string, captured: boolean, castled: boolean, inCheck: boolean,
- *   gameOver: boolean }} move
- *   `captured` is whether a piece was taken (en passant included); `castled` comes from
- *   isCastling().
+ * @param {{ san: string, gameOver: boolean }} move - e.g. `{ san: 'Nxf7+', gameOver: false }`
  * @returns {SoundKind}
  */
-export function soundForMove({ uci, captured, castled, inCheck, gameOver }) {
+export function soundForMove({ san, gameOver }) {
   if (gameOver) {
     return 'end';
   }
-  if (inCheck) {
+  if (/[+#]/.test(san)) {
     return 'check';
   }
-  if (uci.length === 5) {
+  if (san.includes('=')) {
     return 'promote';
   }
-  if (castled) {
+  if (san.startsWith('O-O')) {
     return 'castle';
   }
-  return captured ? 'capture' : 'move';
-}
-
-/**
- * Whether a move is castling: the king moving two files. The squares alone are not enough, since
- * a rook or queen can also move from e1 to g1.
- *
- * @param {string} fen - The position before the move.
- * @param {string} uci
- */
-export function isCastling(fen, uci) {
-  const rank = fen.split(' ')[0].split('/')[8 - Number(uci[1])] ?? '';
-  const squares = rank.replace(/\d/g, (n) => '.'.repeat(Number(n)));
-  const piece = squares[uci.charCodeAt(0) - 'a'.charCodeAt(0)];
-  return piece?.toLowerCase() === 'k' && Math.abs(uci.charCodeAt(2) - uci.charCodeAt(0)) === 2;
+  return san.includes('x') ? 'capture' : 'move';
 }
 
 /**

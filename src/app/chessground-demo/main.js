@@ -17,7 +17,7 @@ import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
-import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
+import { createSoundPlayer, soundForMove } from '../board/sounds.js';
 import { parseUci } from '../board/uci.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
@@ -432,7 +432,6 @@ function play(from, to, promotion = '') {
     endOnTime();
     return;
   }
-  const fenBefore = game.fen();
   const mover = game.turn();
   const result = game.move(from + to + promotion, clock.snapshot());
   if (result.ok === false) {
@@ -444,16 +443,8 @@ function play(from, to, promotion = '') {
     resignConfirm.reset(); // my own move cancels a half-finished resign; the bot's reply doesn't
   }
   syncBoard();
-  const { status, inCheck } = game.status();
-  sounds.play(
-    soundForMove({
-      uci: from + to + promotion,
-      captured: pieceCount(game.fen()) < pieceCount(fenBefore),
-      castled: isCastling(fenBefore, from + to),
-      inCheck,
-      gameOver: status !== 'active',
-    }),
-  );
+  const san = /** @type {string} */ (game.lastSan()); // a move was just played
+  sounds.play(soundForMove({ san, gameOver: game.status().status !== 'active' }));
   if (game.status().status === 'active') {
     clock.start(game.turn());
     renderStatus();
@@ -463,14 +454,6 @@ function play(from, to, promotion = '') {
   } else {
     endGame();
   }
-}
-
-/**
- * @param {string} fen
- * @returns {number} How many pieces are on the board.
- */
-function pieceCount(fen) {
-  return fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
 }
 
 function renderSoundButton() {

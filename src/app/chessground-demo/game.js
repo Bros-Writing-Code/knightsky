@@ -166,15 +166,6 @@ function wrap(state) {
   /** @returns {ColorName} */
   const turn = () => COLOR_NAMES[state.currentTurn];
 
-  /**
-   * @param {string} from - Origin square, such as `a7`.
-   * @param {string} to - Target square, such as `a8`.
-   * @returns {boolean} Whether moving from `from` to `to` is a legal promotion.
-   */
-  function isPromotion(from, to) {
-    return engineLegalMoves(state).includes(from + to + DEFAULT_PROMOTION);
-  }
-
   return {
     /**
      * @returns {string} The current position as a FEN string.
@@ -185,7 +176,14 @@ function wrap(state) {
 
     turn,
 
-    isPromotion,
+    /**
+     * @param {string} from - Origin square, such as `a7`.
+     * @param {string} to - Target square, such as `a8`.
+     * @returns {boolean} Whether moving from `from` to `to` is a legal promotion.
+     */
+    isPromotion(from, to) {
+      return engineLegalMoves(state).includes(from + to + DEFAULT_PROMOTION);
+    },
 
     /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
     lastMove() {
@@ -270,6 +268,12 @@ function wrap(state) {
      */
     states() {
       return [...history.map((entry) => entry.state), state];
+    },
+
+    /** @returns {string | undefined} The last move in SAN, e.g. "Nxf7+", for its sound (#195). */
+    lastSan() {
+      const last = history.at(-1);
+      return last && toSAN(last.state, last.uci);
     },
 
     /** @returns {string[]} Every move in the game so far, in UCI, including moves loaded from PGN. */

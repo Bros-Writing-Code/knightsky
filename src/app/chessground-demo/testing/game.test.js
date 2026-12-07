@@ -222,6 +222,26 @@ describe('createGame', () => {
     });
   });
 
+  describe('lastSan', () => {
+    it('gives the last move in SAN, for its sound (#195)', () => {
+      const game = createGame();
+      expect(game.lastSan()).toBeUndefined();
+      playAll(game, FOOLS_MATE);
+      expect(game.lastSan()).toBe('Qh4#');
+      game.undo();
+      expect(game.lastSan()).toBe('g4');
+    });
+
+    it('writes castling, captures and promotions', () => {
+      const castle = createGame('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+      castle.move('e1c1');
+      expect(castle.lastSan()).toBe('O-O-O');
+      const promote = createGame('1r5k/P7/8/8/8/8/8/K7 w - - 0 1');
+      promote.move('a7b8');
+      expect(promote.lastSan()).toBe('axb8=Q+');
+    });
+  });
+
   describe('whyNoMoves', () => {
     it('explains a pinned piece and a piece that cannot help with check', () => {
       expect(createGame('4k3/8/8/8/1b6/8/3N4/4K3 w - - 0 1').whyNoMoves('d2')).toBe('pinned');

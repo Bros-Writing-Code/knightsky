@@ -4,6 +4,8 @@ import {
   applyMove,
   legalMoves as engineLegalMoves,
   isInCheck,
+  whyNoMoves as engineWhyNoMoves,
+  toSAN,
   GameStatetoFEN,
   moveToUCI,
   replayPGN,
@@ -29,6 +31,58 @@ const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
 
 /**
+ * @param {string[]} sans - Moves in SAN, from the starting position.
+ * @param {string} result
+ * @returns {string} e.g. "1. e4 e5 2. Nf3 1-0"
+ */
+function formatMovetext(sans, result) {
+  const moves = sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san));
+  return [...moves, result].join(' ');
+}
+
+/**
+ * @param {import('../../engine/types.js').GameState} state
+ * @returns {Status} Whether the game is over, and why.
+ */
+function statusOf(state) {
+  return {
+    status: state.status,
+    winner: state.winner ? COLOR_NAMES[state.winner] : null,
+    drawReason: state.drawReason,
+    inCheck: isInCheck(state),
+  };
+}
+
+/**
+ * @param {string} square - e.g. "e2"
+ * @returns {{ row: number, col: number }} The engine's square, with row 0 = rank 8.
+ */
+function engineSquare(square) {
+  return { row: 8 - Number(square[1]), col: square.charCodeAt(0) - 'a'.charCodeAt(0) };
+}
+
+/**
+ * Groups UCI moves by origin square, as Chessground's `dests` wants them.
+ *
+ * @param {string[]} ucis
+ * @returns {Map<string, string[]>} Target squares for each origin square.
+ */
+function targetsByOrigin(ucis) {
+  /** @type {Map<string, string[]>} */
+  const targets = new Map();
+  for (const uci of ucis) {
+    const from = uci.slice(0, 2);
+    const to = uci.slice(2, 4);
+    const tos = targets.get(from) ?? [];
+    if (!tos.includes(to)) {
+      tos.push(to);
+    }
+    targets.set(from, tos);
+  }
+  return targets;
+}
+
+/**
  * Creates a game that wraps the engine's game state.
  * The state is kept so threefold repetition can see earlier positions.
  *
@@ -52,23 +106,17 @@ export function loadGame(pgn) {
   return wrap(replayed.value);
 }
 
-/** @param {GameState} state */
+/**
+ * @param {GameState} state - The position to start from. Undo (#138) can only go back to it: a game
+ *   loaded from PGN has no earlier states to return to.
+ */
 function wrap(state) {
+  /** Earlier states, one per move played, with the move that left each one (for undo, #138). */
+  /** @type {{ state: GameState, uci: string }[]} */
+  const history = [];
   /** @returns {ColorName} */
   function turn() {
     return COLOR_NAMES[state.currentTurn];
-  }
-
-  /**
-   * @returns {Status} Whether the game is over, and why.
-   */
-  function status() {
-    return {
-      status: state.status,
-      winner: state.winner ? COLOR_NAMES[state.winner] : null,
-      drawReason: state.drawReason,
-      inCheck: isInCheck(state),
-    };
   }
 
   /**
@@ -95,26 +143,12 @@ function wrap(state) {
     /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
     lastMove() {
       const last = state.moveHistory.at(-1);
-      if (!last) {
-        return undefined;
-      }
-      const uci = moveToUCI(last);
-      return [uci.slice(0, 2), uci.slice(2, 4)];
+      const uci = last && moveToUCI(last);
+      return uci ? [uci.slice(0, 2), uci.slice(2, 4)] : undefined;
     },
 
     legalMoves() {
-      /** @type {Map<string, string[]>} */
-      const targets = new Map();
-      for (const uci of engineLegalMoves(state)) {
-        const from = uci.slice(0, 2);
-        const to = uci.slice(2, 4);
-        const tos = targets.get(from) ?? [];
-        if (!tos.includes(to)) {
-          tos.push(to);
-        }
-        targets.set(from, tos);
-      }
-      return targets;
+      return targetsByOrigin(engineLegalMoves(state));
     },
 
     /**
@@ -133,10 +167,61 @@ function wrap(state) {
       if (!result.ok) {
         return { ok: false, error: result.error };
       }
+      history.push({ state, uci: toPlay });
       state = result.value;
       return { ok: true, value: GameStatetoFEN(state) };
     },
 
-    status,
+    /**
+     * Takes back the last `plies` moves (#138). Engine states are never modified, so each
+     * earlier state is an exact snapshot, including what threefold repetition has seen.
+     *
+     * @param {number} [plies] - How many moves to take back. Defaults to 1.
+     * @returns {boolean} Whether that many moves had been played (nothing changes if not).
+     */
+    undo(plies = 1) {
+      if (plies < 1 || plies > history.length) {
+        return false;
+      }
+      state = history.splice(history.length - plies)[0].state;
+      return true;
+    },
+
+    /**
+     * Why the piece on a square can't move, for the board to explain (QoL 8 of #95).
+     * @param {string} square - e.g. "d2"
+     * @returns {'check' | 'pinned' | null}
+     */
+    whyNoMoves(square) {
+      return engineWhyNoMoves(state, engineSquare(square));
+    },
+
+    /**
+     * The game as PGN movetext, e.g. "1. e4 e5 2. Nf3 1-0", for Copy PGN (QoL 10 of #95).
+     * @param {string} [result] - "1-0", "0-1", "1/2-1/2" or "*" to end with.
+     * @returns {string}
+     */
+    pgn(result = '*') {
+      const sans = history.map(({ state: before, uci }) => toSAN(before, uci));
+      return formatMovetext(sans, result);
+    },
+
+    /**
+     * Every state of the game, from the start to now, for the captured pieces (#137).
+     * @returns {import('../../engine/types.js').GameState[]}
+     */
+    states() {
+      return [...history.map((entry) => entry.state), state];
+    },
+
+    /** @returns {string[]} Every move in the game so far, in UCI, including moves loaded from PGN. */
+    moves() {
+      return state.moveHistory.map(moveToUCI);
+    },
+
+    /** @returns {Status} Whether the game is over, and why. */
+    status() {
+      return statusOf(state);
+    },
   };
 }

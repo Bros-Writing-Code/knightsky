@@ -8,6 +8,7 @@ import './style.css';
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
+import { opposite } from '../../shared/colors.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { renderCoordinates } from '../board/coordinates.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
@@ -35,8 +36,6 @@ const SECONDS_PER_MINUTE = 60;
 
 /** @typedef {'q' | 'r' | 'b' | 'n'} PromotionPiece */
 
-/** @type {Record<ColorName, ColorName>} */
-const OPPONENTS = { white: 'black', black: 'white' };
 /** @type {Record<string, string>} */
 const PHASE_TEXTS = {
   waiting: 'waiting for them to accept',
@@ -301,7 +300,7 @@ function pgnPlayers() {
 /** Same mode and bot strength, colors swapped. */
 function rematch() {
   if (mode === 'bot') {
-    humanColor = OPPONENTS[humanColor];
+    humanColor = opposite(humanColor);
     for (const button of colorOptions.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.color === humanColor));
     }
@@ -497,7 +496,7 @@ function warnLowTime() {
 function renderOrientation() {
   const bottom = ground.state.orientation;
   renderCoordinates(boardElement, bottom);
-  boardElement.before(byId(`${OPPONENTS[bottom]}-row`));
+  boardElement.before(byId(`${opposite(bottom)}-row`));
   boardElement.after(byId(`${bottom}-row`));
 }
 

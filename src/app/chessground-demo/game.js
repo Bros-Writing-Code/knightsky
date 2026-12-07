@@ -11,6 +11,7 @@ import {
   moveToUCI,
   replayPGN,
 } from '../../engine/index.js';
+import { COLOR_NAMES } from '../../shared/colors.js';
 
 /** @typedef {import('../../engine/types.js').Result<string>} MoveResult */
 /** @typedef {import('../../engine/types.js').GameStatus} GameStatus */
@@ -28,8 +29,6 @@ import {
 /** @typedef {import('./clock.js').ColorName} ColorName */
 /** @typedef {Record<ColorName, number>} ClockTimes */
 
-/** @type {Record<'w' | 'b', ColorName>} */
-const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
 
 /** @typedef {{ white: string, black: string, date?: Date }} PgnPlayers */

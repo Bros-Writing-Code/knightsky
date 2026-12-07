@@ -3,6 +3,7 @@
  * gameEnd.js — one description of how a game ended (#194), used by both the status line and the
  * game-over panel (QoL 10 of #95), so they always agree.
  */
+import { opposite } from '../../shared/colors.js';
 
 /** @typedef {import('./clock.js').ColorName} ColorName */
 /** @typedef {import('./game.js').Status} Status */
@@ -11,8 +12,6 @@
 
 /** @type {Record<ColorName, string>} */
 const COLOR_LABELS = { white: 'White', black: 'Black' };
-/** @type {Record<ColorName, ColorName>} */
-const OPPONENTS = { white: 'black', black: 'white' };
 /** @type {Record<DrawReason, string>} */
 const DRAW_REASONS = {
   stalemate: 'by stalemate',
@@ -41,10 +40,10 @@ function win(winner, reason) {
  */
 export function describeEnd({ timeLoser, resignedColor, status }) {
   if (timeLoser) {
-    return win(OPPONENTS[timeLoser], 'on time');
+    return win(opposite(timeLoser), 'on time');
   }
   if (resignedColor) {
-    return win(OPPONENTS[resignedColor], 'by resignation');
+    return win(opposite(resignedColor), 'by resignation');
   }
   if (status.winner) {
     return win(status.winner, 'by checkmate');

@@ -8,6 +8,7 @@
  * the engine's materialCount().
  */
 import { materialCount } from '../../engine/index.js';
+import { COLOR_NAMES, opposite } from '../../shared/colors.js';
 
 /** @typedef {import('../../engine/types.js').GameState} GameState */
 /** @typedef {'white' | 'black'} ColorName */
@@ -22,7 +23,6 @@ const CAPTURED_GLYPHS = {
   white: { q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
   black: GLYPHS,
 };
-const COLOR_NAMES = /** @type {const} */ ({ w: 'white', b: 'black' });
 
 /**
  * What to show beside each player: the pieces they captured (most valuable first, in the
@@ -38,7 +38,7 @@ export function capturedSummary(states) {
   const taken = { white: emptyCounts(), black: emptyCounts() };
   for (let i = 1; i < states.length; i++) {
     const mover = COLOR_NAMES[states[i - 1].currentTurn];
-    const opponent = mover === 'white' ? 'black' : 'white';
+    const opponent = opposite(mover);
     const before = materialCount(states[i - 1])[opponent];
     const after = materialCount(states[i])[opponent];
     for (const piece of ORDER) {

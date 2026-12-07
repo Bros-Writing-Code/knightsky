@@ -304,7 +304,22 @@ function winnerSummary(winner, reason) {
 
 function showGameOver() {
   const { winner, result, reason } = gameOverSummary();
-  gameOverPanel.show({ result, reason, pgn: game.pgn(resultToken(winner)), onRematch: rematch });
+  const pgn = game.pgn(resultToken(winner), pgnPlayers());
+  gameOverPanel.show({ result, reason, pgn, onRematch: rematch });
+}
+
+/**
+ * The White and Black names for Copy PGN's tags (#193): "You" and the bot against the bot,
+ * "White" and "Black" otherwise. Online games will use the players' handles (#179).
+ *
+ * @returns {import('./game.js').PgnPlayers}
+ */
+function pgnPlayers() {
+  if (mode !== 'bot') {
+    return { white: 'White', black: 'Black' };
+  }
+  const bot = opponentLabel(botLvl, gameElo).replace(/^vs /, '');
+  return humanColor === 'white' ? { white: 'You', black: bot } : { white: bot, black: 'You' };
 }
 
 /** Same mode and bot strength, colors swapped. */

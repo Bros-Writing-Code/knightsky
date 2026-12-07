@@ -277,7 +277,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Premove against the bot: play `1. e4`, then queue `d2d4` while the bot thinks. It plays right after the bot's reply.
 - [ ] Can't-move feedback: after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn blinks Black's king red.
 - [ ] Sounds: moves, captures and check each make a sound; Sound off silences them.
-- [ ] Game over: after Fool's Mate the panel says `Black wins / by checkmate`; Copy PGN gives `1. f3 e5 2. g4 Qh4# 0-1`; Rematch starts a new game.
+- [ ] Game over: after Fool's Mate the panel says `Black wins / by checkmate`; Copy PGN gives the Seven Tag Roster (Event, Site `KnightSky`, Date, Round `-`, White, Black, Result), then `1. f3 e5 2. g4 Qh4# 0-1`; Rematch starts a new game.
 - [ ] Flip: F turns the board and swaps the Black and White rows.
 - [ ] Hint against the bot: Hint shows a blue arrow, which goes away after my move.
 - [ ] Time control: with 3+2, each move adds 2 seconds to the side that moved; No clock hides the clocks.

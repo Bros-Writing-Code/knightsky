@@ -30,7 +30,7 @@ const START = /** @type {Position} */ ({
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
  *   'createInvite' | 'postMove' | 'updateGame' | 'offerDraw' | 'acceptDraw' | 'reject' | 'resign'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
- *   waiting: the invitation is not accepted yet; sending: my move is being written.
+ *   waiting: the invitation is not accepted yet; sending: my move or draw change is being written.
  * @typedef {{
  *   gameId: string,
  *   opponentDid: string,

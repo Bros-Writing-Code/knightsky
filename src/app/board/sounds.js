@@ -5,6 +5,7 @@
  * are simple tones made with the Web Audio API, so there are no audio files to license or load.
  * Shared by every board page.
  */
+import { sessionSetting } from './sessionSetting.js';
 
 /**
  * @typedef {'move' | 'capture' | 'check' | 'castle' | 'promote' | 'end' | 'lowTime' | 'refused'}
@@ -30,43 +31,59 @@ const STORAGE_KEY = 'knightsky.muted';
 const VOLUME = 0.08;
 
 /**
- * Which sound a move makes. The most important wins: game end, then check, then promotion,
- * castling, capture, and a plain move.
+ * Which sound a move makes, read from its SAN (#195), which already says everything: `+` or `#`
+ * for check, `=` for a promotion, `O-O` for castling and `x` for a capture (en passant
+ * included). The most important wins: game end, then check, then promotion, castling, capture,
+ * and a plain move.
  *
- * @param {{ uci: string, captured: boolean, castled: boolean, inCheck: boolean,
- *   gameOver: boolean }} move
- *   `captured` is whether a piece was taken (en passant included); `castled` comes from
- *   isCastling().
+ * @param {{ san: string, gameOver: boolean }} move - e.g. `{ san: 'Nxf7+', gameOver: false }`
  * @returns {SoundKind}
  */
-export function soundForMove({ uci, captured, castled, inCheck, gameOver }) {
+export function soundForMove({ san, gameOver }) {
   if (gameOver) {
     return 'end';
   }
-  if (inCheck) {
+  if (/[+#]/.test(san)) {
     return 'check';
   }
-  if (uci.length === 5) {
+  if (san.includes('=')) {
     return 'promote';
   }
-  if (castled) {
+  if (san.startsWith('O-O')) {
     return 'castle';
   }
-  return captured ? 'capture' : 'move';
+  return san.includes('x') ? 'capture' : 'move';
 }
 
 /**
- * Whether a move is castling: the king moving two files. The squares alone are not enough, since
- * a rook or queen can also move from e1 to g1.
- *
- * @param {string} fen - The position before the move.
- * @param {string} uci
+ * Events that count as a tap or key press for starting audio. On touch screens `pointerdown`
+ * comes before the browser treats the tap as a user gesture, so it can't start audio; `pointerup`
+ * and `touchend` can (#192 review).
  */
-export function isCastling(fen, uci) {
-  const rank = fen.split(' ')[0].split('/')[8 - Number(uci[1])] ?? '';
-  const squares = rank.replace(/\d/g, (n) => '.'.repeat(Number(n)));
-  const piece = squares[uci.charCodeAt(0) - 'a'.charCodeAt(0)];
-  return piece?.toLowerCase() === 'k' && Math.abs(uci.charCodeAt(2) - uci.charCodeAt(0)) === 2;
+export const UNLOCK_EVENTS = /** @type {const} */ (['pointerup', 'touchend', 'keydown']);
+
+/**
+ * Unlocks a sound player on taps and key presses until its audio is running, then stops
+ * listening. A tap that doesn't manage it (e.g. the very first one on iOS) is followed by another.
+ *
+ * @param {{ unlock: () => Promise<boolean> }} player
+ * @param {Pick<EventTarget, 'addEventListener' | 'removeEventListener'>} target - e.g. document
+ */
+export function unlockOnGesture(player, target) {
+  let done = false;
+  function onGesture() {
+    void player.unlock().then((running) => {
+      if (running && !done) {
+        done = true;
+        for (const type of UNLOCK_EVENTS) {
+          target.removeEventListener(type, onGesture);
+        }
+      }
+    });
+  }
+  for (const type of UNLOCK_EVENTS) {
+    target.addEventListener(type, onGesture);
+  }
 }
 
 /**
@@ -76,9 +93,19 @@ export function isCastling(fen, uci) {
  *   createContext?: () => AudioContext }} [options] - Replaceable for tests.
  */
 export function createSoundPlayer({ storage, createContext } = {}) {
-  let muted = readMuted(storage);
+  const mutedSetting = sessionSetting(STORAGE_KEY, storage);
+  let muted = mutedSetting.load() === 'true';
   /** @type {AudioContext | null} */
   let context = null;
+
+  /** @returns {AudioContext} The context, created or woken up if suspended. */
+  function audio() {
+    context ??= createContext ? createContext() : new AudioContext();
+    if (context.state === 'suspended') {
+      void context.resume(); // allowed once the page has had a click
+    }
+    return context;
+  }
 
   return {
     /** @param {SoundKind} kind */
@@ -87,13 +114,27 @@ export function createSoundPlayer({ storage, createContext } = {}) {
         return;
       }
       try {
-        context ??= createContext ? createContext() : new AudioContext();
-        if (context.state === 'suspended') {
-          void context.resume(); // allowed once the page has had a click
-        }
-        playTone(context, TONES[kind]);
+        playTone(audio(), TONES[kind]);
       } catch {
         // No audio (old browser or blocked): play silently.
+      }
+    },
+
+    /**
+     * Gets audio ready; call it from inside a tap or click. iOS Safari only starts audio from a
+     * user gesture, and a sound such as the bot's reply plays later, outside one (#192).
+     *
+     * @returns {Promise<boolean>} Whether audio is running now; if not, try again on the next tap.
+     */
+    async unlock() {
+      try {
+        const ready = audio();
+        if (ready.state !== 'running') {
+          await ready.resume();
+        }
+        return ready.state === 'running';
+      } catch {
+        return false; // no audio, or the browser refused this time
       }
     },
 
@@ -104,22 +145,9 @@ export function createSoundPlayer({ storage, createContext } = {}) {
     /** @param {boolean} value */
     setMuted(value) {
       muted = value;
-      try {
-        storage?.setItem(STORAGE_KEY, String(value));
-      } catch {
-        // Not remembering is fine.
-      }
+      mutedSetting.save(String(value));
     },
   };
-}
-
-/** @param {Pick<Storage, 'getItem'> | undefined} storage */
-function readMuted(storage) {
-  try {
-    return storage?.getItem(STORAGE_KEY) === 'true';
-  } catch {
-    return false;
-  }
 }
 
 /**

@@ -210,6 +210,7 @@ h3 {
 
 .live-info {
   flex: 1 1 260px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;

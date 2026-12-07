@@ -89,6 +89,15 @@ describe('createClock', () => {
     expect(clock.remaining('black')).toBe(180000);
   });
 
+  it("gives White's first move the increment too, before the clock has run", () => {
+    const clock = createClock({ initialSeconds: 180, incrementSeconds: 2, now: () => 0 });
+    clock.start('black'); // White's first move, played before the clock ever ran
+    expect(clock.remaining('white')).toBe(180000 + 2000);
+    clock.reset();
+    clock.start('white'); // a new game where the clock starts on White's turn: nothing earned
+    expect(clock.remaining('black')).toBe(180000);
+  });
+
   it('switches time control on reset', () => {
     const { clock } = setup();
     clock.reset({ initialSeconds: 60, incrementSeconds: 0 });

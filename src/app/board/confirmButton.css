@@ -1,0 +1,7 @@
+/* The armed button (waiting for the second click) looks different, so the second click is
+   a deliberate choice (#197). */
+.confirming {
+  background: #c62828;
+  border-color: #c62828;
+  color: #ffffff;
+}

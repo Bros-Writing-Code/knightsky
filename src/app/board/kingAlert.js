@@ -6,28 +6,13 @@
  * board page.
  */
 import './kingAlert.css';
+import { SQUARE, screenPosition } from './geometry.js';
 
 /** @typedef {'white' | 'black'} ColorName */
 
-const SQUARE = 12.5; // percent of the board per square
 const BLINK_MS = 600;
 /** Each board's pending clean-up, so a new alert cancels the one before it. */
 const cleanups = new WeakMap();
-
-/**
- * Where a square is on screen, in squares from the top-left corner.
- *
- * @param {string} square - e.g. "e1"
- * @param {ColorName} orientation - Which side is at the bottom.
- * @returns {{ column: number, row: number }}
- */
-export function screenPosition(square, orientation) {
-  const file = square.charCodeAt(0) - 'a'.charCodeAt(0);
-  const rank = Number(square[1]) - 1;
-  return orientation === 'white'
-    ? { column: file, row: 7 - rank }
-    : { column: 7 - file, row: rank };
-}
 
 /**
  * Blinks the king's square red once and shakes the board.

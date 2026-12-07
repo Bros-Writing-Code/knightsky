@@ -26,6 +26,7 @@ import {
  */
 
 /** @typedef {import('./clock.js').ColorName} ColorName */
+/** @typedef {Record<ColorName, number>} ClockTimes */
 
 /** @type {Record<'w' | 'b', ColorName>} */
 const COLOR_NAMES = { w: 'white', b: 'black' };
@@ -139,13 +140,11 @@ export function loadGame(pgn) {
  * @param {GameState} state - The position to start from; undo (#138) can go back to it.
  */
 function wrap(state) {
-  /** Earlier states, one per move played, with the move that left each one (for undo, #138). */
-  /** @type {{ state: GameState, uci: string }[]} */
+  /** Earlier states, one per move played, with the move and both clocks before it (#138, #194). */
+  /** @type {{ state: GameState, uci: string, clocks?: ClockTimes }[]} */
   const history = [];
   /** @returns {ColorName} */
-  function turn() {
-    return COLOR_NAMES[state.currentTurn];
-  }
+  const turn = () => COLOR_NAMES[state.currentTurn];
 
   /**
    * @param {string} from - Origin square, such as `a7`.
@@ -184,9 +183,10 @@ function wrap(state) {
      * The game is unchanged when the move is illegal.
      *
      * @param {string} uci - A move such as `e2e4` or `a7b8q`.
+     * @param {ClockTimes} [clocks] - Both clocks before the move, for clocksBefore() after undo.
      * @returns {MoveResult}
      */
-    move(uci) {
+    move(uci, clocks) {
       const toPlay =
         uci.length === 4 && isPromotion(uci.slice(0, 2), uci.slice(2, 4))
           ? uci + DEFAULT_PROMOTION
@@ -195,7 +195,7 @@ function wrap(state) {
       if (!result.ok) {
         return { ok: false, error: result.error };
       }
-      history.push({ state, uci: toPlay });
+      history.push({ state, uci: toPlay, clocks });
       state = result.value;
       return { ok: true, value: GameStatetoFEN(state) };
     },
@@ -213,6 +213,17 @@ function wrap(state) {
       }
       state = history.splice(history.length - plies)[0].state;
       return true;
+    },
+
+    /**
+     * Both clocks as they were before the last `plies` moves, i.e. the times undo(plies) goes
+     * back to (#194). Ask before undoing.
+     *
+     * @param {number} plies
+     * @returns {ClockTimes | undefined} undefined if that move was played without clock times.
+     */
+    clocksBefore(plies) {
+      return history.at(-plies)?.clocks;
     },
 
     /**

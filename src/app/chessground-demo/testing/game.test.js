@@ -185,6 +185,33 @@ describe('createGame', () => {
       expect(game.lastMove()).toEqual(['g2', 'g4']);
     });
 
+    it('keeps both clocks before each move, for undoing one move (#194)', () => {
+      const game = createGame();
+      game.move('e2e4', { white: 60000, black: 60000 });
+      game.move('e7e5', { white: 58000, black: 60000 });
+      expect(game.clocksBefore(1)).toEqual({ white: 58000, black: 60000 });
+      game.undo(1);
+      expect(game.moves()).toEqual(['e2e4']);
+      expect(game.clocksBefore(1)).toEqual({ white: 60000, black: 60000 });
+    });
+
+    it('gives the clocks before the earlier move when undoing two (#194)', () => {
+      const game = createGame();
+      game.move('e2e4', { white: 60000, black: 60000 });
+      game.move('e7e5', { white: 58000, black: 60000 });
+      game.move('g1f3', { white: 58000, black: 57000 });
+      expect(game.clocksBefore(2)).toEqual({ white: 58000, black: 60000 });
+      game.undo(2);
+      expect(game.moves()).toEqual(['e2e4']);
+    });
+
+    it('has no clock times for moves played without them, or past the start', () => {
+      const game = createGame();
+      game.move('e2e4');
+      expect(game.clocksBefore(1)).toBeUndefined();
+      expect(game.clocksBefore(2)).toBeUndefined();
+    });
+
     it('forgets undone positions for threefold repetition', () => {
       const game = createGame();
       playAll(game, KNIGHT_SHUFFLE.slice(0, 7));

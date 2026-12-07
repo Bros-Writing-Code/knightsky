@@ -82,9 +82,6 @@ const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
 const flipButton = /** @type {HTMLButtonElement} */ (byId('flip'));
 /** True while flipBoard() picks the selected piece up again, so onSelect stays quiet. */
 let flipping = false;
-/** Both clocks before each move of this game, so Undo can put the times back (#138). */
-/** @type {Record<ColorName, number>[]} */
-const clockHistory = [];
 let hintsUsed = 0;
 let hintThinking = false;
 /** Bumped every time the board is redrawn, so a hint can tell it is still for this position. */
@@ -461,14 +458,12 @@ function play(from, to, promotion = '') {
   }
   const fenBefore = game.fen();
   const mover = game.turn();
-  const clocksBefore = clock.snapshot();
-  const result = game.move(from + to + promotion);
+  const result = game.move(from + to + promotion, clock.snapshot());
   if (result.ok === false) {
     console.error(result.error);
     syncBoard();
     return;
   }
-  clockHistory.push(clocksBefore);
   if (mode !== 'bot' || mover === humanColor) {
     resignConfirm.reset(); // my own move cancels a half-finished resign; the bot's reply doesn't
   }
@@ -580,7 +575,6 @@ function startNewGame() {
  */
 function showGame(next, orientation) {
   gameOverPanel.close();
-  clockHistory.length = 0;
   game = next;
   hintsUsed = 0;
   lowTimeWarned.clear();
@@ -647,12 +641,13 @@ function undoMove() {
   gameOverPanel.close();
   ground.cancelMove();
   ground.cancelPremove();
+  // Both clocks go back to their times before the undone moves (#138), then mine runs again.
+  // Every move against the bot is played here with its clock times, so they are always there.
+  const times = /** @type {Record<ColorName, number>} */ (game.clocksBefore(plies));
   game.undo(plies);
   resignConfirm.reset();
   gameOver = false;
-  // Both clocks go back to their times before the undone moves (#138), then mine runs again.
-  // clockHistory has one entry per move played here, and undoPlies() never goes past them.
-  clock.restore(clockHistory.splice(clockHistory.length - plies)[0]);
+  clock.restore(times);
   clock.start(humanColor);
   syncBoard();
   renderStatus();

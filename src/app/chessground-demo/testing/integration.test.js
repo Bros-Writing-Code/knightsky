@@ -121,14 +121,13 @@ describe('bot page game logic, end to end', () => {
     let now = 0;
     const clock = createClock({ ...timeControl('3+2'), now: () => now });
     const game = createGame();
-    const history = []; // both clocks before each move, like play() keeps for undo
-    // Each side thinks 5 s per move; the clock first runs once White has moved, like play().
+    // Each side thinks 5 s per move; the clock first runs once White has moved, like play(),
+    // which gives the game both clocks before each move (#194).
     for (const uci of ['e2e4', 'e7e5', 'g1f3', 'b8c6']) {
-      if (history.length > 0) {
+      if (game.moves().length > 0) {
         now += 5000;
       }
-      history.push(clock.snapshot());
-      game.move(uci);
+      game.move(uci, clock.snapshot());
       clock.start(game.turn());
     }
     // White: +2 s for each of its two moves, -5 s for the second (the first was before the clock ran).
@@ -138,9 +137,9 @@ describe('bot page game logic, end to end', () => {
 
     // White thinks a while, then undoes its move and Black's reply: back across a turn change.
     now += 7000;
-    const before = history[history.length - 2];
+    const before = /** @type {Record<'white' | 'black', number>} */ (game.clocksBefore(2));
     game.undo(2);
-    clock.restore(history.splice(history.length - 2)[0]);
+    clock.restore(before);
     clock.start(game.turn());
     expect(game.turn()).toBe('white');
     expect(clock.snapshot()).toEqual(before);

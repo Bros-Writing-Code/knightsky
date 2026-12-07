@@ -78,6 +78,7 @@ const newGameButton = /** @type {HTMLButtonElement} */ (byId('new-game'));
 const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
 const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
 const hintButton = /** @type {HTMLButtonElement} */ (byId('hint'));
+const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
 /** Both clocks before each move of this game, so Undo can put the times back (#138). */
 /** @type {Record<ColorName, number>[]} */
 const clockHistory = [];
@@ -548,6 +549,7 @@ function showGame(next, orientation) {
   timeLoser = null;
   resignedColor = null;
   newGameButton.disabled = resignGameButton.disabled = mode === 'online'; // #117 adds online resign
+  timeSelect.disabled = mode === 'online'; // an online game's clock is agreed in the invite
   ground.cancelMove();
   ground.cancelPremove();
   // Clear a hint arrow before turning the board: Chessground redraws the whole board when the
@@ -847,11 +849,20 @@ eloSlider.addEventListener('input', () => {
 });
 eloSlider.addEventListener('change', () => {
   saveElo(sessionStorageOrUndefined(), botElo);
-  // Playing at a chosen Elo: start again at the new strength, like picking another level.
   if (mode === 'bot' && botLvl === 'elo') {
-    startNewGame();
+    applyBeforeFirstMove();
   }
 });
+
+/**
+ * A new Elo or time control is saved for the next New game or Rematch; before the first move of
+ * this game it applies at once, so the choice never throws away a game in progress (#192).
+ */
+function applyBeforeFirstMove() {
+  if (mode !== 'online' && !gameOver && game.moves().length === 0) {
+    startNewGame();
+  }
+}
 
 // Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
 const resignConfirm = createConfirmButton(resignGameButton, {
@@ -872,13 +883,12 @@ setInterval(() => {
   }
 }, TICK_MS);
 
-const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
 timeSelect.append(...TIME_CONTROLS.map(({ id, label }) => new Option(label, id)));
 timeSelect.value = chosenTime.id;
 timeSelect.addEventListener('change', () => {
   chosenTime = timeControl(timeSelect.value);
   saveTimeControl(sessionStorageOrUndefined(), chosenTime.id);
-  startNewGame();
+  applyBeforeFirstMove();
 });
 
 byId('flip').addEventListener('click', flipBoard);

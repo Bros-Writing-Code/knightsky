@@ -3,9 +3,9 @@
  * material.js — the material beside each player (#137). Shared by every board page.
  *
  * capturedSummary() shows every piece each side has captured, like chess.com, plus "+N" for
- * the side ahead; materialSummary() shows only the difference, like lichess. Neither works out
- * captures as "starting set minus pieces on the board", which is wrong after a promotion:
- * captures come from the moves themselves, and the lead from the engine's materialCount().
+ * the side ahead. It doesn't work out captures as "starting set minus pieces on the board",
+ * which is wrong after a promotion: captures come from the moves themselves, and the lead from
+ * the engine's materialCount().
  */
 import { materialCount } from '../../engine/index.js';
 
@@ -23,23 +23,6 @@ const CAPTURED_GLYPHS = {
   black: GLYPHS,
 };
 const COLOR_NAMES = /** @type {const} */ ({ w: 'white', b: 'black' });
-
-/**
- * What to show beside each player: the pieces they have more of (as glyphs, most valuable
- * first) and their lead in points, 0 for the side that isn't ahead.
- *
- * @param {GameState} state
- * @returns {Record<ColorName, MaterialSide>}
- */
-export function materialSummary(state) {
-  const { ahead, difference } = materialCount(state);
-  /** @param {Record<string, number>} extra */
-  const glyphs = (extra) => ORDER.map((piece) => GLYPHS[piece].repeat(extra[piece])).join('');
-  return {
-    white: { pieces: glyphs(ahead.white), plus: Math.max(difference, 0) },
-    black: { pieces: glyphs(ahead.black), plus: Math.max(-difference, 0) },
-  };
-}
 
 /**
  * What to show beside each player: the pieces they captured (most valuable first, in the
@@ -77,7 +60,8 @@ function emptyCounts() {
 }
 
 /**
- * Shows one side's material in an element, e.g. "♛♟ +7", or nothing when level.
+ * Shows one side's material in an element, e.g. "♛♟ +7"; the captured pieces still show when
+ * material is level.
  *
  * @param {HTMLElement} element
  * @param {MaterialSide} side

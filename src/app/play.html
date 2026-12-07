@@ -33,6 +33,7 @@
       <section class="board-section" aria-label="Chess board">
         <div id="board" aria-label="Chess board preview"></div>
         <p id="game-status" class="board-status" role="status">Choose an online game to play.</p>
+        <p id="game-opening" class="board-status"></p>
       </section>
       <aside class="game-panel" aria-label="Game details">
         <section
@@ -55,7 +56,14 @@
             <option value="medium">Medium</option>
             <option value="hard">Hard</option>
             <option value="max">Max</option>
+            <option value="elo">Custom Elo</option>
           </select>
+          <label id="bot-elo-label" for="bot-elo" hidden
+            >Elo ≈<output id="bot-elo-value" for="bot-elo"></output
+          ></label>
+          <input id="bot-elo" type="range" hidden />
+          <label for="bot-time">Time control</label>
+          <select id="bot-time"></select>
           <label for="bot-color">Your color</label>
           <select id="bot-color">
             <option value="white">White</option>
@@ -87,7 +95,8 @@
           </div>
           <div class="player-info">
             <strong id="opponent-name">Opponent</strong
-            ><span id="opponent-detail">Waiting for a game</span>
+            ><span id="opponent-detail">Waiting for a game</span
+            ><span id="opponent-material" class="material"></span>
           </div>
           <span id="opponent-status" class="player-status"></span>
         </section>
@@ -102,12 +111,15 @@
         <section class="player-card player-card-self" aria-label="You">
           <div class="avatar avatar-self" aria-hidden="true">Y</div>
           <div class="player-info">
-            <strong id="player-name">You</strong><span id="player-detail">Waiting for a game</span>
+            <strong id="player-name">You</strong><span id="player-detail">Waiting for a game</span
+            ><span id="player-material" class="material"></span>
           </div>
           <span id="player-status" class="player-status"></span>
         </section>
         <div class="actions">
           <button id="flip-board" type="button">Flip board</button>
+          <button id="undo" type="button" hidden>Undo</button>
+          <button id="hint" type="button" hidden>Hint</button>
           <button id="offer-draw" type="button" disabled>Offer draw</button>
           <button id="resign" class="resign" type="button" disabled>Resign</button>
           <button id="new-game" type="button" hidden>New game</button>

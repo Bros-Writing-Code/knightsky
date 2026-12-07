@@ -1,13 +1,38 @@
+import { ELO_RANGE } from '../../bot/stockfish.js';
+import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { opposite } from '../../shared/colors.js';
-import { RESIGN_ARMED, createAnnouncer, flipMessage, refusedMessage } from '../board/announcer.js';
+import {
+  RESIGN_ARMED,
+  createAnnouncer,
+  flipMessage,
+  hintMessage,
+  refusedMessage,
+} from '../board/announcer.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
+import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPremoveQueue } from '../board/premoves.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
+import { parseUci } from '../board/uci.js';
+import {
+  ELO_STEP,
+  clampElo,
+  loadElo,
+  opponentLabel,
+  saveElo,
+} from '../chessground-demo/botStrength.js';
+import { hintArrow, hintLabel } from '../chessground-demo/hint.js';
+import { createLowTimeWarner } from '../chessground-demo/lowTime.js';
+import {
+  TIME_CONTROLS,
+  loadTimeControl,
+  saveTimeControl,
+  timeControl,
+} from '../chessground-demo/timeControl.js';
 import { createBoard } from './board.js';
 import { createBotGame } from './botGame.js';
 import { renderMoveList } from './moveList.js';
@@ -32,7 +57,8 @@ const premoves = createPremoveQueue(ground);
 // The demo page's shared pieces (#210): sounds, announcements, the game-over panel, the promotion
 // picker over the board and the two-click Resign. Bot games use all of them; online games get
 // them in the next step.
-const sounds = createSoundPlayer({ storage: browserSessionStorage() });
+const storage = browserSessionStorage();
+const sounds = createSoundPlayer({ storage });
 unlockOnGesture(sounds, document);
 const announcer = createAnnouncer(document.body);
 const gameOverPanel = createGameOverPanel();
@@ -53,6 +79,13 @@ const resignConfirm = isBot
 /** Moves already played a sound for, and whether the game-over panel was shown, this game. */
 let heard = 0;
 let shownEnd = false;
+// Against the computer (#210): hints (#152), the low-time beep (#149) and the opening name (#147).
+let hintsUsed = 0;
+let hintThinking = false;
+let shownPgn = '';
+const lowTimeWarner = createLowTimeWarner();
+/** @type {import('../../engine/openings.js').OpeningBook | null} */
+let openingBook = null;
 
 function flipBoard() {
   ground.toggleOrientation();
@@ -69,6 +102,9 @@ document.addEventListener('keydown', (event) => {
 });
 
 function time(ms) {
+  if (ms === Infinity) {
+    return ''; // No clock
+  }
   const seconds = Math.ceil(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
@@ -89,16 +125,22 @@ function render(state) {
     // My pieces stay movable on the computer's turn too, which queues a premove (#139).
     movable: { color: active ? humanColor : undefined, dests: game.legalMoves() },
   });
-  premoves.drawArrows();
+  if (pgn !== shownPgn) {
+    shownPgn = pgn;
+    ground.setAutoShapes([]); // a hint arrow is only for the position it was given in
+  }
+  premoves.drawArrows(); // after the clearing above, so the queued arrows stay
   playSounds(state);
   if (next) {
     playPremove(next);
   }
+  renderExtras(state);
   el('game-status').textContent =
     result ||
     (thinking ? 'Computer is thinking…' : active ? 'Your move' : 'Choose settings to start.');
   el('opponent-name').textContent = 'Computer';
-  el('opponent-detail').textContent = `${level} · ${humanColor === 'white' ? 'Black' : 'White'}`;
+  const strength = opponentLabel(level, state.elo).replace(/^vs (Bot )?/, '');
+  el('opponent-detail').textContent = `${strength} · ${humanColor === 'white' ? 'Black' : 'White'}`;
   el('player-detail').textContent = humanColor === 'white' ? 'White' : 'Black';
   el('opponent-status').textContent = time(clock.remaining(opposite(humanColor)));
   el('player-status').textContent = time(clock.remaining(humanColor));
@@ -137,6 +179,51 @@ boardElement.addEventListener('contextmenu', (event) => {
     event.preventDefault();
   }
 });
+
+/** Undo, Hint, captured pieces and the opening name against the computer (#210). */
+function renderExtras({ game, active, thinking, humanColor }) {
+  el('undo').hidden = false;
+  el('undo').disabled = !controller.canUndo();
+  const myTurn = active && !thinking && game.turn() === humanColor;
+  el('hint').hidden = false;
+  el('hint').disabled = !myTurn || hintThinking;
+  el('hint').textContent = hintLabel(hintsUsed, hintThinking);
+  const summary = capturedSummary(game.states());
+  renderMaterial(el('player-material'), summary[humanColor]);
+  renderMaterial(el('opponent-material'), summary[opposite(humanColor)]);
+  const opening = openingBook && openingAfterMoves(game.moves(), openingBook);
+  el('game-opening').textContent = opening ? `${opening.eco} · ${opening.name}` : '';
+}
+
+/** Shows the computer's best move as a blue arrow (#152), and says it for screen readers. */
+async function showHint() {
+  const version = gameVersion;
+  hintThinking = true;
+  render(controller.snapshot());
+  try {
+    const uci = await controller.hint();
+    if (uci && version === gameVersion) {
+      hintsUsed += 1;
+      ground.setAutoShapes([hintArrow(uci)]);
+      const move = parseUci(uci);
+      announcer.say(hintMessage(ground.state.pieces.get(move.from)?.role ?? 'piece', move));
+    }
+  } catch (error) {
+    console.error(error);
+  } finally {
+    hintThinking = false;
+    render(controller.snapshot());
+  }
+}
+
+/** Takes back my last move and the computer's reply (#138); both clocks go back too. */
+function undoMove() {
+  gameVersion += 1;
+  promotionPicker.close();
+  resignConfirm.reset();
+  premoves.clear();
+  controller.undo();
+}
 
 /** One sound per new move, from its SAN, and the end sound when the game ends without one. */
 function playSounds({ game, active, result }) {
@@ -220,6 +307,14 @@ async function onMove(from, to) {
 
 /** Starts a game against the computer (also Rematch: same level, colors swapped). */
 function startGame(color, level) {
+  const elo = clampElo(Number(el('bot-elo').value));
+  const chosenTime = timeControl(el('bot-time').value);
+  saveElo(storage, elo);
+  saveTimeControl(storage, chosenTime.id);
+  el('game-format').textContent = `Computer · ${chosenTime.label}`;
+  hintsUsed = 0;
+  lowTimeWarner.reset();
+  ground.setAutoShapes([]);
   gameVersion += 1;
   promotionPicker.close();
   gameOverPanel.close();
@@ -232,14 +327,33 @@ function startGame(color, level) {
   ground.set({ orientation: color });
   el('bot-setup').hidden = true;
   el('new-game').hidden = false;
-  controller.start(color, level);
+  controller.start(color, level, { elo, timeControl: chosenTime });
+}
+
+/** The time-control and Elo choices (#153, #141), remembered for the session. */
+function setUpChoices() {
+  const time = el('bot-time');
+  for (const choice of TIME_CONTROLS) {
+    time.append(new Option(choice.label, choice.id));
+  }
+  time.value = loadTimeControl(storage).id;
+  el('game-format').textContent = `Computer · ${timeControl(time.value).label}`;
+  const elo = el('bot-elo');
+  Object.assign(elo, { min: ELO_RANGE.min, max: ELO_RANGE.max, step: ELO_STEP });
+  elo.value = String(loadElo(storage));
+  const showElo = () => {
+    el('bot-elo-value').textContent = elo.value;
+    el('bot-elo').hidden = el('bot-elo-label').hidden = el('bot-level').value !== 'elo';
+  };
+  elo.addEventListener('input', showElo);
+  el('bot-level').addEventListener('change', showElo);
+  showElo();
 }
 if (isBot) {
   el('opponent-avatar-placeholder').hidden = true;
   el('bot-avatar').hidden = false;
   el('bot-setup').hidden = false;
   el('offer-draw').hidden = true;
-  el('game-format').textContent = 'Computer · 10 min';
   el('game-status').textContent = 'Choose settings to start.';
   el('opponent-name').textContent = 'Computer';
   controller = createBotGame({
@@ -247,12 +361,23 @@ if (isBot) {
     onTick: ({ clock, humanColor }) => {
       el('opponent-status').textContent = time(clock.remaining(opposite(humanColor)));
       el('player-status').textContent = time(clock.remaining(humanColor));
+      if (lowTimeWarner.check(clock.remaining, [humanColor]).length > 0) {
+        sounds.play('lowTime'); // only my clock, once under 10 s (#149)
+      }
     },
     onError: (message) => {
       el('game-status').textContent = message;
     },
   });
   ground.set({ premovable: { enabled: true } });
+  setUpChoices();
+  el('undo').addEventListener('click', undoMove);
+  el('hint').addEventListener('click', () => void showHint());
+  // Loaded after the board, so the opening book isn't part of the first page load.
+  void loadOpeningBook().then((book) => {
+    openingBook = book;
+    render(controller.snapshot());
+  });
   el('start-game').addEventListener('click', () =>
     startGame(el('bot-color').value, el('bot-level').value),
   );

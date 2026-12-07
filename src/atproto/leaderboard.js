@@ -65,9 +65,22 @@ const OPPOSITE = { win: 'loss', loss: 'win', draw: 'draw' };
  * @param {{ maxGames?: number }} [options] `maxGames` defaults to 200
  * @returns {Promise<FetchedRecord[]>}
  */
-export async function readFinishedGames(reader, did, { maxGames = 200 } = {}) {
+export async function readFinishedGames(reader, did, options = {}) {
+  return (await readGames(reader, did, options)).finished;
+}
+
+/**
+ * Reads a player's game records once: their finished games, and whether they have any Knightsky
+ * game at all (finished or not), so the leaderboard can leave out mutuals who never played.
+ *
+ * @param {Pick<PdsReader, 'listRecords'>} reader
+ * @param {string} did
+ * @param {{ maxGames?: number }} [options]
+ * @returns {Promise<{ finished: FetchedRecord[], hasGames: boolean }>}
+ */
+async function readGames(reader, did, { maxGames = 200 } = {}) {
   /** @type {FetchedRecord[]} */
-  const games = [];
+  const finished = [];
   let read = 0;
   for await (const record of reader.listRecords(did, GAME)) {
     read += 1;
@@ -75,10 +88,10 @@ export async function readFinishedGames(reader, did, { maxGames = 200 } = {}) {
       break;
     }
     if (isFinishedGame(record, did)) {
-      games.push(record);
+      finished.push(record);
     }
   }
-  return games;
+  return { finished, hasGames: read > 0 };
 }
 
 /**
@@ -219,8 +232,10 @@ export function rateGames(games) {
  * by Elo from the games both players' records agree on. Only games between two players on the list
  * count, so a friend can't raise their rating by playing a second account I don't follow.
  *
- * A repo that can't be read doesn't fail the whole leaderboard: its player keeps the starting
- * rating and is listed in `unreachable`, so the UI can say some results are missing.
+ * Only mutuals with at least one Knightsky game record (finished or not) are listed, so the
+ * board isn't filled with every Bluesky mutual; I'm always listed. A repo that can't be read
+ * doesn't fail the whole leaderboard: its player is left out and listed in `unreachable`, so the
+ * UI can say some results are missing.
  *
  * Ranked by rating, then games played, then DID, so ties always come out in the same order. My
  * own entry has no handle (the Bluesky lists don't include me); use getProfile() to show it.
@@ -239,19 +254,21 @@ export async function getFriendLeaderboard(myDid, options = {}) {
   /** @type {string[]} */
   const unreachable = [];
   const listed = new Set(players.map((player) => player.did));
-  const records = await Promise.all(
-    [...listed].map((did) =>
-      readFinishedGames(reader, did, { maxGames }).catch(() => {
+  const reads = await Promise.all(
+    players.map(({ did }) =>
+      readGames(reader, did, { maxGames }).catch(() => {
         unreachable.push(did);
-        return [];
+        return { finished: [], hasGames: false };
       }),
     ),
   );
-  const friendGames = confirmGames(records.flat()).filter(
+  const friendGames = confirmGames(reads.flatMap((read) => read.finished)).filter(
     (game) => listed.has(game.white) && listed.has(game.black),
   );
   const ratings = rateGames(friendGames);
-  const rows = players.map((player) => ({ ...player, ...(ratings.get(player.did) ?? unrated()) }));
+  // Me always; mutuals only once they have a Knightsky game (#144 review).
+  const playing = players.filter((player, i) => player.isMe || reads[i].hasGames);
+  const rows = playing.map((player) => ({ ...player, ...(ratings.get(player.did) ?? unrated()) }));
   rows.sort(
     (a, b) =>
       b.rating - a.rating || b.games - a.games || (a.did < b.did ? -1 : a.did > b.did ? 1 : 0),

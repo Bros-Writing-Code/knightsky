@@ -12,7 +12,7 @@ In scope: listening only.
 
 Out of scope:
 
-- Writing moves and reject records (waits on the PGN parser).
+- Writing moves and reject records, and refereeing moves: see `src/app/online/` and [ADR 0010](../adr/0010-online-games-store.md).
 - Discovering incoming invitations from players not already in a game with you.
 - Notifications while the tab is closed (there is no server to push them).
 - The UI itself (game list, board screen, toasts). This spec defines only the contract the UI builds on.
@@ -115,7 +115,7 @@ A game snapshot is `{ gameId, opponentDid, myRecord, opponentRecord }`. Each rec
 - Every sync lists all of the player's game records, including finished ones. This is fine for hundreds of games but grows with history.
 - Around a (re)subscription, an opponent version can briefly arrive out of order. The protocol tolerates this: a rejection of a stale version is dropped by the opponent's client.
 - Playing against yourself (opponent = your DID) is not supported.
-- The bundle cost of `@atcute/jetstream` is not measured yet, because the demo does not import the module.
+- The module and `@atcute/jetstream` load after sign-in as one chunk of about 54 KB gzip.
 
 ## Trade-offs
 

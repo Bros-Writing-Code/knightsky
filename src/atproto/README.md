@@ -296,7 +296,7 @@ The module checks records against the lexicons but knows nothing about chess, so
 
 See the [spec](../../docs/specs/multi-game-listener.md) for the design and its trade-offs.
 
-When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecord` to `respondToOpponent()` in [respond.js](./respond.js) (#116, #118). It checks their record with the engine and returns one decision: `move` (show it; `end` is set if it ended the game, `drawOffered` if they offered a draw with it), `drawOffered`, `end` (write `fields` with `updateGame()`), `reject` (call `reject(opponentRecord, reason, message)`) or `none`. It writes nothing itself.
+When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecord` to `respondToOpponent()` in [respond.js](./respond.js) (#116, #118). It checks their record with the engine and returns one decision: `move` (show it; `end` is set if it ended the game, `drawOffered` if they offered a draw with it), `drawOffered`, `end` (write `fields` with `updateGame()`), `reject` (call `reject(opponentRecord, reason, message)`) or `none` (nothing new, including a record still one move behind mine while they haven't replied). It writes nothing itself.
 
 ## Online Clock
 
@@ -317,7 +317,9 @@ When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecor
 | `getFriendLeaderboard(myDid, options?)` | Returns `{ players, unreachable }`. Each player has `did`, `handle` (not for me), `displayName?`, `isMe`, `rating`, `wins`, `losses`, `draws`, `games` and `provisional` (under 5 games). Ranked by rating, then games, then DID. `unreachable` lists players whose repo couldn't be read. | #70 |
 | `findMutuals(did, options?)` in [mutuals.js](./mutuals.js) | Mutuals from Bluesky's public AppView: up to `limit` (default 50), reading at most `maxPages` pages (default 10) of each list. | #70 |
 
-A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). Only games between two players on the list count, so a second account that isn't my mutual can't be used to farm Elo. It's a "friend Elo", not a global rating. Each repo read is capped at 200 records.
+A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). Only games between two players on the list count, so a second account that isn't my mutual can't be used to farm Elo. It's a "friend Elo", not a global rating. Each repo read is capped at 200 records. Only mutuals with at least one Knightsky game record are listed (I always am), so the board doesn't show every Bluesky mutual.
+
+The home page shows it with `mountLeaderboard(did)` in [leaderboard.js](../app/knightsky/leaderboard.js) (#74): one row per player with rank, name, Elo (with a "?" while provisional) and W-L-D, my own row highlighted. It shows a message instead of the table when none of my mutuals have played or loading fails, and a note when some friends' repos couldn't be read.
 
 ## Game Watcher Tests
 

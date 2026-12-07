@@ -32,7 +32,7 @@ land first; the online parts are tracked in #179, #181 and #178, so no issue clo
 | As a player, I want to see who is ahead in material, so I can judge the position at a glance. | #137 | #156 | Unit tests for the material count; hand-tested captures and promotions |
 | As a player, I want to take back a move against the bot, so one misclick doesn't ruin a practice game. | #138 | #157, #180 | Unit tests for undo; integration tests (undo, and the clock after undo); found by playtesting that the clocks kept running, fixed in #180 |
 | As a player, I want to premove while the bot thinks, so fast games flow like on other sites. | #139 | #159 | Hand-tested legal, illegal and cancelled premoves |
-| As a player in a fast game, I want to queue several premoves in a row, so I can play out a sequence I've already worked out without waiting for each reply. | #139 | To do | Found by playtesting the Play screen against Bot Max: only one premove can wait at a time, like lichess, while chess.com allows several |
+| As a player in a fast game, I want to queue several premoves in a row, so I can play out a sequence I've already worked out without waiting for each reply. | #139 | Premove PR in the #210 stack | Found by playtesting the Play screen against Bot Max: only one premove can wait at a time, like lichess, while chess.com allows several. 12 unit tests for the queue (order, castling, illegal moves, arrows, the cap of 10) and 5 for online premoves; hand-tested against Bot Max with the checklist below; playtesting the queue found three bugs, listed below |
 | As a player, I want to choose what my pawn promotes to, so I can underpromote when it matters. | #140 | #160 | Unit tests for the picker layout and keyboard focus; hand-tested both colours and a flipped board |
 | As a player, I want to pick the bot's strength, so I get a game at my level. | #141 | #161 | Unit tests for the Elo options (Stockfish's range is 1320 to 3190) |
 | As a player, I want board coordinates, so I can read and talk about moves. | #146 | #162 | Unit tests for the labels in both orientations |
@@ -71,6 +71,18 @@ land first; the online parts are tracked in #179, #181 and #178, so no issue clo
      (board and both clocks), hint, flip, coordinates, opening name, captured pieces, the
      can't-move blink and tone, sounds and mute, confirm resign, the game-over panel.
    - Player vs Player mode: moves work, and bot-only tools (premove, undo, hint) are off.
+   - Play screen premoves (#139), against Bot Max so it is always thinking. What to expect:
+     - Queue `Nf3`, `Bc4` and castling while the bot thinks: each piece moves at once, with a
+       grey arrow per queued move.
+     - After each bot reply the next queued move is played, and the queued pieces stay where
+       they are (they don't slide back and replay).
+     - A castling premove (king onto g1, or onto its rook) moves the rook too and is played as
+       `O-O`.
+     - If the bot's reply makes a queued move illegal, that move and the rest are dropped and
+       their arrows go.
+     - Right-click or Escape clears the queue; so do ending the game and starting a new one.
+       A hint arrow is not removed by the queue.
+     - Online, the same queue works on the opponent's turn (to check with two accounts).
 4. **Acceptance check**: before closing an issue, each acceptance criterion was checked
    against the running app. Two gaps found this way (clocks on undo, selection on flip) were
    fixed in #180 before their issues could close.
@@ -84,6 +96,9 @@ land first; the online parts are tracked in #179, #181 and #178, so no issue clo
 | Undo kept the time already used and the clock kept running | Undo restores both clocks (#180) |
 | Flipping the board dropped the selected piece | Re-select it after the flip (#180) |
 | The can't-move blink was easy to miss | A distinct falling tone (#149) |
+| Queued premoves slid back and replayed after every opponent move | Draw the real position with the queued moves made on it (#139) |
+| A castling premove left the king beside its rook | A king premove onto the g/c file or its own rook castles, moving the rook too (#139) |
+| Premove arrows stayed after the queue emptied or a new game started | Remove them then, leaving other arrows such as a hint alone (#139) |
 
 ### Bugs the review pass caught
 
@@ -120,8 +135,9 @@ The automated suite grew to 747 tests across 50 files.
   small PRs: the demo's board, the QoL features against the computer, online premoves (#139),
   then the Play screen spec. Offer draw in online games (#116) has its own PR; Resign online is
   #117.
-- Multiple premoves (#139): Chessground keeps only one premove, so several need our own queue,
-  drawn on the board and dropped from the first move that becomes illegal.
+- Multiple premoves (#139): Chessground keeps only one premove, so the stack adds our own queue
+  (up to 10), drawn on the board and dropped from the first move that becomes illegal. Done
+  against the computer and online, waiting for review.
 - #179: the same features in online games.
 - #178 and #181: timeouts and time control in invites, after the online clock (#64) and
   invites (#68).

@@ -136,5 +136,26 @@ describe('bot game', () => {
     game.resign();
     resolve('g1f3');
     expect(await pending).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it('drops a hint that arrives after I ran out of time', async () => {
+    let now = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    let resolve;
+    getBotMove
+      .mockResolvedValueOnce('e7e5')
+      .mockReturnValueOnce(new Promise((done) => (resolve = done)));
+    const game = createBotGame({ onChange: vi.fn(), onError: vi.fn(), onTick: vi.fn() });
+    game.start('white', 'easy', { timeControl: { initialSeconds: 60, incrementSeconds: 0 } });
+    game.move('e2e4'); // the clocks run from the first move
+    await vi.waitFor(() => expect(game.snapshot().pgn).toBe('1. e4 e5'));
+    const pending = game.hint();
+    now += 61_000; // my clock runs out while Stockfish works on the hint
+    game.tick();
+    expect(game.snapshot().active).toBe(false);
+    resolve('g1f3');
+    expect(await pending).toBeNull();
+    vi.restoreAllMocks();
   });
 });

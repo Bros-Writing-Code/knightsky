@@ -129,7 +129,8 @@ async function hint(ctx) {
   const fen = ctx.game.fen();
   ctx.bot ??= createStockfishBot();
   const uci = await ctx.bot.getBotMove(fen, HINT_LEVEL);
-  return generation === ctx.generation && ctx.game.fen() === fen ? uci : null;
+  // Only for the same game, still going on (not lost on time meanwhile), in the same position.
+  return generation === ctx.generation && ctx.active && ctx.game.fen() === fen ? uci : null;
 }
 
 /**

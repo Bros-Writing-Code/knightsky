@@ -5,6 +5,7 @@
  * are simple tones made with the Web Audio API, so there are no audio files to license or load.
  * Shared by every board page.
  */
+import { sessionSetting } from './sessionSetting.js';
 
 /**
  * @typedef {'move' | 'capture' | 'check' | 'castle' | 'promote' | 'end' | 'lowTime' | 'refused'}
@@ -76,7 +77,8 @@ export function isCastling(fen, uci) {
  *   createContext?: () => AudioContext }} [options] - Replaceable for tests.
  */
 export function createSoundPlayer({ storage, createContext } = {}) {
-  let muted = readMuted(storage);
+  const mutedSetting = sessionSetting(STORAGE_KEY, storage);
+  let muted = mutedSetting.load() === 'true';
   /** @type {AudioContext | null} */
   let context = null;
 
@@ -121,22 +123,9 @@ export function createSoundPlayer({ storage, createContext } = {}) {
     /** @param {boolean} value */
     setMuted(value) {
       muted = value;
-      try {
-        storage?.setItem(STORAGE_KEY, String(value));
-      } catch {
-        // Not remembering is fine.
-      }
+      mutedSetting.save(String(value));
     },
   };
-}
-
-/** @param {Pick<Storage, 'getItem'> | undefined} storage */
-function readMuted(storage) {
-  try {
-    return storage?.getItem(STORAGE_KEY) === 'true';
-  } catch {
-    return false;
-  }
 }
 
 /**

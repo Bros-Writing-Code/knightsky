@@ -14,6 +14,7 @@ import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
 import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
+import { browserSessionStorage } from '../board/sessionSetting.js';
 import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
@@ -96,8 +97,10 @@ const clockElements = {
   black: byId('black-clock'),
 };
 
+/** Where the Elo, time control and mute are remembered for the session (#194). */
+const storage = browserSessionStorage();
 /** The time control (QoL 13 of #95), remembered for the session. */
-let chosenTime = loadTimeControl(sessionStorageOrUndefined());
+let chosenTime = loadTimeControl(storage);
 const clock = createClock({ ...chosenTime, now: () => Date.now() });
 /** @type {ReturnType<typeof createGame>} */
 let game;
@@ -121,7 +124,7 @@ let bot = null;
 /** @type {import('./botStrength.js').StrengthChoice} */
 let botLvl = 'easy';
 /** The slider's Elo (#141), remembered for the session; `gameElo` is what this game uses. */
-let botElo = loadElo(sessionStorageOrUndefined());
+let botElo = loadElo(storage);
 let gameElo = botElo;
 /** @type {ColorName | "white" | "black"} */
 let humanColor = 'white';
@@ -139,7 +142,7 @@ const ground = Chessground(boardElement, {
 });
 const promotionPicker = createPromotionPicker(boardElement);
 const gameOverPanel = createGameOverPanel(boardElement);
-const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
+const sounds = createSoundPlayer({ storage });
 const soundButton = byId('sound');
 const lowTimeWarner = createLowTimeWarner();
 
@@ -824,15 +827,6 @@ HumanOptions?.addEventListener('click', (event) => {
   startNewGame();
 });
 
-/** @returns {Storage | undefined} sessionStorage, or undefined where the browser blocks it. */
-function sessionStorageOrUndefined() {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 function renderElo() {
   eloSlider.value = String(botElo);
   eloValue.textContent = String(botElo);
@@ -846,7 +840,7 @@ eloSlider.addEventListener('input', () => {
   eloValue.textContent = String(botElo);
 });
 eloSlider.addEventListener('change', () => {
-  saveElo(sessionStorageOrUndefined(), botElo);
+  saveElo(storage, botElo);
   if (mode === 'bot' && botLvl === 'elo') {
     applyBeforeFirstMove();
   }
@@ -885,7 +879,7 @@ timeSelect.append(...TIME_CONTROLS.map(({ id, label }) => new Option(label, id))
 timeSelect.value = chosenTime.id;
 timeSelect.addEventListener('change', () => {
   chosenTime = timeControl(timeSelect.value);
-  saveTimeControl(sessionStorageOrUndefined(), chosenTime.id);
+  saveTimeControl(storage, chosenTime.id);
   applyBeforeFirstMove();
 });
 

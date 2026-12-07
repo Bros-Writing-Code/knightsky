@@ -5,6 +5,7 @@
  * takes `{ elo }`.
  */
 import { ELO_RANGE } from '../../bot/stockfish.js';
+import { sessionSetting } from '../board/sessionSetting.js';
 
 /** @typedef {'easy' | 'medium' | 'hard' | 'max' | 'elo'} StrengthChoice */
 /** @typedef {import('../../bot/stockfish.js').Level} Level */
@@ -54,26 +55,18 @@ export function clampElo(elo) {
 /**
  * The Elo chosen earlier in this browser session, so "New game" and a reload keep it.
  *
- * @param {Pick<Storage, 'getItem'> | undefined} storage
+ * @param {Pick<Storage, 'getItem' | 'setItem'> | undefined} storage
  * @returns {number}
  */
 export function loadElo(storage) {
-  try {
-    const saved = storage?.getItem(STORAGE_KEY);
-    return saved ? clampElo(Number(saved)) : DEFAULT_ELO;
-  } catch {
-    return DEFAULT_ELO; // storage can be blocked; the default is fine
-  }
+  const saved = sessionSetting(STORAGE_KEY, storage).load();
+  return saved ? clampElo(Number(saved)) : DEFAULT_ELO;
 }
 
 /**
- * @param {Pick<Storage, 'setItem'> | undefined} storage
+ * @param {Pick<Storage, 'getItem' | 'setItem'> | undefined} storage
  * @param {number} elo
  */
 export function saveElo(storage, elo) {
-  try {
-    storage?.setItem(STORAGE_KEY, String(clampElo(elo)));
-  } catch {
-    // Not remembering the choice is fine.
-  }
+  sessionSetting(STORAGE_KEY, storage).save(String(clampElo(elo)));
 }

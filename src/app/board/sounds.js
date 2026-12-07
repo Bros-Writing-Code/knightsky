@@ -80,6 +80,15 @@ export function createSoundPlayer({ storage, createContext } = {}) {
   /** @type {AudioContext | null} */
   let context = null;
 
+  /** @returns {AudioContext} The context, created or woken up if suspended. */
+  function audio() {
+    context ??= createContext ? createContext() : new AudioContext();
+    if (context.state === 'suspended') {
+      void context.resume(); // allowed once the page has had a click
+    }
+    return context;
+  }
+
   return {
     /** @param {SoundKind} kind */
     play(kind) {
@@ -87,13 +96,21 @@ export function createSoundPlayer({ storage, createContext } = {}) {
         return;
       }
       try {
-        context ??= createContext ? createContext() : new AudioContext();
-        if (context.state === 'suspended') {
-          void context.resume(); // allowed once the page has had a click
-        }
-        playTone(context, TONES[kind]);
+        playTone(audio(), TONES[kind]);
       } catch {
         // No audio (old browser or blocked): play silently.
+      }
+    },
+
+    /**
+     * Gets audio ready; call it from inside a tap or click. iOS Safari only starts audio from a
+     * user gesture, and a sound such as the bot's reply plays later, outside one (#192).
+     */
+    unlock() {
+      try {
+        audio();
+      } catch {
+        // No audio: nothing to unlock.
       }
     },
 

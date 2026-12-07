@@ -930,6 +930,8 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+// iOS Safari only starts audio inside a tap, so get it ready on the first one (#192).
+document.addEventListener('pointerdown', () => sounds.unlock(), { once: true });
 soundButton.addEventListener('click', () => {
   sounds.setMuted(!sounds.isMuted());
   renderSoundButton();

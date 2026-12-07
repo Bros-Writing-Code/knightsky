@@ -75,6 +75,16 @@ describe('createSoundPlayer', () => {
     expect(context.createOscillator).toHaveBeenCalledTimes(3);
   });
 
+  it('unlock() creates a suspended context and wakes it, without playing anything', () => {
+    const context = { ...fakeContext(), state: 'suspended' };
+    const createContext = vi.fn(() => context);
+    const player = createSoundPlayer({ createContext });
+    player.unlock();
+    expect(createContext).toHaveBeenCalledTimes(1);
+    expect(context.resume).toHaveBeenCalled();
+    expect(context.createOscillator).not.toHaveBeenCalled();
+  });
+
   it('stays silent when muted, and remembers mute', () => {
     const context = fakeContext();
     const storage = memory();

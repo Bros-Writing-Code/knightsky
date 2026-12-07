@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  startedAt,
-  finishedGames,
-  gameStats,
-  inspectGame,
-  exportPGN,
-} from '../profileModel.js';
+import { startedAt, finishedGames, gameStats, inspectGame, exportPGN } from '../profileModel.js';
 
 const FEN = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
 
@@ -31,19 +25,13 @@ describe('startedAt', () => {
   });
 
   it('rejects invalid record keys', () => {
-    expect(
-      startedAt('at://did:plc:player/app.knightsky.game/invalid')
-    ).toBeNull();
+    expect(startedAt('at://did:plc:player/app.knightsky.game/invalid')).toBeNull();
   });
 });
 
 describe('finishedGames', () => {
   it('keeps completed games and excludes active or malformed games', () => {
-    const completed = [
-      record(),
-      record({ result: 'loss' }),
-      record({ result: 'draw' }),
-    ];
+    const completed = [record(), record({ result: 'loss' }), record({ result: 'draw' })];
 
     expect(
       finishedGames([
@@ -55,7 +43,7 @@ describe('finishedGames', () => {
         record({ opponent: undefined }),
         record({ termination: undefined }),
         {},
-      ])
+      ]),
     ).toEqual(completed);
   });
 
@@ -67,12 +55,7 @@ describe('finishedGames', () => {
 describe('gameStats', () => {
   it('counts wins, losses and draws', () => {
     expect(
-      gameStats([
-        record(),
-        record(),
-        record({ result: 'loss' }),
-        record({ result: 'draw' }),
-      ])
+      gameStats([record(), record(), record({ result: 'loss' }), record({ result: 'draw' })]),
     ).toEqual({
       total: 4,
       wins: 2,
@@ -114,28 +97,16 @@ describe('exportPGN', () => {
     ['white', 'draw', '1/2-1/2'],
     ['black', 'draw', '1/2-1/2'],
   ])('exports the correct result for %s %s', (color, result, token) => {
-    const pgn = exportPGN(
-      record({ color, result }),
-      'Player',
-      'Opponent'
-    );
+    const pgn = exportPGN(record({ color, result }), 'Player', 'Opponent');
 
     expect(pgn).toContain(`[Result "${token}"]`);
-    expect(pgn).toContain(
-      `[White "${color === 'white' ? 'Player' : 'Opponent'}"]`
-    );
-    expect(pgn).toContain(
-      `[Black "${color === 'black' ? 'Player' : 'Opponent'}"]`
-    );
+    expect(pgn).toContain(`[White "${color === 'white' ? 'Player' : 'Opponent'}"]`);
+    expect(pgn).toContain(`[Black "${color === 'black' ? 'Player' : 'Opponent'}"]`);
     expect(pgn).toMatch(new RegExp(`1\\. e4 ${token}\\n$`));
   });
 
   it('replaces an existing result token', () => {
-    const pgn = exportPGN(
-      record({ pgn: '1. e4 *' }),
-      'Player',
-      'Opponent'
-    );
+    const pgn = exportPGN(record({ pgn: '1. e4 *' }), 'Player', 'Opponent');
 
     expect(pgn.endsWith('1. e4 1-0\n')).toBe(true);
   });

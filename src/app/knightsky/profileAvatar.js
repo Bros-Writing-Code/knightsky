@@ -2,11 +2,15 @@ import { initAuth, getProfile } from '../../atproto/auth.js';
 
 export async function loadProfileAvatar() {
   const avatar = document.getElementById('nav-avatar');
-  if (!avatar) return;
+  if (!avatar) {
+    return;
+  }
 
   try {
     const session = await initAuth();
-    if (!session) return;
+    if (!session) {
+      return;
+    }
 
     const profile = await getProfile(session.sub);
     const name = profile.displayName || profile.handle;

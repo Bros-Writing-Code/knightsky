@@ -146,30 +146,51 @@ const gameOverPanel = createGameOverPanel(boardElement);
 const sounds = createSoundPlayer({ storage });
 const soundButton = byId('sound');
 const lowTimeWarner = createLowTimeWarner();
+// Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
+const resignConfirm = createConfirmButton(resignGameButton, {
+  label: 'Resign',
+  confirmLabel: 'Confirm resign?',
+  onConfirm: resignGame,
+});
+const modeOptions = byId('mode-options');
+const colorOptions = byId('color-options');
+/** @type {import('../../engine/openings.js').OpeningBook | null} */
+let openingBook = null;
+/** The signed-in session, once restored; online games need it. */
+/** @type {Awaited<ReturnType<typeof initAuth>>} */
+let session;
 
-/** Makes the board match the game. */
+/** Makes the board match the game: one render step per feature (#194). */
 function syncBoard() {
-  const turn = game.turn();
-  const dests = /** @type {Map<Key, Key[]>} */ (game.legalMoves());
-  const lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
-  ground.set({
-    fen: game.fen(),
-    turnColor: turn,
-    check: game.status().inCheck,
-    lastMove,
-    movable: { color: whoCanMove(), dests },
-  });
+  renderPosition();
+  forgetOldHint();
   renderMaterialDifference();
   renderUndo();
   renderOpening();
-  // A hint arrow, or a hint still being worked out, is only for the position it was given in. A
-  // redraw of the same position (e.g. a drag that was refused) keeps it (#192).
+  renderHint();
+}
+
+/** Puts the game's position, last move and legal moves on the board. */
+function renderPosition() {
+  ground.set({
+    fen: game.fen(),
+    turnColor: game.turn(),
+    check: game.status().inCheck,
+    lastMove: /** @type {Key[] | undefined} */ (game.lastMove()),
+    movable: { color: whoCanMove(), dests: /** @type {Map<Key, Key[]>} */ (game.legalMoves()) },
+  });
+}
+
+/**
+ * A hint arrow, or a hint still being worked out, is only for the position it was given in. A
+ * redraw of the same position (e.g. a drag that was refused) keeps it (#192).
+ */
+function forgetOldHint() {
   if (game.fen() !== shownFen) {
     shownFen = game.fen();
     boardVersion += 1;
     ground.setAutoShapes([]);
   }
-  renderHint();
 }
 
 function renderHint() {
@@ -202,8 +223,6 @@ async function showHint() {
   }
 }
 
-/** @type {import('../../engine/openings.js').OpeningBook | null} */
-let openingBook = null;
 // Loaded after the board, so the book isn't part of the first page load.
 loadOpeningBook()
   .then((book) => {
@@ -283,7 +302,7 @@ function pgnPlayers() {
 function rematch() {
   if (mode === 'bot') {
     humanColor = OPPONENTS[humanColor];
-    for (const button of byId('color-options').querySelectorAll('button')) {
+    for (const button of colorOptions.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.color === humanColor));
     }
   }
@@ -794,9 +813,7 @@ function resignGame() {
   }
 }
 
-const modeOptions = byId('mode-options');
-
-modeOptions?.addEventListener('click', (event) => {
+modeOptions.addEventListener('click', (event) => {
   const button = /** @type {HTMLElement} */ (event.target).closest('button');
   if (!button) {
     return;
@@ -812,9 +829,7 @@ modeOptions?.addEventListener('click', (event) => {
   startNewGame();
 });
 
-const HumanOptions = byId('color-options');
-
-HumanOptions?.addEventListener('click', (event) => {
+colorOptions.addEventListener('click', (event) => {
   const button = /** @type {HTMLElement} */ (event.target).closest('button');
   if (!button) {
     return;
@@ -822,7 +837,7 @@ HumanOptions?.addEventListener('click', (event) => {
 
   humanColor = /** @type {typeof humanColor} */ (button.dataset.color);
 
-  for (const other of HumanOptions.querySelectorAll('button')) {
+  for (const other of colorOptions.querySelectorAll('button')) {
     other.setAttribute('aria-pressed', String(other === button));
   }
   startNewGame();
@@ -857,12 +872,6 @@ function applyBeforeFirstMove() {
   }
 }
 
-// Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
-const resignConfirm = createConfirmButton(resignGameButton, {
-  label: 'Resign',
-  confirmLabel: 'Confirm resign?',
-  onConfirm: resignGame,
-});
 undoButton.addEventListener('click', undoMove);
 hintButton.addEventListener('click', showHint);
 
@@ -910,9 +919,6 @@ if (new URLSearchParams(location.search).get('mode') === 'bot') {
 }
 
 // Sign-in happens on the login page; a session restored here turns on online games.
-/** @type {Awaited<ReturnType<typeof initAuth>>} */
-let session;
-
 initAuth()
   .then((restored) => {
     session = restored;

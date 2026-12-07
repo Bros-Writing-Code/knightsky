@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { replayPGN } from '../../../engine/index.js';
+import { capturedSummary } from '../../board/material.js';
 import { createGame, loadGame } from '../game.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -208,6 +210,37 @@ describe('createGame', () => {
       expect(game.pgn('0-1')).toBe('1. f3 e5 2. g4 Qh4# 0-1');
       expect(createGame().pgn()).toBe('*');
     });
+
+    it('starts with the Seven Tag Roster when the players are given, and reads back', () => {
+      const game = createGame();
+      playAll(game, FOOLS_MATE);
+      const players = { white: 'You', black: 'Stockfish ≈1800', date: new Date(2026, 11, 7) };
+      const pgn = game.pgn('0-1', players);
+      expect(pgn).toBe(
+        [
+          '[Event "Casual game"]',
+          '[Site "KnightSky"]',
+          '[Date "2026.12.07"]',
+          '[Round "-"]',
+          '[White "You"]',
+          '[Black "Stockfish ≈1800"]',
+          '[Result "0-1"]',
+          '',
+          '1. f3 e5 2. g4 Qh4# 0-1',
+        ].join('\n'),
+      );
+      const readBack = replayPGN(pgn);
+      expect(readBack.ok && readBack.value.status).toBe('checkmate');
+    });
+  });
+
+  it('keeps one state per move, and drops them on undo', () => {
+    const game = createGame();
+    playAll(game, ['e2e4', 'e7e5']);
+    expect(game.states()).toHaveLength(3);
+    game.undo(1);
+    expect(game.states()).toHaveLength(2);
+    expect(game.states().at(-1)?.currentTurn).toBe('b');
   });
 });
 
@@ -221,6 +254,18 @@ describe('loadGame', () => {
 
   it('lists the moves loaded from PGN, so an online game shows its opening', () => {
     expect(loadGame('1. e4 e5 2. Nf3').moves()).toEqual(['e2e4', 'e7e5', 'g1f3']);
+  });
+
+  it('has the same history as a game played here (#193)', () => {
+    const game = loadGame('1. e4 d5 2. exd5 Qxd5');
+    expect(game.states()).toHaveLength(5);
+    expect(capturedSummary(game.states())).toEqual({
+      white: { pieces: '♟', plus: 0 },
+      black: { pieces: '♙', plus: 0 },
+    });
+    expect(game.pgn('*')).toBe('1. e4 d5 2. exd5 Qxd5 *');
+    expect(game.undo(2)).toBe(true); // the history is there, though online games keep undo off
+    expect(game.moves()).toEqual(['e2e4', 'd7d5']);
   });
 
   it('throws on a PGN that does not replay', () => {

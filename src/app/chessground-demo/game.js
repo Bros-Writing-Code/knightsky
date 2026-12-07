@@ -6,6 +6,7 @@ import {
   isInCheck,
   whyNoMoves as engineWhyNoMoves,
   toSAN,
+  formatPGN,
   GameStatetoFEN,
   moveToUCI,
   replayPGN,
@@ -30,14 +31,24 @@ import {
 const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
 
+/** @typedef {{ white: string, black: string, date?: Date }} PgnPlayers */
+
 /**
- * @param {string[]} sans - Moves in SAN, from the starting position.
+ * The Seven Tag Roster that starts a PGN file (#193). No FEN/SetUp tags: games always start
+ * from the standard position.
+ *
+ * @param {PgnPlayers} players - Names as shown for each side; `date` defaults to today.
  * @param {string} result
- * @returns {string} e.g. "1. e4 e5 2. Nf3 1-0"
+ * @returns {string}
  */
-function formatMovetext(sans, result) {
-  const moves = sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san));
-  return [...moves, result].join(' ');
+function pgnTags({ white, black, date = new Date() }, result) {
+  const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join('.');
+  const tags = { Event: 'Casual game', Site: 'KnightSky', Date: day, Round: '-' };
+  return Object.entries({ ...tags, White: white, Black: black, Result: result })
+    .map(([name, value]) => `[${name} "${value.replace(/["\\]/g, '\\$&')}"]`)
+    .join('\n');
 }
 
 /**
@@ -83,6 +94,18 @@ function targetsByOrigin(ucis) {
 }
 
 /**
+ * @param {{ state: GameState, uci: string }[]} history - The state before each move, and the move.
+ * @param {string} result
+ * @param {PgnPlayers} [players]
+ * @returns {string} The tags (when `players` is given), then the moves and the result.
+ */
+function pgnText(history, result, players) {
+  const sans = history.map(({ state, uci }) => toSAN(state, uci));
+  const moves = [formatPGN(sans), result].filter(Boolean).join(' ');
+  return players ? `${pgnTags(players, result)}\n\n${moves}` : moves;
+}
+
+/**
  * Creates a game that wraps the engine's game state.
  * The state is kept so threefold repetition can see earlier positions.
  *
@@ -93,7 +116,9 @@ export function createGame(startFen) {
 }
 
 /**
- * Rebuilds a game from PGN text, such as an online game's agreed history.
+ * Rebuilds a game from PGN text, such as an online game's agreed history. It replays the moves
+ * one by one, so the game has the same history as one played here: captured pieces, the PGN and
+ * the move list all work (#193).
  *
  * @param {string} pgn - e.g. "1. e4 e5"; "" for no moves.
  * @throws {Error} If the PGN does not replay.
@@ -103,12 +128,15 @@ export function loadGame(pgn) {
   if (!replayed.ok) {
     throw new Error(replayed.error);
   }
-  return wrap(replayed.value);
+  const game = createGame();
+  for (const move of replayed.value.moveHistory) {
+    game.move(moveToUCI(move));
+  }
+  return game;
 }
 
 /**
- * @param {GameState} state - The position to start from. Undo (#138) can only go back to it: a game
- *   loaded from PGN has no earlier states to return to.
+ * @param {GameState} state - The position to start from; undo (#138) can go back to it.
  */
 function wrap(state) {
   /** Earlier states, one per move played, with the move that left each one (for undo, #138). */
@@ -197,13 +225,15 @@ function wrap(state) {
     },
 
     /**
-     * The game as PGN movetext, e.g. "1. e4 e5 2. Nf3 1-0", for Copy PGN (QoL 10 of #95).
+     * The game as PGN, for Copy PGN (QoL 10 of #95): the Seven Tag Roster when `players` is
+     * given (#193), then the moves and the result, e.g. "1. e4 e5 2. Nf3 1-0".
+     *
      * @param {string} [result] - "1-0", "0-1", "1/2-1/2" or "*" to end with.
+     * @param {PgnPlayers} [players]
      * @returns {string}
      */
-    pgn(result = '*') {
-      const sans = history.map(({ state: before, uci }) => toSAN(before, uci));
-      return formatMovetext(sans, result);
+    pgn(result = '*', players) {
+      return pgnText(history, result, players);
     },
 
     /**

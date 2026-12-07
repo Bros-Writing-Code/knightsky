@@ -1,3 +1,4 @@
+import { opposite } from '../../shared/colors.js';
 import { createBoard } from './board.js';
 import { createBotGame } from './botGame.js';
 import { renderMoveList } from './moveList.js';
@@ -41,9 +42,7 @@ function render(state) {
   el('opponent-name').textContent = 'Computer';
   el('opponent-detail').textContent = `${level} · ${humanColor === 'white' ? 'Black' : 'White'}`;
   el('player-detail').textContent = humanColor === 'white' ? 'White' : 'Black';
-  el('opponent-status').textContent = time(
-    clock.remaining(humanColor === 'white' ? 'black' : 'white'),
-  );
+  el('opponent-status').textContent = time(clock.remaining(opposite(humanColor)));
   el('player-status').textContent = time(clock.remaining(humanColor));
   el('resign').disabled = !active;
   renderMoveList(el('move-list'), el('moves-empty'), pgn);
@@ -84,9 +83,7 @@ if (isBot) {
   controller = createBotGame({
     onChange: render,
     onTick: ({ clock, humanColor }) => {
-      el('opponent-status').textContent = time(
-        clock.remaining(humanColor === 'white' ? 'black' : 'white'),
-      );
+      el('opponent-status').textContent = time(clock.remaining(opposite(humanColor)));
       el('player-status').textContent = time(clock.remaining(humanColor));
     },
     onError: (message) => {

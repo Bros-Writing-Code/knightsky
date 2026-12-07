@@ -9,6 +9,8 @@
  * picker inside the board element (the one Chessground turned into `.cg-wrap`).
  */
 import './promotion.css';
+import { SQUARE, screenPosition } from './geometry.js';
+import { isShortcut } from './shortcut.js';
 
 /** @typedef {'white' | 'black'} ColorName */
 /** @typedef {'q' | 'n' | 'r' | 'b'} PromotionPiece */
@@ -18,7 +20,6 @@ import './promotion.css';
 export const PICKER_ORDER = /** @type {const} */ (['q', 'n', 'r', 'b']);
 const ROLES = { q: 'queen', n: 'knight', r: 'rook', b: 'bishop' };
 const NAMES = { q: 'Queen', n: 'Knight', r: 'Rook', b: 'Bishop' };
-const SQUARE = 12.5; // percent of the board per square
 
 /**
  * Where each choice goes, in screen squares (column 0 is the left edge, row 0 the top). The
@@ -31,10 +32,7 @@ const SQUARE = 12.5; // percent of the board per square
  *   right after the last piece.
  */
 export function pickerLayout(square, orientation) {
-  const file = square.charCodeAt(0) - 'a'.charCodeAt(0);
-  const rank = Number(square[1]) - 1;
-  const column = orientation === 'white' ? file : 7 - file;
-  const top = orientation === 'white' ? 7 - rank : rank;
+  const { column, row: top } = screenPosition(square, orientation);
   const down = top === 0;
   const step = down ? 1 : -1;
   const slots = PICKER_ORDER.map((piece, index) => ({ piece, column, row: top + step * index }));
@@ -120,7 +118,7 @@ export function createPromotionPicker(board) {
 
         /** @param {KeyboardEvent} event */
         function onKey(event) {
-          if (event.key === 'Escape') {
+          if (isShortcut(event, 'Escape')) {
             event.preventDefault();
             finish(null);
             return;

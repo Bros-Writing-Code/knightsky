@@ -8,17 +8,30 @@ import './style.css';
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
+import { opposite } from '../../shared/colors.js';
+import {
+  RESIGN_ARMED,
+  createAnnouncer,
+  flipMessage,
+  hintMessage,
+  refusedMessage,
+} from '../board/announcer.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { renderCoordinates } from '../board/coordinates.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
 import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
-import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
+import { browserSessionStorage } from '../board/sessionSetting.js';
+import { isShortcut } from '../board/shortcut.js';
+import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
+import { parseUci } from '../board/uci.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
+import { describeEnd, statusLine } from './gameEnd.js';
 import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
+import { createLowTimeWarner } from './lowTime.js';
 import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
 
 const TICK_MS = 100;
@@ -31,17 +44,6 @@ const SECONDS_PER_MINUTE = 60;
 
 /** @typedef {'q' | 'r' | 'b' | 'n'} PromotionPiece */
 
-/** @type {Record<ColorName, string>} */
-const COLOR_LABELS = { white: 'White', black: 'Black' };
-/** @type {Record<ColorName, ColorName>} */
-const OPPONENTS = { white: 'black', black: 'white' };
-/** @type {Record<string, string>} */
-const DRAW_TEXTS = {
-  stalemate: 'Draw by stalemate.',
-  'threefold-repetition': 'Draw by threefold repetition.',
-  'fifty-move-rule': 'Draw by the fifty-move rule.',
-  'insufficient-material': 'Draw by insufficient material.',
-};
 /** @type {Record<string, string>} */
 const PHASE_TEXTS = {
   waiting: 'waiting for them to accept',
@@ -78,13 +80,16 @@ const newGameButton = /** @type {HTMLButtonElement} */ (byId('new-game'));
 const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
 const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
 const hintButton = /** @type {HTMLButtonElement} */ (byId('hint'));
-/** Both clocks before each move of this game, so Undo can put the times back (#138). */
-/** @type {Record<ColorName, number>[]} */
-const clockHistory = [];
+const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
+const flipButton = /** @type {HTMLButtonElement} */ (byId('flip'));
+/** True while flipBoard() picks the selected piece up again, so onSelect stays quiet. */
+let flipping = false;
 let hintsUsed = 0;
 let hintThinking = false;
 /** Bumped every time the board is redrawn, so a hint can tell it is still for this position. */
 let boardVersion = 0;
+/** The position syncBoard() last drew; '' forces the next draw to count as a new position. */
+let shownFen = '';
 const onlineSection = byId('online');
 const onlineList = byId('online-games');
 const onlineEmpty = byId('online-empty');
@@ -100,8 +105,10 @@ const clockElements = {
   black: byId('black-clock'),
 };
 
+/** Where the Elo, time control and mute are remembered for the session (#194). */
+const storage = browserSessionStorage();
 /** The time control (QoL 13 of #95), remembered for the session. */
-let chosenTime = loadTimeControl(sessionStorageOrUndefined());
+let chosenTime = loadTimeControl(storage);
 const clock = createClock({ ...chosenTime, now: () => Date.now() });
 /** @type {ReturnType<typeof createGame>} */
 let game;
@@ -125,7 +132,7 @@ let bot = null;
 /** @type {import('./botStrength.js').StrengthChoice} */
 let botLvl = 'easy';
 /** The slider's Elo (#141), remembered for the session; `gameElo` is what this game uses. */
-let botElo = loadElo(sessionStorageOrUndefined());
+let botElo = loadElo(storage);
 let gameElo = botElo;
 /** @type {ColorName | "white" | "black"} */
 let humanColor = 'white';
@@ -142,32 +149,58 @@ const ground = Chessground(boardElement, {
   premovable: { enabled: false },
 });
 const promotionPicker = createPromotionPicker(boardElement);
-const gameOverPanel = createGameOverPanel(boardElement);
-const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
+const gameOverPanel = createGameOverPanel();
+const sounds = createSoundPlayer({ storage });
 const soundButton = byId('sound');
-const LOW_TIME_MS = 10000;
-/** Sides already warned about low time this game. */
-const lowTimeWarned = new Set();
+const lowTimeWarner = createLowTimeWarner();
+/** Reads out what the board only shows or plays (#196). */
+const announcer = createAnnouncer(document.body);
+// Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
+const resignConfirm = createConfirmButton(resignGameButton, {
+  label: 'Resign',
+  confirmLabel: 'Confirm resign?',
+  onConfirm: resignGame,
+  onArm: () => announcer.say(RESIGN_ARMED),
+});
+const modeOptions = byId('mode-options');
+const colorOptions = byId('color-options');
+/** @type {import('../../engine/openings.js').OpeningBook | null} */
+let openingBook = null;
+/** The signed-in session, once restored; online games need it. */
+/** @type {Awaited<ReturnType<typeof initAuth>>} */
+let session;
 
-/** Makes the board match the game. */
+/** Makes the board match the game: one render step per feature (#194). */
 function syncBoard() {
-  const turn = game.turn();
-  const dests = /** @type {Map<Key, Key[]>} */ (game.legalMoves());
-  const lastMove = /** @type {Key[] | undefined} */ (game.lastMove());
-  ground.set({
-    fen: game.fen(),
-    turnColor: turn,
-    check: game.status().inCheck,
-    lastMove,
-    movable: { color: whoCanMove(), dests },
-  });
+  renderPosition();
+  forgetOldHint();
   renderMaterialDifference();
   renderUndo();
   renderOpening();
-  boardVersion += 1;
-  ground.setAutoShapes([]); // a hint arrow is only for the position it was given in
-  resignConfirm.reset(); // a move cancels a half-finished resign
   renderHint();
+}
+
+/** Puts the game's position, last move and legal moves on the board. */
+function renderPosition() {
+  ground.set({
+    fen: game.fen(),
+    turnColor: game.turn(),
+    check: game.status().inCheck,
+    lastMove: /** @type {Key[] | undefined} */ (game.lastMove()),
+    movable: { color: whoCanMove(), dests: /** @type {Map<Key, Key[]>} */ (game.legalMoves()) },
+  });
+}
+
+/**
+ * A hint arrow, or a hint still being worked out, is only for the position it was given in. A
+ * redraw of the same position (e.g. a drag that was refused) keeps it (#192).
+ */
+function forgetOldHint() {
+  if (game.fen() !== shownFen) {
+    shownFen = game.fen();
+    boardVersion += 1;
+    ground.setAutoShapes([]);
+  }
 }
 
 function renderHint() {
@@ -191,6 +224,9 @@ async function showHint() {
     if (version === boardVersion && !gameOver && game.turn() === humanColor) {
       hintsUsed += 1;
       ground.setAutoShapes([hintArrow(uci)]);
+      // Only for screen readers: sighted players get the arrow, like lichess and chess.com.
+      const move = parseUci(uci);
+      announcer.say(hintMessage(ground.state.pieces.get(move.from)?.role ?? 'piece', move));
     } // otherwise a move, undo or new game happened while it was thinking
   } catch (error) {
     console.error(error);
@@ -200,8 +236,6 @@ async function showHint() {
   }
 }
 
-/** @type {import('../../engine/openings.js').OpeningBook | null} */
-let openingBook = null;
 // Loaded after the board, so the book isn't part of the first page load.
 loadOpeningBook()
   .then((book) => {
@@ -269,61 +303,40 @@ function statusText() {
     const view = online?.get(onlineGameId);
     return view ? onlineStatusText(view) : '';
   }
-  if (timeLoser) {
-    return `${COLOR_LABELS[OPPONENTS[timeLoser]]} wins on time.`;
-  }
-  if (resignedColor) {
-    return `${COLOR_LABELS[OPPONENTS[resignedColor]]} wins by resignation.`;
-  }
-  const { status, winner, drawReason, inCheck } = game.status();
-  // `&& winner` only narrows the type for @ts-check: checkmate always has a winner.
-  if (status === 'checkmate' && winner) {
-    return `Checkmate. ${COLOR_LABELS[winner]} wins.`;
-  }
-  if (drawReason) {
-    return DRAW_TEXTS[drawReason];
-  }
-  const text = `${COLOR_LABELS[game.turn()]} to move`;
-  return inCheck ? `${text}, in check` : text;
+  return statusLine(gameEnd(), game.turn(), game.status());
 }
 
-/**
- * Who won and how, for the game-over panel (QoL 10 of #95).
- * @returns {{ winner: ColorName | null, result: string, reason: string }}
- */
-function gameOverSummary() {
-  if (timeLoser) {
-    return winnerSummary(OPPONENTS[timeLoser], 'on time');
-  }
-  if (resignedColor) {
-    return winnerSummary(OPPONENTS[resignedColor], 'by resignation');
-  }
-  const { winner, drawReason } = game.status();
-  if (winner) {
-    return winnerSummary(winner, 'by checkmate');
-  }
-  const reason = drawReason ? DRAW_TEXTS[drawReason].replace(/^Draw /, '').replace(/\.$/, '') : '';
-  return { winner: null, result: 'Draw', reason };
-}
-
-/**
- * @param {ColorName} winner
- * @param {string} reason
- */
-function winnerSummary(winner, reason) {
-  return { winner, result: `${COLOR_LABELS[winner]} wins`, reason };
+/** How this local game ended, or null while it's going: one answer for the status line and the panel. */
+function gameEnd() {
+  return describeEnd({ timeLoser, resignedColor, status: game.status() });
 }
 
 function showGameOver() {
-  const { winner, result, reason } = gameOverSummary();
-  gameOverPanel.show({ result, reason, pgn: game.pgn(resultToken(winner)), onRematch: rematch });
+  // endGame() only runs once the game is over, so there is always an ending; a draw is the fallback.
+  const { winner, result, reason } = gameEnd() ?? { winner: null, result: 'Draw', reason: '' };
+  const pgn = game.pgn(resultToken(winner), pgnPlayers());
+  gameOverPanel.show({ result, reason, pgn, onRematch: rematch });
+}
+
+/**
+ * The White and Black names for Copy PGN's tags (#193): "You" and the bot against the bot,
+ * "White" and "Black" otherwise. Online games will use the players' handles (#179).
+ *
+ * @returns {import('./game.js').PgnPlayers}
+ */
+function pgnPlayers() {
+  if (mode !== 'bot') {
+    return { white: 'White', black: 'Black' };
+  }
+  const bot = opponentLabel(botLvl, gameElo).replace(/^vs /, '');
+  return humanColor === 'white' ? { white: 'You', black: bot } : { white: bot, black: 'You' };
 }
 
 /** Same mode and bot strength, colors swapped. */
 function rematch() {
   if (mode === 'bot') {
-    humanColor = OPPONENTS[humanColor];
-    for (const button of byId('color-options').querySelectorAll('button')) {
+    humanColor = opposite(humanColor);
+    for (const button of colorOptions.querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.color === humanColor));
     }
   }
@@ -338,6 +351,8 @@ function endGame() {
   clock.stop();
   ground.cancelPremove();
   ground.stop();
+  ground.setAutoShapes([]); // a hint arrow means nothing once the game is over (#192)
+  resignConfirm.reset();
   gameOver = true;
   renderStatus();
   renderUndo();
@@ -357,12 +372,18 @@ function endOnTime() {
  * @param {Key} square - The promotion square.
  * @returns {Promise<PromotionPiece | null>} The choice, or null if cancelled.
  */
-function askPromotion(square) {
-  return promotionPicker.ask({
-    square,
-    color: game.turn(),
-    orientation: ground.state.orientation,
-  });
+async function askPromotion(square) {
+  // The picker is placed for this orientation, so the board can't turn while it's open (#192).
+  flipButton.disabled = true;
+  try {
+    return await promotionPicker.ask({
+      square,
+      color: game.turn(),
+      orientation: ground.state.orientation,
+    });
+  } finally {
+    flipButton.disabled = false;
+  }
 }
 
 /**
@@ -374,9 +395,12 @@ function askPromotion(square) {
 function onSelect(square) {
   const turn = game.turn();
   const piece = ground.state.pieces.get(square);
-  if (gameOver || piece?.color !== turn || whoCanMove() !== turn || !game.whyNoMoves(square)) {
+  const quiet = flipping || gameOver || piece?.color !== turn || whoCanMove() !== turn;
+  const reason = quiet ? null : game.whyNoMoves(square);
+  if (!reason) {
     return;
   }
+  announcer.say(refusedMessage(reason));
   const king = [...ground.state.pieces].find(([, p]) => p.role === 'king' && p.color === turn);
   if (king) {
     alertKing(boardElement, king[0], ground.state.orientation);
@@ -415,11 +439,8 @@ async function playBotMove() {
     if (thisGame !== gameId || thisRequest !== botRequest || gameOver) {
       return;
     } // new game, undo, or game ended while thinking
-    play(
-      /** @type {Key} */ (uci.slice(0, 2)),
-      /** @type {Key} */ (uci.slice(2, 4)),
-      /** @type {PromotionPiece | ''} */ (uci.slice(4)),
-    );
+    const { from, to, promotion } = parseUci(uci);
+    play(from, to, promotion);
     // My premove, if any (#139). Chessground only plays it if it's legal now; otherwise it's
     // dropped quietly.
     if (!gameOver) {
@@ -438,6 +459,7 @@ async function playBotMove() {
  */
 function play(from, to, promotion = '') {
   if (mode === 'online') {
+    resignConfirm.reset(); // my own move cancels a half-finished resign here too (#192 review)
     // The store shows the move at once; redraw afterwards in case it refused or the write failed.
     online?.move(onlineGameId, from + to + promotion).then(renderOnlineGame);
     return;
@@ -447,26 +469,19 @@ function play(from, to, promotion = '') {
     endOnTime();
     return;
   }
-  const fenBefore = game.fen();
-  const clocksBefore = clock.snapshot();
-  const result = game.move(from + to + promotion);
+  const mover = game.turn();
+  const result = game.move(from + to + promotion, clock.snapshot());
   if (result.ok === false) {
     console.error(result.error);
     syncBoard();
     return;
   }
-  clockHistory.push(clocksBefore);
+  if (mode !== 'bot' || mover === humanColor) {
+    resignConfirm.reset(); // my own move cancels a half-finished resign; the bot's reply doesn't
+  }
   syncBoard();
-  const { status, inCheck } = game.status();
-  sounds.play(
-    soundForMove({
-      uci: from + to + promotion,
-      captured: pieceCount(game.fen()) < pieceCount(fenBefore),
-      castled: isCastling(fenBefore, from + to),
-      inCheck,
-      gameOver: status !== 'active',
-    }),
-  );
+  const san = /** @type {string} */ (game.lastSan()); // a move was just played
+  sounds.play(soundForMove({ san, gameOver: game.status().status !== 'active' }));
   if (game.status().status === 'active') {
     clock.start(game.turn());
     renderStatus();
@@ -478,27 +493,16 @@ function play(from, to, promotion = '') {
   }
 }
 
-/**
- * @param {string} fen
- * @returns {number} How many pieces are on the board.
- */
-function pieceCount(fen) {
-  return fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
-}
-
+/** The label stays "Sound"; only aria-pressed says whether it's on (#196). */
 function renderSoundButton() {
-  const on = !sounds.isMuted();
-  soundButton.textContent = on ? 'Sound on' : 'Sound off';
-  soundButton.setAttribute('aria-pressed', String(on));
+  soundButton.setAttribute('aria-pressed', String(!sounds.isMuted()));
 }
 
-/** Plays the low-time beep once per side per game, when a running clock drops under 10 s. */
+/** Plays the low-time beep when the player's clock (both in Player vs Player) drops under 10 s. */
 function warnLowTime() {
-  for (const color of COLORS) {
-    if (!lowTimeWarned.has(color) && clock.remaining(color) < LOW_TIME_MS) {
-      lowTimeWarned.add(color);
-      sounds.play('lowTime');
-    }
+  const watched = mode === 'bot' ? [humanColor] : COLORS;
+  if (lowTimeWarner.check(clock.remaining, watched).length > 0) {
+    sounds.play('lowTime');
   }
 }
 
@@ -509,20 +513,30 @@ function warnLowTime() {
 function renderOrientation() {
   const bottom = ground.state.orientation;
   renderCoordinates(boardElement, bottom);
-  boardElement.before(byId(`${OPPONENTS[bottom]}-row`));
+  boardElement.before(byId(`${opposite(bottom)}-row`));
   boardElement.after(byId(`${bottom}-row`));
 }
 
 /** Turns the board around without changing the game (QoL 11 of #95). */
 function flipBoard() {
-  // Chessground drops the selected piece when it turns the board; pick it up again (#151).
+  if (flipButton.disabled) {
+    return; // the promotion picker is open
+  }
+  // Chessground drops the selected piece when it turns the board; pick it up again (#151),
+  // quietly: it is the same piece, so no blink or sound (#192).
   const selected = ground.state.selected;
   ground.toggleOrientation();
   if (selected) {
+    flipping = true;
     ground.selectSquare(selected);
+    // Chessground reports the selection 1 ms later; this timer is queued after its own, so the
+    // guard is still on when onSelect runs, and off again right after.
+    setTimeout(() => {
+      flipping = false;
+    }, 1);
   }
-  promotionPicker.close(); // it was placed for the old orientation; the pawn goes back
   renderOrientation();
+  announcer.say(flipMessage(ground.state.orientation));
 }
 
 function whoCanMove() {
@@ -558,10 +572,9 @@ function startNewGame() {
  */
 function showGame(next, orientation) {
   gameOverPanel.close();
-  clockHistory.length = 0;
   game = next;
   hintsUsed = 0;
-  lowTimeWarned.clear();
+  lowTimeWarner.reset();
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
   promotionPicker.close(); // a pending choice resolves to null and is discarded
@@ -574,6 +587,7 @@ function showGame(next, orientation) {
   resignedColor = null;
   newGameButton.disabled = mode === 'online';
   renderResignButton();
+  timeSelect.disabled = mode === 'online'; // an online game's clock is agreed in the invite
   ground.cancelMove();
   ground.cancelPremove();
   // Clear a hint arrow before turning the board: Chessground redraws the whole board when the
@@ -581,6 +595,8 @@ function showGame(next, orientation) {
   ground.setAutoShapes([]);
   ground.set({ orientation, premovable: { enabled: mode === 'bot' } });
   renderOrientation();
+  shownFen = ''; // a new game, even from the same position, drops the old game's hint
+  resignConfirm.reset();
   syncBoard();
   renderStatus();
   renderClocks();
@@ -623,13 +639,13 @@ function undoMove() {
   gameOverPanel.close();
   ground.cancelMove();
   ground.cancelPremove();
-  game.undo(plies);
-  gameOver = false;
   // Both clocks go back to their times before the undone moves (#138), then mine runs again.
-  const [times] = clockHistory.splice(clockHistory.length - plies);
-  if (times) {
-    clock.restore(times);
-  }
+  // Every move against the bot is played here with its clock times, so they are always there.
+  const times = /** @type {Record<ColorName, number>} */ (game.clocksBefore(plies));
+  game.undo(plies);
+  resignConfirm.reset();
+  gameOver = false;
+  clock.restore(times);
   clock.start(humanColor);
   syncBoard();
   renderStatus();
@@ -836,9 +852,7 @@ function resignGame() {
   }
 }
 
-const modeOptions = byId('mode-options');
-
-modeOptions?.addEventListener('click', (event) => {
+modeOptions.addEventListener('click', (event) => {
   const button = /** @type {HTMLElement} */ (event.target).closest('button');
   if (!button) {
     return;
@@ -854,9 +868,7 @@ modeOptions?.addEventListener('click', (event) => {
   startNewGame();
 });
 
-const HumanOptions = byId('color-options');
-
-HumanOptions?.addEventListener('click', (event) => {
+colorOptions.addEventListener('click', (event) => {
   const button = /** @type {HTMLElement} */ (event.target).closest('button');
   if (!button) {
     return;
@@ -864,20 +876,11 @@ HumanOptions?.addEventListener('click', (event) => {
 
   humanColor = /** @type {typeof humanColor} */ (button.dataset.color);
 
-  for (const other of HumanOptions.querySelectorAll('button')) {
+  for (const other of colorOptions.querySelectorAll('button')) {
     other.setAttribute('aria-pressed', String(other === button));
   }
   startNewGame();
 });
-
-/** @returns {Storage | undefined} sessionStorage, or undefined where the browser blocks it. */
-function sessionStorageOrUndefined() {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
 
 function renderElo() {
   eloSlider.value = String(botElo);
@@ -892,19 +895,22 @@ eloSlider.addEventListener('input', () => {
   eloValue.textContent = String(botElo);
 });
 eloSlider.addEventListener('change', () => {
-  saveElo(sessionStorageOrUndefined(), botElo);
-  // Playing at a chosen Elo: start again at the new strength, like picking another level.
+  saveElo(storage, botElo);
   if (mode === 'bot' && botLvl === 'elo') {
-    startNewGame();
+    applyBeforeFirstMove();
   }
 });
 
-// Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
-const resignConfirm = createConfirmButton(resignGameButton, {
-  label: 'Resign',
-  confirmLabel: 'Confirm resign?',
-  onConfirm: resignGame,
-});
+/**
+ * A new Elo or time control is saved for the next New game or Rematch; before the first move of
+ * this game it applies at once, so the choice never throws away a game in progress (#192).
+ */
+function applyBeforeFirstMove() {
+  if (mode !== 'online' && !gameOver && game.moves().length === 0) {
+    startNewGame();
+  }
+}
+
 undoButton.addEventListener('click', undoMove);
 hintButton.addEventListener('click', showHint);
 
@@ -918,24 +924,23 @@ setInterval(() => {
   }
 }, TICK_MS);
 
-const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
 timeSelect.append(...TIME_CONTROLS.map(({ id, label }) => new Option(label, id)));
 timeSelect.value = chosenTime.id;
 timeSelect.addEventListener('change', () => {
   chosenTime = timeControl(timeSelect.value);
-  saveTimeControl(sessionStorageOrUndefined(), chosenTime.id);
-  startNewGame();
+  saveTimeControl(storage, chosenTime.id);
+  applyBeforeFirstMove();
 });
 
-byId('flip').addEventListener('click', flipBoard);
+flipButton.addEventListener('click', flipBoard);
 document.addEventListener('keydown', (event) => {
-  const target = /** @type {HTMLElement} */ (event.target);
-  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-  if ((event.key === 'f' || event.key === 'F') && !typing && !event.ctrlKey && !event.metaKey) {
+  if (isShortcut(event, 'f')) {
     flipBoard();
   }
 });
 
+// iOS Safari only starts audio inside a tap, so get it ready on taps until it runs (#192).
+unlockOnGesture(sounds, document);
 soundButton.addEventListener('click', () => {
   sounds.setMuted(!sounds.isMuted());
   renderSoundButton();
@@ -953,9 +958,6 @@ if (new URLSearchParams(location.search).get('mode') === 'bot') {
 }
 
 // Sign-in happens on the login page; a session restored here turns on online games.
-/** @type {Awaited<ReturnType<typeof initAuth>>} */
-let session;
-
 initAuth()
   .then((restored) => {
     session = restored;

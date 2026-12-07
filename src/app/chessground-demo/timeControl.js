@@ -3,6 +3,7 @@
  * timeControl.js — the time control choices on the bot page (QoL 13 of #95), written like
  * lichess: "3+2" is 3 minutes each plus 2 seconds after every move.
  */
+import { sessionSetting } from '../board/sessionSetting.js';
 
 /** @typedef {{ id: string, label: string, initialSeconds: number, incrementSeconds: number }} TimeControl */
 
@@ -17,7 +18,7 @@ export const TIME_CONTROLS = Object.freeze([
   { id: 'none', label: 'No clock', initialSeconds: Infinity, incrementSeconds: 0 },
 ]);
 
-export const DEFAULT_TIME_CONTROL = '10+0';
+const DEFAULT_TIME_CONTROL = '10+0';
 const STORAGE_KEY = 'knightsky.timeControl';
 
 /**
@@ -32,25 +33,17 @@ export function timeControl(id) {
 }
 
 /**
- * @param {Pick<Storage, 'getItem'> | undefined} storage
+ * @param {Pick<Storage, 'getItem' | 'setItem'> | undefined} storage
  * @returns {TimeControl} The choice made earlier this session, or the default.
  */
 export function loadTimeControl(storage) {
-  try {
-    return timeControl(storage?.getItem(STORAGE_KEY));
-  } catch {
-    return timeControl(DEFAULT_TIME_CONTROL);
-  }
+  return timeControl(sessionSetting(STORAGE_KEY, storage).load());
 }
 
 /**
- * @param {Pick<Storage, 'setItem'> | undefined} storage
+ * @param {Pick<Storage, 'getItem' | 'setItem'> | undefined} storage
  * @param {string} id
  */
 export function saveTimeControl(storage, id) {
-  try {
-    storage?.setItem(STORAGE_KEY, id);
-  } catch {
-    // Not remembering is fine.
-  }
+  sessionSetting(STORAGE_KEY, storage).save(id);
 }

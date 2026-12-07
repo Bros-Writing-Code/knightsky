@@ -89,6 +89,8 @@ let hintsUsed = 0;
 let hintThinking = false;
 /** Bumped every time the board is redrawn, so a hint can tell it is still for this position. */
 let boardVersion = 0;
+/** The position syncBoard() last drew; '' forces the next draw to count as a new position. */
+let shownFen = '';
 const onlineSection = byId('online');
 const onlineList = byId('online-games');
 const onlineEmpty = byId('online-empty');
@@ -167,9 +169,13 @@ function syncBoard() {
   renderMaterialDifference();
   renderUndo();
   renderOpening();
-  boardVersion += 1;
-  ground.setAutoShapes([]); // a hint arrow is only for the position it was given in
-  resignConfirm.reset(); // a move cancels a half-finished resign
+  // A hint arrow, or a hint still being worked out, is only for the position it was given in. A
+  // redraw of the same position (e.g. a drag that was refused) keeps it (#192).
+  if (game.fen() !== shownFen) {
+    shownFen = game.fen();
+    boardVersion += 1;
+    ground.setAutoShapes([]);
+  }
   renderHint();
 }
 
@@ -320,6 +326,8 @@ function endGame() {
   clock.stop();
   ground.cancelPremove();
   ground.stop();
+  ground.setAutoShapes([]); // a hint arrow means nothing once the game is over (#192)
+  resignConfirm.reset();
   gameOver = true;
   renderStatus();
   renderUndo();
@@ -437,6 +445,7 @@ function play(from, to, promotion = '') {
     return;
   }
   const fenBefore = game.fen();
+  const mover = game.turn();
   const clocksBefore = clock.snapshot();
   const result = game.move(from + to + promotion);
   if (result.ok === false) {
@@ -445,6 +454,9 @@ function play(from, to, promotion = '') {
     return;
   }
   clockHistory.push(clocksBefore);
+  if (mode !== 'bot' || mover === humanColor) {
+    resignConfirm.reset(); // my own move cancels a half-finished resign; the bot's reply doesn't
+  }
   syncBoard();
   const { status, inCheck } = game.status();
   sounds.play(
@@ -572,6 +584,8 @@ function showGame(next, orientation) {
   ground.setAutoShapes([]);
   ground.set({ orientation, premovable: { enabled: mode === 'bot' } });
   renderOrientation();
+  shownFen = ''; // a new game, even from the same position, drops the old game's hint
+  resignConfirm.reset();
   syncBoard();
   renderStatus();
   renderClocks();
@@ -615,6 +629,7 @@ function undoMove() {
   ground.cancelMove();
   ground.cancelPremove();
   game.undo(plies);
+  resignConfirm.reset();
   gameOver = false;
   // Both clocks go back to their times before the undone moves (#138), then mine runs again.
   const [times] = clockHistory.splice(clockHistory.length - plies);

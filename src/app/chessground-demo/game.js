@@ -4,6 +4,8 @@ import {
   applyMove,
   legalMoves as engineLegalMoves,
   isInCheck,
+  whyNoMoves as engineWhyNoMoves,
+  toSAN,
   GameStatetoFEN,
   moveToUCI,
   replayPGN,
@@ -27,6 +29,37 @@ import {
 /** @type {Record<'w' | 'b', ColorName>} */
 const COLOR_NAMES = { w: 'white', b: 'black' };
 const DEFAULT_PROMOTION = 'q';
+
+/**
+ * @param {string[]} sans - Moves in SAN, from the starting position.
+ * @param {string} result
+ * @returns {string} e.g. "1. e4 e5 2. Nf3 1-0"
+ */
+function formatMovetext(sans, result) {
+  const moves = sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san));
+  return [...moves, result].join(' ');
+}
+
+/**
+ * @param {import('../../engine/types.js').GameState} state
+ * @returns {Status} Whether the game is over, and why.
+ */
+function statusOf(state) {
+  return {
+    status: state.status,
+    winner: state.winner ? COLOR_NAMES[state.winner] : null,
+    drawReason: state.drawReason,
+    inCheck: isInCheck(state),
+  };
+}
+
+/**
+ * @param {string} square - e.g. "e2"
+ * @returns {{ row: number, col: number }} The engine's square, with row 0 = rank 8.
+ */
+function engineSquare(square) {
+  return { row: 8 - Number(square[1]), col: square.charCodeAt(0) - 'a'.charCodeAt(0) };
+}
 
 /**
  * Groups UCI moves by origin square, as Chessground's `dests` wants them.
@@ -87,18 +120,6 @@ function wrap(state) {
   }
 
   /**
-   * @returns {Status} Whether the game is over, and why.
-   */
-  function status() {
-    return {
-      status: state.status,
-      winner: state.winner ? COLOR_NAMES[state.winner] : null,
-      drawReason: state.drawReason,
-      inCheck: isInCheck(state),
-    };
-  }
-
-  /**
    * @param {string} from - Origin square, such as `a7`.
    * @param {string} to - Target square, such as `a8`.
    * @returns {boolean} Whether moving from `from` to `to` is a legal promotion.
@@ -118,14 +139,6 @@ function wrap(state) {
     turn,
 
     isPromotion,
-
-    /**
-     * @returns {import('../../engine/types.js').GameState} The engine's state, for shared board
-     *   features such as the material difference. States are never modified, so this is a snapshot.
-     */
-    state() {
-      return state;
-    },
 
     /** @returns {[string, string] | undefined} The last move's squares, for highlighting. */
     lastMove() {
@@ -174,11 +187,41 @@ function wrap(state) {
       return true;
     },
 
+    /**
+     * Why the piece on a square can't move, for the board to explain (QoL 8 of #95).
+     * @param {string} square - e.g. "d2"
+     * @returns {'check' | 'pinned' | null}
+     */
+    whyNoMoves(square) {
+      return engineWhyNoMoves(state, engineSquare(square));
+    },
+
+    /**
+     * The game as PGN movetext, e.g. "1. e4 e5 2. Nf3 1-0", for Copy PGN (QoL 10 of #95).
+     * @param {string} [result] - "1-0", "0-1", "1/2-1/2" or "*" to end with.
+     * @returns {string}
+     */
+    pgn(result = '*') {
+      const sans = history.map(({ state: before, uci }) => toSAN(before, uci));
+      return formatMovetext(sans, result);
+    },
+
+    /**
+     * Every state of the game, from the start to now, for the captured pieces (#137).
+     * @returns {import('../../engine/types.js').GameState[]}
+     */
+    states() {
+      return [...history.map((entry) => entry.state), state];
+    },
+
     /** @returns {string[]} Every move in the game so far, in UCI, including moves loaded from PGN. */
     moves() {
       return state.moveHistory.map(moveToUCI);
     },
 
-    status,
+    /** @returns {Status} Whether the game is over, and why. */
+    status() {
+      return statusOf(state);
+    },
   };
 }

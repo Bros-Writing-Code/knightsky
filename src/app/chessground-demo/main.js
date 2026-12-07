@@ -8,14 +8,19 @@ import './style.css';
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
+import { createConfirmButton } from '../board/confirmButton.js';
 import { renderCoordinates } from '../board/coordinates.js';
-import { materialSummary, renderMaterial } from '../board/material.js';
+import { createGameOverPanel, resultToken } from '../board/gameOver.js';
+import { alertKing } from '../board/kingAlert.js';
+import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
+import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
+import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
+import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
 
-const INITIAL_SECONDS = 600;
 const TICK_MS = 100;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -72,6 +77,14 @@ const boardElement = byId('board');
 const newGameButton = /** @type {HTMLButtonElement} */ (byId('new-game'));
 const resignGameButton = /** @type {HTMLButtonElement} */ (byId('resign'));
 const undoButton = /** @type {HTMLButtonElement} */ (byId('undo'));
+const hintButton = /** @type {HTMLButtonElement} */ (byId('hint'));
+/** Both clocks before each move of this game, so Undo can put the times back (#138). */
+/** @type {Record<ColorName, number>[]} */
+const clockHistory = [];
+let hintsUsed = 0;
+let hintThinking = false;
+/** Bumped every time the board is redrawn, so a hint can tell it is still for this position. */
+let boardVersion = 0;
 const onlineSection = byId('online');
 const onlineList = byId('online-games');
 const onlineEmpty = byId('online-empty');
@@ -87,10 +100,9 @@ const clockElements = {
   black: byId('black-clock'),
 };
 
-const clock = createClock({
-  initialSeconds: INITIAL_SECONDS,
-  now: () => Date.now(),
-});
+/** The time control (QoL 13 of #95), remembered for the session. */
+let chosenTime = loadTimeControl(sessionStorageOrUndefined());
+const clock = createClock({ ...chosenTime, now: () => Date.now() });
 /** @type {ReturnType<typeof createGame>} */
 let game;
 let gameOver = false;
@@ -125,10 +137,17 @@ let botRequest = 0;
 const ground = Chessground(boardElement, {
   orientation: 'white',
   coordinates: false, // drawn bigger by renderCoordinates()
+  events: { select: onSelect },
   movable: { free: false, events: { after: onMove } },
   premovable: { enabled: false },
 });
 const promotionPicker = createPromotionPicker(boardElement);
+const gameOverPanel = createGameOverPanel(boardElement);
+const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
+const soundButton = byId('sound');
+const LOW_TIME_MS = 10000;
+/** Sides already warned about low time this game. */
+const lowTimeWarned = new Set();
 
 /** Makes the board match the game. */
 function syncBoard() {
@@ -145,6 +164,40 @@ function syncBoard() {
   renderMaterialDifference();
   renderUndo();
   renderOpening();
+  boardVersion += 1;
+  ground.setAutoShapes([]); // a hint arrow is only for the position it was given in
+  resignConfirm.reset(); // a move cancels a half-finished resign
+  renderHint();
+}
+
+function renderHint() {
+  hintButton.hidden = mode !== 'bot';
+  hintButton.disabled = gameOver || hintThinking || game.turn() !== humanColor;
+  hintButton.textContent = hintLabel(hintsUsed, hintThinking);
+}
+
+/** Shows Stockfish's best move for my side as an arrow (QoL 12 of #95). */
+async function showHint() {
+  if (hintButton.disabled) {
+    return;
+  }
+  // Not the FEN: a new game starts from the same FEN, so a hint from the old game would match.
+  const version = boardVersion;
+  hintThinking = true;
+  renderHint();
+  bot ??= createStockfishBot();
+  try {
+    const uci = await bot.getBotMove(game.fen(), HINT_LEVEL);
+    if (version === boardVersion && !gameOver && game.turn() === humanColor) {
+      hintsUsed += 1;
+      ground.setAutoShapes([hintArrow(uci)]);
+    } // otherwise a move, undo or new game happened while it was thinking
+  } catch (error) {
+    console.error(error);
+  } finally {
+    hintThinking = false;
+    renderHint();
+  }
 }
 
 /** @type {import('../../engine/openings.js').OpeningBook | null} */
@@ -163,9 +216,9 @@ function renderOpening() {
   openingElement.textContent = opening ? `${opening.eco} · ${opening.name}` : '';
 }
 
-/** Shows the material difference beside each player (#137). */
+/** Shows each player's captured pieces and lead beside them (#137). */
 function renderMaterialDifference() {
-  const summary = materialSummary(game.state());
+  const summary = capturedSummary(game.states());
   for (const color of COLORS) {
     renderMaterial(materialElements[color], summary[color]);
   }
@@ -213,6 +266,49 @@ function statusText() {
   return inCheck ? `${text}, in check` : text;
 }
 
+/**
+ * Who won and how, for the game-over panel (QoL 10 of #95).
+ * @returns {{ winner: ColorName | null, result: string, reason: string }}
+ */
+function gameOverSummary() {
+  if (timeLoser) {
+    return winnerSummary(OPPONENTS[timeLoser], 'on time');
+  }
+  if (resignedColor) {
+    return winnerSummary(OPPONENTS[resignedColor], 'by resignation');
+  }
+  const { winner, drawReason } = game.status();
+  if (winner) {
+    return winnerSummary(winner, 'by checkmate');
+  }
+  const reason = drawReason ? DRAW_TEXTS[drawReason].replace(/^Draw /, '').replace(/\.$/, '') : '';
+  return { winner: null, result: 'Draw', reason };
+}
+
+/**
+ * @param {ColorName} winner
+ * @param {string} reason
+ */
+function winnerSummary(winner, reason) {
+  return { winner, result: `${COLOR_LABELS[winner]} wins`, reason };
+}
+
+function showGameOver() {
+  const { winner, result, reason } = gameOverSummary();
+  gameOverPanel.show({ result, reason, pgn: game.pgn(resultToken(winner)), onRematch: rematch });
+}
+
+/** Same mode and bot strength, colors swapped. */
+function rematch() {
+  if (mode === 'bot') {
+    humanColor = OPPONENTS[humanColor];
+    for (const button of byId('color-options').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.color === humanColor));
+    }
+  }
+  startNewGame();
+}
+
 function renderStatus() {
   statusElement.textContent = statusText();
 }
@@ -224,12 +320,15 @@ function endGame() {
   gameOver = true;
   renderStatus();
   renderUndo();
+  renderHint();
   promotionPicker.close(); // no-op when closed; a pending choice resolves to null
+  showGameOver();
 }
 
 function endOnTime() {
   timeLoser = clock.flagged();
   endGame();
+  sounds.play('end');
 }
 
 /**
@@ -243,6 +342,25 @@ function askPromotion(square) {
     color: game.turn(),
     orientation: ground.state.orientation,
   });
+}
+
+/**
+ * When the player picks up a piece that can't move because of check or a pin, blinks the king
+ * and plays the refused sound, so it doesn't just look broken (QoL 8 of #95). Only on that
+ * side's own turn: on the bot's turn a pick-up is a premove.
+ * @param {Key} square
+ */
+function onSelect(square) {
+  const turn = game.turn();
+  const piece = ground.state.pieces.get(square);
+  if (gameOver || piece?.color !== turn || whoCanMove() !== turn || !game.whyNoMoves(square)) {
+    return;
+  }
+  const king = [...ground.state.pieces].find(([, p]) => p.role === 'king' && p.color === turn);
+  if (king) {
+    alertKing(boardElement, king[0], ground.state.orientation);
+  }
+  sounds.play('refused');
 }
 
 /**
@@ -308,13 +426,26 @@ function play(from, to, promotion = '') {
     endOnTime();
     return;
   }
+  const fenBefore = game.fen();
+  const clocksBefore = clock.snapshot();
   const result = game.move(from + to + promotion);
   if (result.ok === false) {
     console.error(result.error);
     syncBoard();
     return;
   }
+  clockHistory.push(clocksBefore);
   syncBoard();
+  const { status, inCheck } = game.status();
+  sounds.play(
+    soundForMove({
+      uci: from + to + promotion,
+      captured: pieceCount(game.fen()) < pieceCount(fenBefore),
+      castled: isCastling(fenBefore, from + to),
+      inCheck,
+      gameOver: status !== 'active',
+    }),
+  );
   if (game.status().status === 'active') {
     clock.start(game.turn());
     renderStatus();
@@ -324,6 +455,53 @@ function play(from, to, promotion = '') {
   } else {
     endGame();
   }
+}
+
+/**
+ * @param {string} fen
+ * @returns {number} How many pieces are on the board.
+ */
+function pieceCount(fen) {
+  return fen.split(' ')[0].replace(/[^a-z]/gi, '').length;
+}
+
+function renderSoundButton() {
+  const on = !sounds.isMuted();
+  soundButton.textContent = on ? 'Sound on' : 'Sound off';
+  soundButton.setAttribute('aria-pressed', String(on));
+}
+
+/** Plays the low-time beep once per side per game, when a running clock drops under 10 s. */
+function warnLowTime() {
+  for (const color of COLORS) {
+    if (!lowTimeWarned.has(color) && clock.remaining(color) < LOW_TIME_MS) {
+      lowTimeWarned.add(color);
+      sounds.play('lowTime');
+    }
+  }
+}
+
+/**
+ * Draws what depends on which side is at the bottom: the coordinates, and each player's row
+ * (name, clock, material) on their own side of the board.
+ */
+function renderOrientation() {
+  const bottom = ground.state.orientation;
+  renderCoordinates(boardElement, bottom);
+  boardElement.before(byId(`${OPPONENTS[bottom]}-row`));
+  boardElement.after(byId(`${bottom}-row`));
+}
+
+/** Turns the board around without changing the game (QoL 11 of #95). */
+function flipBoard() {
+  // Chessground drops the selected piece when it turns the board; pick it up again (#151).
+  const selected = ground.state.selected;
+  ground.toggleOrientation();
+  if (selected) {
+    ground.selectSquare(selected);
+  }
+  promotionPicker.close(); // it was placed for the old orientation; the pawn goes back
+  renderOrientation();
 }
 
 function whoCanMove() {
@@ -357,19 +535,29 @@ function startNewGame() {
  * @param {ColorName} orientation the side at the bottom
  */
 function showGame(next, orientation) {
+  gameOverPanel.close();
+  clockHistory.length = 0;
   game = next;
+  hintsUsed = 0;
+  lowTimeWarned.clear();
   opponentElement.textContent = mode === 'bot' ? opponentLabel(botLvl, gameElo) : '';
   gameId = gameId + 1;
   promotionPicker.close(); // a pending choice resolves to null and is discarded
-  clock.reset();
+  clock.reset(chosenTime);
+  for (const color of COLORS) {
+    clockElements[color].hidden = chosenTime.initialSeconds === Infinity;
+  }
   gameOver = false;
   timeLoser = null;
   resignedColor = null;
   newGameButton.disabled = resignGameButton.disabled = mode === 'online'; // #117 adds online resign
   ground.cancelMove();
   ground.cancelPremove();
+  // Clear a hint arrow before turning the board: Chessground redraws the whole board when the
+  // orientation changes, and an arrow cleared only afterwards stays on screen.
+  ground.setAutoShapes([]);
   ground.set({ orientation, premovable: { enabled: mode === 'bot' } });
-  renderCoordinates(boardElement, ground.state.orientation);
+  renderOrientation();
   syncBoard();
   renderStatus();
   renderClocks();
@@ -409,11 +597,16 @@ function undoMove() {
   }
   botRequest += 1; // drop a bot reply still being worked out
   promotionPicker.close();
+  gameOverPanel.close();
   ground.cancelMove();
   ground.cancelPremove();
   game.undo(plies);
   gameOver = false;
-  // Time already used stays used, like a takeback on lichess; my clock runs again.
+  // Both clocks go back to their times before the undone moves (#138), then mine runs again.
+  const [times] = clockHistory.splice(clockHistory.length - plies);
+  if (times) {
+    clock.restore(times);
+  }
   clock.start(humanColor);
   syncBoard();
   renderStatus();
@@ -596,6 +789,7 @@ function resignGame() {
     // In bot mode only the human can press Resign, even on the bot's turn.
     resignedColor = mode === 'bot' ? humanColor : game.turn();
     endGame();
+    sounds.play('end');
   }
 }
 
@@ -662,15 +856,48 @@ eloSlider.addEventListener('change', () => {
   }
 });
 
-resignGameButton.addEventListener('click', resignGame);
+// Resigning takes two clicks, so it can't happen by accident (QoL 14 of #95).
+const resignConfirm = createConfirmButton(resignGameButton, {
+  label: 'Resign',
+  confirmLabel: 'Confirm resign?',
+  onConfirm: resignGame,
+});
 undoButton.addEventListener('click', undoMove);
+hintButton.addEventListener('click', showHint);
 
 setInterval(() => {
   renderClocks();
+  if (!gameOver) {
+    warnLowTime();
+  }
   if (!gameOver && clock.flagged()) {
     endOnTime();
   }
 }, TICK_MS);
+
+const timeSelect = /** @type {HTMLSelectElement} */ (byId('time-control'));
+timeSelect.append(...TIME_CONTROLS.map(({ id, label }) => new Option(label, id)));
+timeSelect.value = chosenTime.id;
+timeSelect.addEventListener('change', () => {
+  chosenTime = timeControl(timeSelect.value);
+  saveTimeControl(sessionStorageOrUndefined(), chosenTime.id);
+  startNewGame();
+});
+
+byId('flip').addEventListener('click', flipBoard);
+document.addEventListener('keydown', (event) => {
+  const target = /** @type {HTMLElement} */ (event.target);
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+  if ((event.key === 'f' || event.key === 'F') && !typing && !event.ctrlKey && !event.metaKey) {
+    flipBoard();
+  }
+});
+
+soundButton.addEventListener('click', () => {
+  sounds.setMuted(!sounds.isMuted());
+  renderSoundButton();
+});
+renderSoundButton();
 
 newGameButton.addEventListener('click', startNewGame);
 startNewGame();

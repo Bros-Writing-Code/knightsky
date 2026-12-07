@@ -192,6 +192,23 @@ describe('createGame', () => {
       expect(game.status().status).toBe('active');
     });
   });
+
+  describe('whyNoMoves', () => {
+    it('explains a pinned piece and a piece that cannot help with check', () => {
+      expect(createGame('4k3/8/8/8/1b6/8/3N4/4K3 w - - 0 1').whyNoMoves('d2')).toBe('pinned');
+      expect(createGame('4r1k1/8/8/8/8/8/8/N3K3 w - - 0 1').whyNoMoves('a1')).toBe('check');
+      expect(createGame().whyNoMoves('e2')).toBeNull();
+    });
+  });
+
+  describe('pgn', () => {
+    it('writes the moves in SAN with move numbers and the result', () => {
+      const game = createGame();
+      playAll(game, FOOLS_MATE);
+      expect(game.pgn('0-1')).toBe('1. f3 e5 2. g4 Qh4# 0-1');
+      expect(createGame().pgn()).toBe('*');
+    });
+  });
 });
 
 describe('loadGame', () => {

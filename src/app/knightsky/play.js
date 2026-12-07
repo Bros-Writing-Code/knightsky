@@ -395,6 +395,7 @@ if (isBot) {
       resignConfirm.reset();
       premoves.clear();
       if (controller.snapshot().active) {
+        shownEnd = true; // straight to the settings: no game-over panel for a game I chose to leave
         controller.resign();
       }
       el('bot-setup').hidden = false;

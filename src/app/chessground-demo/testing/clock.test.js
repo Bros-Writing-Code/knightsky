@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createClock } from '../clock.js';
+import { createClock, lowTimeBeeps } from '../clock.js';
 
 const INITIAL_SECONDS = 600;
 const INITIAL_MS = 600000;
@@ -127,5 +127,29 @@ describe('createClock', () => {
     time += 1000;
     expect(clock.remaining('white')).toBe(175000);
     expect(clock.remaining('black')).toBe(180000);
+  });
+});
+
+describe('lowTimeBeeps', () => {
+  it('beeps once per drop under 10 s, and again after an undo takes it back above', () => {
+    const left = { white: 9000, black: 60000 };
+    const warned = new Set();
+    const beeps = () => lowTimeBeeps((color) => left[color], warned, ['white', 'black']);
+    expect(beeps()).toEqual(['white']);
+    expect(beeps()).toEqual([]);
+    left.white = 12000; // an undo gave the time back
+    expect(beeps()).toEqual([]);
+    left.white = 8000;
+    expect(beeps()).toEqual(['white']);
+  });
+
+  it('stays quiet for a side that has flagged', () => {
+    expect(lowTimeBeeps(() => 0, new Set(), ['white'])).toEqual([]);
+  });
+
+  it('only beeps for the watched sides', () => {
+    const low = () => 5000;
+    expect(lowTimeBeeps(low, new Set(), ['black'])).toEqual(['black']); // against the bot
+    expect(lowTimeBeeps(low, new Set(), ['white', 'black'])).toEqual(['white', 'black']); // PvP
   });
 });

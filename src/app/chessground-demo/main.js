@@ -16,7 +16,7 @@ import { capturedSummary, renderMaterial } from '../board/material.js';
 import { createPromotionPicker } from '../board/promotion.js';
 import { createSoundPlayer, isCastling, soundForMove } from '../board/sounds.js';
 import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
-import { COLORS, createClock } from './clock.js';
+import { COLORS, createClock, lowTimeBeeps } from './clock.js';
 import { createGame, loadGame } from './game.js';
 import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
 import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
@@ -145,8 +145,7 @@ const promotionPicker = createPromotionPicker(boardElement);
 const gameOverPanel = createGameOverPanel(boardElement);
 const sounds = createSoundPlayer({ storage: sessionStorageOrUndefined() });
 const soundButton = byId('sound');
-const LOW_TIME_MS = 10000;
-/** Sides already warned about low time this game. */
+/** @type {Set<import('./clock.js').ColorName>} Sides already warned about low time. */
 const lowTimeWarned = new Set();
 
 /** Makes the board match the game. */
@@ -471,13 +470,11 @@ function renderSoundButton() {
   soundButton.setAttribute('aria-pressed', String(on));
 }
 
-/** Plays the low-time beep once per side per game, when a running clock drops under 10 s. */
+/** Plays the low-time beep when the player's clock (both in Player vs Player) drops under 10 s. */
 function warnLowTime() {
-  for (const color of COLORS) {
-    if (!lowTimeWarned.has(color) && clock.remaining(color) < LOW_TIME_MS) {
-      lowTimeWarned.add(color);
-      sounds.play('lowTime');
-    }
+  const watched = mode === 'bot' ? [humanColor] : COLORS;
+  if (lowTimeBeeps(clock.remaining, lowTimeWarned, watched).length > 0) {
+    sounds.play('lowTime');
   }
 }
 

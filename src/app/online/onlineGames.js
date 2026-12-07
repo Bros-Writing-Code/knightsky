@@ -28,7 +28,7 @@ const START = /** @type {Position} */ ({
  * @typedef {import('../../atproto/records.js').RejectReason} RejectReason
  * @typedef {{ pgn: string, state: GameState }} Position
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
- *   'postMove' | 'updateGame' | 'offerDraw' | 'acceptDraw' | 'reject'>} Writer
+ *   'createInvite' | 'postMove' | 'updateGame' | 'offerDraw' | 'acceptDraw' | 'reject'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
  *   waiting: the invitation is not accepted yet; sending: my move or draw change is being written.
  * @typedef {{
@@ -147,6 +147,20 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
     },
 
     /**
+     * Invites a player to a new game: writes the invitation to my repo, then watches it, so the
+     * game appears with phase `waiting` until they accept. Used for any new game, rematches
+     * included.
+     *
+     * @param {string} opponentDid
+     * @param {PlayerColor} color my color
+     * @param {{ initialMs: number, incrementMs: number }} [clock] omit for an untimed game
+     * @returns {Promise<{ ok: true, gameId: string, link: string } | { ok: false, error: string }>}
+     *   `link` is the invite link to share; on failure nothing is watched.
+     */
+    sendInvite: (opponentDid, color, clock) =>
+      sendInvite({ writer, watcher }, { opponent: opponentDid, color, clock }),
+
+    /**
      * #116: offers a draw in a game that is going on. The opponent accepts, or declines by moving.
      *
      * @param {string} gameId
@@ -171,6 +185,23 @@ export function createOnlineGames({ myDid, writer, onChange, onError, watch = wa
       watcher.stop();
     },
   };
+}
+
+/**
+ * Writes an invitation and watches it; split out of createOnlineGames to keep that short.
+ *
+ * @param {{ writer: Writer, watcher: { add: (uri: string) => void } }} ctx
+ * @param {{ opponent: string, color: PlayerColor, clock?: { initialMs: number, incrementMs: number } }} terms
+ * @returns {Promise<{ ok: true, gameId: string, link: string } | { ok: false, error: string }>}
+ */
+async function sendInvite({ writer, watcher }, terms) {
+  try {
+    const { uri, link } = await writer.createInvite(terms);
+    watcher.add(uri);
+    return { ok: true, gameId: uri, link };
+  } catch (error) {
+    return { ok: false, error: asCodedError(error).message };
+  }
 }
 
 /**

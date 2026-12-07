@@ -285,6 +285,30 @@ describe('createOnlineGames', () => {
     expect(games.get(MY_URI).drawOffered).toBe(false);
   });
 
+  it('sends an invite and watches the new game', async () => {
+    const { games, writer, watcher } = setup();
+    const clock = { initialMs: 300000, incrementMs: 2000 };
+    writer.createInvite = vi.fn(async () => ({ uri: MY_URI, cid: 'mine-0', link: 'link' }));
+
+    const result = await games.sendInvite(BOB, 'black', clock);
+    expect(writer.createInvite).toHaveBeenCalledWith({ opponent: BOB, color: 'black', clock });
+    expect(watcher.add).toHaveBeenCalledWith(MY_URI);
+    expect(result).toEqual({ ok: true, gameId: MY_URI, link: 'link' });
+  });
+
+  it('reports a failed invite and watches nothing', async () => {
+    const { games, writer, watcher } = setup();
+    writer.createInvite = vi.fn(async () => {
+      throw Object.assign(new Error('a game needs two different players'), {
+        code: 'InvalidRecord',
+      });
+    });
+
+    const result = await games.sendInvite(ALICE, 'white');
+    expect(result).toEqual({ ok: false, error: 'a game needs two different players' });
+    expect(watcher.add).not.toHaveBeenCalled();
+  });
+
   it('offers a draw with the agreed game, and only while the game goes on', async () => {
     const { games, writer, change } = setup();
     change('added', myInvite(), null);

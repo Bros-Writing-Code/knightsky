@@ -54,6 +54,8 @@ const ground = createBoard(boardElement, {
 });
 /** Several premoves in a row (#139), against the computer and online. */
 const premoves = createPremoveQueue(ground);
+/** The queued premove taken to play after this render (#139), until it is played. */
+let scheduledPremove = null;
 // The demo page's shared pieces (#210): sounds, announcements, the game-over panel, the promotion
 // picker over the board and the two-click Resign. Bot games use all of them; online games get
 // them in the next step.
@@ -113,9 +115,14 @@ function render(state) {
   if (!active) {
     promotionPicker.close();
     premoves.clear();
+    scheduledPremove = null;
   }
   // On my turn the first queued premove (#139) is taken now, so the board can show it as played.
-  const next = active && !thinking && game.turn() === humanColor ? premoves.next(game) : null;
+  // One already taken and waiting to be played stays the one shown, so a second render before
+  // it is played doesn't take the next one too.
+  const mine = active && !thinking && game.turn() === humanColor;
+  const taken = mine && !scheduledPremove ? premoves.next(game) : null;
+  const next = mine ? (scheduledPremove ?? taken) : null;
   ground.set({
     // The real position with the queued premoves made on it, so they don't slide back and forth.
     fen: premoves.fen(game.fen(), next ? [next] : []),
@@ -131,8 +138,8 @@ function render(state) {
   }
   premoves.drawArrows(); // after the clearing above, so the queued arrows stay
   playSounds(state);
-  if (next) {
-    playPremove(next);
+  if (taken) {
+    playPremove(taken);
   }
   renderExtras(state);
   el('game-status').textContent =
@@ -152,8 +159,13 @@ function render(state) {
 /** Plays a queued premove (#139) taken by premoves.next() once it was my turn. */
 function playPremove(next) {
   const version = gameVersion;
+  scheduledPremove = next;
   // After this render finishes, so the move isn't played in the middle of it.
   setTimeout(() => {
+    if (scheduledPremove !== next) {
+      return; // dropped meanwhile (undo, new game, or the queue was cleared)
+    }
+    scheduledPremove = null;
     if (version === gameVersion) {
       resignConfirm.reset();
       controller.move(next.from + next.to + next.promotion);
@@ -167,6 +179,7 @@ function clearPremoves() {
     return false;
   }
   premoves.clear();
+  scheduledPremove = null;
   if (isBot) {
     render(controller.snapshot());
   } else {
@@ -321,6 +334,7 @@ function startGame(color, level) {
   gameOverPanel.close();
   resignConfirm.reset();
   premoves.clear();
+  scheduledPremove = null;
   heard = 0;
   shownEnd = false;
   el('bot-color').value = color;
@@ -394,6 +408,7 @@ if (isBot) {
       promotionPicker.close();
       resignConfirm.reset();
       premoves.clear();
+      scheduledPremove = null;
       if (controller.snapshot().active) {
         shownEnd = true; // straight to the settings: no game-over panel for a game I chose to leave
         controller.resign();

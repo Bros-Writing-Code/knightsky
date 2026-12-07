@@ -16,6 +16,8 @@ class OnlinePage {
     this.positionKey = '';
     this.lifecycle = 0;
     this.names = new Map();
+    /** The queued premove taken to send after this render, with the position it is for. */
+    this.scheduled = null;
   }
 
   nameOf(did) {
@@ -92,7 +94,10 @@ class OnlinePage {
     try {
       const display = onlineGameView(view);
       this.currentGame = display.game;
-      const next = this.takePremove(view);
+      // A premove already taken for this position stays the one shown and sent, so a second
+      // render before it is sent doesn't take the next one too (#139).
+      const scheduled = this.scheduled?.key === key ? this.scheduled.next : null;
+      const next = scheduled ?? this.takePremove(view);
       this.ground.set({
         // With queued premoves (#139) made on it, so they don't slide back and forth.
         fen: this.premoves
@@ -104,10 +109,16 @@ class OnlinePage {
         movable: { color: this.movableColor(view, display), dests: this.currentGame.legalMoves() },
       });
       this.premoves?.drawArrows();
-      if (next) {
+      if (next && !scheduled) {
         // After this render finishes, so the move isn't played in the middle of it; only if the
         // same game is still shown in the same position (not if I switched games meanwhile).
+        const taken = { next, key };
+        this.scheduled = taken;
         setTimeout(() => {
+          if (this.scheduled !== taken) {
+            return; // dropped meanwhile (another game, or the queue was cleared)
+          }
+          this.scheduled = null;
           if (view.gameId === this.selectedId && key === this.positionKey) {
             void this.move(next.from, next.to, next.promotion);
           }
@@ -133,14 +144,16 @@ class OnlinePage {
    * Premoves (#139): once the opponent's move lands, the first queued move is taken to play if
    * it's still legal (through move(), like any online move). On their turn, and while a move
    * is being sent, the queue waits. It is dropped when the game can't be played on (not started,
-   * ended) or my last move failed to send, as the rest was built on it.
+   * ended), or my last move failed to send or was rejected by the opponent, as the rest was built
+   * on it.
    */
   takePremove(view) {
     if (!this.premoves || view.phase === 'theirTurn' || view.phase === 'sending') {
       return null;
     }
-    if (view.phase !== 'myTurn' || view.error) {
+    if (view.phase !== 'myTurn' || view.error || view.rejection) {
       this.premoves.clear();
+      this.scheduled = null;
       return null;
     }
     return this.premoves.next(this.currentGame);
@@ -169,6 +182,7 @@ class OnlinePage {
     }
     this.ground.cancelMove();
     this.premoves?.clear(); // premoves belong to the game they were made in
+    this.scheduled = null;
     this.ground.set({ orientation: view.myColor });
     this.renderGame(view);
     this.renderList();

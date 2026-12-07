@@ -37,7 +37,11 @@ Write errors are CodedErrors: `NetworkError`, `RateLimited`, `HttpError`, `Inval
 
 ### Testing Invites by Hand
 
-There is no invite or accept screen yet (#68, #115), so this uses the browser console and two Bluesky accounts. It writes real public records and deletes them at the end.
+Invitation links (`/?game=...`) now open the invitation page (#115), which shows the inviter's name and handle, game terms, and sign-in or acceptance controls.
+
+To test the page, follow steps 1–3 below, then open the generated link in the recipient's window. Sign in if needed and click **Accept and play** instead of running the console acceptance in step 4. Confirm that acceptance succeeds and that reopening and accepting again reuses the existing record.
+
+The numbered steps below test the record API directly using the browser console and two Bluesky accounts. They write real public records and delete them at the end.
 
 1. Run `npm run dev` and open `http://127.0.0.1:5173/` (not `localhost`) in a normal window and in a private window. Sign in as account A in one and account B in the other. The consent screen should list only `app.knightsky.game` and `app.knightsky.reject`.
 2. In each console, set `base` to `/@fs/` followed by the absolute path of this folder, e.g. `/@fs/C:/code/knightsky/src/atproto/` or `/@fs/Users/you/knightsky/src/atproto/`. Vite serves files outside the app folder that way.
@@ -58,7 +62,7 @@ There is no invite or accept screen yet (#68, #115), so this uses the browser co
    invite.link;
    ```
 
-4. In window B (the accepter), accept it. Paste the link from step 3 into the code rather than opening it; nothing reads `?game=` yet:
+4. In window B (the accepter), test `acceptInvite` directly in the console. Paste the link from step 3 into `parseInviteLink` below:
 
    ```js
    const base = '/@fs/PATH/TO/REPO/src/atproto/';

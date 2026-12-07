@@ -327,6 +327,34 @@ describe('online Play screen', () => {
       expect(premoves.next).not.toHaveBeenCalled();
     });
 
+    it('keeps the premove it took when the same position is drawn again before sending', async () => {
+      const premoves = fakeQueue({ from: 'g8', to: 'f6', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'myTurn' }));
+      store.move.mockImplementation(async () => {
+        views.set('game-a', view({ pgn: '1. e4 Nf6', phase: 'theirTurn' })); // as the store does
+        return { ok: true };
+      });
+      page.select('game-a'); // takes ...Nf6, to send after this render
+      options.onChange('game-a', 'updated'); // the same position drawn again before it is sent
+      expect(premoves.next).toHaveBeenCalledTimes(1); // ...Ng4 is not taken yet
+      await vi.waitFor(() => expect(store.move).toHaveBeenCalledWith('game-a', 'g8f6'));
+      expect(store.move).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the queue when the opponent rejects my last move', async () => {
+      const premoves = fakeQueue({ from: 'e7', to: 'e5', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      views.set('game-a', view({ phase: 'myTurn', rejection: { reason: 'illegal', message: '' } }));
+      options.onChange('game-a', 'updated');
+      expect(premoves.clear).toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(store.move).not.toHaveBeenCalled();
+    });
+
     it('is off unless the page passes a queue', async () => {
       const page = await mounted();
       views.set('game-a', view({ phase: 'theirTurn' }));

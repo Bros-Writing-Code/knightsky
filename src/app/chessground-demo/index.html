@@ -26,29 +26,36 @@
           Bot Hard
         </button>
         <button type="button" data-mode="bot" data-level="max" aria-pressed="false">Bot Max</button>
+        <button type="button" data-mode="bot" data-level="elo" aria-pressed="false">Bot Elo</button>
+      </div>
+      <div id="elo-options">
+        <label for="bot-elo">Bot Elo ≈<output id="bot-elo-value" for="bot-elo"></output></label>
+        <input id="bot-elo" type="range" min="1320" max="3190" step="10" />
       </div>
       <div id="color-options" role="group" aria-label="Your colour">
         <button type="button" data-color="white" aria-pressed="true">Play White</button>
         <button type="button" data-color="black" aria-pressed="false">Play Black</button>
+        <label for="time-control">Time</label>
+        <select id="time-control"></select>
       </div>
+      <p id="opponent"></p>
       <p id="status"></p>
-      <p>Black <span id="black-clock"></span></p>
+      <p id="opening" aria-live="polite"></p>
+      <p id="black-row">
+        Black <span id="black-clock"></span> <span id="black-material" class="material"></span>
+      </p>
       <div id="board"></div>
-      <p>White <span id="white-clock"></span></p>
+      <p id="white-row">
+        White <span id="white-clock"></span> <span id="white-material" class="material"></span>
+      </p>
       <p>
         <button id="new-game" type="button">Start New Game</button>
+        <button id="flip" type="button" title="Flip board (F)">Flip board</button>
+        <button id="undo" type="button" hidden>Undo</button>
+        <button id="hint" type="button" hidden>Hint</button>
         <button id="resign" type="button">Resign</button>
+        <button id="sound" type="button" aria-pressed="true">Sound on</button>
       </p>
-      <dialog id="promotion-dialog" aria-labelledby="promotion-title">
-        <h2 id="promotion-title">Promote pawn to</h2>
-        <form method="dialog">
-          <button type="submit" value="q">Queen</button>
-          <button type="submit" value="r">Rook</button>
-          <button type="submit" value="b">Bishop</button>
-          <button type="submit" value="n">Knight</button>
-          <button type="submit" value="">Cancel</button>
-        </form>
-      </dialog>
     </main>
     <footer><small>Knightsky v%APP_VERSION%</small></footer>
     <script type="module" src="./main.js"></script>

@@ -152,6 +152,63 @@ describe('createGame', () => {
       inCheck: false,
     });
   });
+
+  describe('undo', () => {
+    it('takes back moves to the exact earlier position', () => {
+      const game = createGame();
+      playAll(game, ['e2e4', 'e7e5', 'g1f3']);
+      expect(game.moves().length).toBe(3);
+      expect(game.undo(2)).toBe(true);
+      expect(game.fen().split(' ')[0]).toBe(AFTER_E4_PLACEMENT);
+      expect(game.turn()).toBe('black');
+      expect(game.moves().length).toBe(1);
+      expect(game.lastMove()).toEqual(['e2', 'e4']);
+      expect(game.moves()).toEqual(['e2e4']);
+    });
+
+    it('refuses to take back more moves than were played', () => {
+      const game = createGame();
+      game.move('e2e4');
+      expect(game.undo(2)).toBe(false);
+      expect(game.moves().length).toBe(1);
+      expect(game.undo(0)).toBe(false);
+    });
+
+    it('reopens a finished game', () => {
+      const game = createGame();
+      playAll(game, FOOLS_MATE);
+      expect(game.status().status).toBe('checkmate');
+      game.undo();
+      expect(game.status().status).toBe('active');
+      expect(game.lastMove()).toEqual(['g2', 'g4']);
+    });
+
+    it('forgets undone positions for threefold repetition', () => {
+      const game = createGame();
+      playAll(game, KNIGHT_SHUFFLE.slice(0, 7));
+      game.undo(4);
+      playAll(game, KNIGHT_SHUFFLE.slice(3, 7));
+      // Same moves again: still only the second repetition, so the game goes on.
+      expect(game.status().status).toBe('active');
+    });
+  });
+
+  describe('whyNoMoves', () => {
+    it('explains a pinned piece and a piece that cannot help with check', () => {
+      expect(createGame('4k3/8/8/8/1b6/8/3N4/4K3 w - - 0 1').whyNoMoves('d2')).toBe('pinned');
+      expect(createGame('4r1k1/8/8/8/8/8/8/N3K3 w - - 0 1').whyNoMoves('a1')).toBe('check');
+      expect(createGame().whyNoMoves('e2')).toBeNull();
+    });
+  });
+
+  describe('pgn', () => {
+    it('writes the moves in SAN with move numbers and the result', () => {
+      const game = createGame();
+      playAll(game, FOOLS_MATE);
+      expect(game.pgn('0-1')).toBe('1. f3 e5 2. g4 Qh4# 0-1');
+      expect(createGame().pgn()).toBe('*');
+    });
+  });
 });
 
 describe('loadGame', () => {
@@ -160,6 +217,10 @@ describe('loadGame', () => {
     expect(game.turn()).toBe('black');
     expect(game.lastMove()).toEqual(['g1', 'f3']);
     expect(loadGame('').lastMove()).toBeUndefined();
+  });
+
+  it('lists the moves loaded from PGN, so an online game shows its opening', () => {
+    expect(loadGame('1. e4 e5 2. Nf3').moves()).toEqual(['e2e4', 'e7e5', 'g1f3']);
   });
 
   it('throws on a PGN that does not replay', () => {

@@ -435,6 +435,7 @@ async function playBotMove() {
  */
 function play(from, to, promotion = '') {
   if (mode === 'online') {
+    resignConfirm.reset(); // my own move cancels a half-finished resign here too (#192 review)
     // The store shows the move at once; redraw afterwards in case it refused or the write failed.
     online?.move(onlineGameId, from + to + promotion).then(renderOnlineGame);
     return;

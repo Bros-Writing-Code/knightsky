@@ -225,6 +225,8 @@ function renderAuth(context) {
           : 'Accept and play';
   const decline = element('invite-decline');
   decline.hidden = Boolean(context.acceptance);
+  element('invite-play').hidden =
+    !context.acceptance || context.acceptance.value.status === 'ended';
   decline.setAttribute(
     'aria-disabled',
     String(context.action === 'accept' || Boolean(context.acceptance)),

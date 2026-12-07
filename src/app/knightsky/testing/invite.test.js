@@ -147,6 +147,7 @@ beforeEach(() => {
       'invite-auth-error',
       'invite-account-warning',
       'invite-decline',
+      'invite-play',
       'invite-back',
     ].map((id) => [id, element()]),
   );
@@ -159,6 +160,7 @@ beforeEach(() => {
     'invite-profile-warning',
     'invite-account',
     'invite-signin-form',
+    'invite-play',
   ]) {
     elements[id].hidden = true;
   }
@@ -545,6 +547,7 @@ it('shows the actual signed-in account and enables explicit acceptance without w
   expect(elements['invite-account-warning'].textContent).toBe('');
   expect(elements['invite-switch-account'].disabled).toBe(false);
   expect(elements['invite-accept'].disabled).toBe(false);
+  expect(elements['invite-play'].hidden).toBe(true);
   expect(window.location.replace).not.toHaveBeenCalled();
 });
 
@@ -922,6 +925,7 @@ it.each([undefined, { sub: ALICE }])(
     await mountInvite();
 
     expect(elements['invite-accept'].disabled).toBe(true);
+    expect(elements['invite-play'].hidden).toBe(true);
     await elements['invite-accept'].click();
 
     expect(acceptInvite).not.toHaveBeenCalled();
@@ -958,6 +962,7 @@ it('writes only on an explicit click, blocks duplicate actions, and displays sav
 
   expect(acceptInvite).not.toHaveBeenCalled();
   expect(elements['invite-accept'].textContent).toBe('Accept and play');
+  expect(elements['invite-play'].hidden).toBe(true);
   expectedAcceptanceCalls = 1;
   const accepting = elements['invite-accept'].click();
 
@@ -965,6 +970,7 @@ it('writes only on an explicit click, blocks duplicate actions, and displays sav
   expect(acceptInvite).toHaveBeenCalledWith(invitation);
   expect(elements['invite-accept'].disabled).toBe(true);
   expect(elements['invite-accept'].textContent).toBe('Accepting…');
+  expect(elements['invite-play'].hidden).toBe(true);
   expect(elements['invite-switch-account'].disabled).toBe(true);
   expect(elements['invite-decline'].getAttribute('aria-disabled')).toBe('true');
   expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
@@ -988,6 +994,7 @@ it('writes only on an explicit click, blocks duplicate actions, and displays sav
   expect(elements['invite-accept'].textContent).toBe('Accepted');
   expect(elements['invite-accept'].disabled).toBe(true);
   expect(elements['invite-decline'].hidden).toBe(true);
+  expect(elements['invite-play'].hidden).toBe(false);
   expect(elements['invite-switch-account'].disabled).toBe(true);
   expect(stored.has(PENDING_KEY)).toBe(false);
   expect(window.location.href).toBe(LINK);
@@ -998,6 +1005,9 @@ it('writes only on an explicit click, blocks duplicate actions, and displays sav
   await elements['invite-switch-account'].click();
   expect(acceptInvite).toHaveBeenCalledTimes(1);
   expect(signOut).not.toHaveBeenCalled();
+
+  deleteSession(BOB);
+  expect(elements['invite-play'].hidden).toBe(true);
 });
 
 it('keeps a failed acceptance retryable and uses the same invitation for a successful retry', async () => {
@@ -1014,6 +1024,7 @@ it('keeps a failed acceptance retryable and uses the same invitation for a succe
   );
   expect(elements['invite-accept'].disabled).toBe(false);
   expect(elements['invite-accept'].textContent).toBe('Accept and play');
+  expect(elements['invite-play'].hidden).toBe(true);
   expect(elements['invite-switch-account'].disabled).toBe(false);
   expect(elements['invite-decline'].getAttribute('aria-disabled')).not.toBe('true');
   expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
@@ -1024,6 +1035,7 @@ it('keeps a failed acceptance retryable and uses the same invitation for a succe
   expect(acceptInvite).toHaveBeenNthCalledWith(2, record());
   expect(elements['invite-auth-error'].textContent).toBe('');
   expect(elements['invite-auth-status'].textContent).toContain('Invitation accepted');
+  expect(elements['invite-play'].hidden).toBe(false);
   expect(stored.has(PENDING_KEY)).toBe(false);
   expect(initAuth).toHaveBeenCalledTimes(1);
 });
@@ -1045,6 +1057,7 @@ it.each([
   expect(elements['invite-auth-status'].textContent).not.toContain('Invitation accepted');
   expect(elements['invite-accept'].disabled).toBe(false);
   expect(elements['invite-decline'].hidden).toBe(false);
+  expect(elements['invite-play'].hidden).toBe(true);
   expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
 });
 
@@ -1063,6 +1076,7 @@ it('shows a finished existing acceptance instead of treating it as a new active 
     'This game has finished. Your saved game record is already marked as finished.',
   );
   expect(elements['invite-accept'].textContent).toBe('Game finished');
+  expect(elements['invite-play'].hidden).toBe(true);
   expect(elements['invite-accept'].disabled).toBe(true);
   expect(elements['invite-switch-account'].disabled).toBe(true);
   expect(elements['invite-decline'].hidden).toBe(true);
@@ -1090,6 +1104,7 @@ it.each([
 
   expect(acceptInvite).toHaveBeenCalledWith(invitation);
   expect(elements['invite-auth-status'].textContent).toContain('Invitation accepted');
+  expect(elements['invite-play'].hidden).toBe(false);
 });
 
 it.each(['success', 'failure'])(
@@ -1121,6 +1136,7 @@ it.each(['success', 'failure'])(
     expect(elements['invite-signin-form'].hidden).toBe(false);
     expect(elements['invite-signin'].disabled).toBe(false);
     expect(elements['invite-accept'].disabled).toBe(true);
+    expect(elements['invite-play'].hidden).toBe(true);
     expect(elements['invite-auth-status'].textContent).not.toContain('Invitation accepted');
     expect(elements['invite-auth-error'].textContent).not.toContain('Could not confirm acceptance');
     expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
@@ -1155,6 +1171,7 @@ it.each(['success', 'failure'])(
 
     expect(elements['invite-auth-status'].textContent).toBe(statusBeforeLeaving);
     expect(elements['invite-auth-error'].textContent).toBe(errorBeforeLeaving);
+    expect(elements['invite-play'].hidden).toBe(true);
     expect(stored.has(PENDING_KEY)).toBe(false);
   },
 );
@@ -1195,5 +1212,6 @@ it.each(['while accepting', 'after success'])(
     );
     expect(elements['invite-accept'].textContent).toBe('Accepted');
     expect(elements['invite-accept'].disabled).toBe(true);
+    expect(elements['invite-play'].hidden).toBe(false);
   },
 );

@@ -1,4 +1,6 @@
+import { read, write } from '@lichess-org/chessground/fen';
 import { describe, expect, it, vi } from 'vitest';
+import { loadGame } from '../../chessground-demo/game.js';
 import { MAX_PREMOVES, castlingMove, createPremoveQueue, makeMove } from '../premoves.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
@@ -158,5 +160,160 @@ describe('makeMove and castlingMove', () => {
     makeMove(pieces, { from: 'e8', to: 'c8' });
     expect(pieces.get('c8')?.role).toBe('king');
     expect(pieces.get('d8')?.role).toBe('rook');
+  });
+});
+
+/** The board part of a game's FEN, for a fake board in that position. */
+const boardOf = (game) => game.fen().split(' ')[0];
+
+describe('edge cases with the real game (#139)', () => {
+  it('promotes a queued pawn capture onto the last rank to a queen', () => {
+    const game = loadGame('1. a4 h5 2. a5 h4 3. a6 h3 4. axb7');
+    const queue = createPremoveQueue(fakeGround(boardOf(game)));
+    queue.add('b7', 'a8'); // queued while Black thinks
+    game.move('h3g2');
+    const next = queue.next(game);
+    expect(next).toEqual({ from: 'b7', to: 'a8', promotion: 'q' });
+    game.move(next.from + next.to + next.promotion);
+    expect(boardOf(game).startsWith('Q')).toBe(true);
+  });
+
+  it('plays a queued en passant and shows the passed pawn taken at once', () => {
+    const game = loadGame('1. e4 a6 2. e5');
+    const queue = createPremoveQueue(fakeGround(boardOf(game)));
+    queue.add('e5', 'd6');
+    game.move('d7d5');
+    const next = queue.next(game);
+    expect(next).toEqual({ from: 'e5', to: 'd6', promotion: '' });
+    const shown = queue.fen(boardOf(game), [next]);
+    game.move('e5d6');
+    expect(shown).toBe(boardOf(game)); // no flash of the d5 pawn before the move is played
+  });
+
+  it('drops a queued en passant when the pawn beside it never came', () => {
+    const game = loadGame('1. e4 a6 2. e5');
+    const queue = createPremoveQueue(fakeGround(boardOf(game)));
+    queue.add('e5', 'd6');
+    queue.add('d6', 'd7');
+    game.move('a6a5');
+    expect(queue.next(game)).toBeNull();
+    expect(queue.size).toBe(0);
+  });
+
+  it('drops a queued capture when the piece it targets moves away', () => {
+    const game = loadGame('1. e4 d5');
+    const queue = createPremoveQueue(fakeGround(boardOf(game)));
+    game.move('b1c3');
+    queue.add('e4', 'd5');
+    game.move('d5d4');
+    expect(queue.next(game)).toBeNull();
+  });
+
+  it('drops the queue when the queued piece is captured', () => {
+    const game = loadGame('1. e4 d5');
+    const queue = createPremoveQueue(fakeGround(boardOf(game)));
+    game.move('b1c3');
+    queue.add('e4', 'e5');
+    game.move('d5e4');
+    expect(queue.next(game)).toBeNull();
+  });
+
+  it('drops a queued move that would leave my king in check', () => {
+    const game = loadGame('1. e4 e5 2. d4');
+    const queue = createPremoveQueue(fakeGround(boardOf(game)));
+    queue.add('d4', 'd5'); // legal now, but not once Black gives check
+    game.move('f8b4'); // check: only moves that answer it are legal
+    expect(queue.next(game)).toBeNull();
+  });
+
+  it('castles for real only while castling is still allowed', () => {
+    const game = loadGame('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5');
+    const queue = createPremoveQueue(fakeGround(boardOf(game)));
+    game.move('e1e2');
+    game.move('g8f6');
+    game.move('e2e1');
+    queue.add('e1', 'h1'); // the king has moved, so this can't castle
+    game.move('f6g4');
+    expect(queue.next(game)).toBeNull();
+  });
+});
+
+describe('every move of many random games (#139)', () => {
+  /** A small seeded random generator, so any failure can be replayed. */
+  function random(seed) {
+    let s = seed;
+    return () => {
+      s = (s * 1103515245 + 12345) % 2147483648;
+      return s / 2147483648;
+    };
+  }
+
+  /** What kind of move it is, from the pieces before it. */
+  function kind(pieces, { from, to }) {
+    const piece = pieces.get(from);
+    const sideways = from[0] !== to[0];
+    if (
+      piece?.role === 'king' &&
+      (Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) === 2 ||
+        pieces.get(to)?.color === piece.color)
+    ) {
+      return 'castle';
+    }
+    if (piece?.role === 'pawn' && sideways && !pieces.has(to)) {
+      return 'enPassant';
+    }
+    if (piece?.role === 'pawn' && (to[1] === '8' || to[1] === '1')) {
+      return 'promotion';
+    }
+    return 'plain';
+  }
+
+  it('shows every queued move exactly as the engine plays it', () => {
+    const rand = random(139);
+    const seen = { moves: 0, castles: 0, enPassants: 0, promotions: 0 };
+    for (let g = 0; g < 80; g += 1) {
+      const game = loadGame('');
+      for (let ply = 0; ply < 150; ply += 1) {
+        const moves = [...game.legalMoves()].flatMap(([from, tos]) =>
+          tos.map((to) => ({ from, to })),
+        );
+        if (moves.length === 0) {
+          break; // mate or stalemate
+        }
+        const before = boardOf(game);
+        const pieces = read(before);
+        // Like an engine that loves the rare moves: castling, en passant and promotion are
+        // picked often whenever they are legal, so each is checked many times.
+        const rare = moves.filter((m) => kind(pieces, m) !== 'plain');
+        const pool = rare.length > 0 && rand() < 0.7 ? rare : moves;
+        const { from, to } = pool[Math.floor(rand() * pool.length)];
+        const moving = pieces.get(from);
+        const ground = fakeGround(before);
+        const queue = createPremoveQueue(ground);
+
+        queue.add(from, to); // queued, then it becomes my turn
+        const taken = queue.next(game);
+        const where = `${before} ${from}${to}`;
+        expect(taken, where).not.toBeNull();
+        game.move(taken.from + taken.to + taken.promotion);
+        const after = boardOf(game);
+
+        expect(write(ground.state.pieces), where).toBe(after); // what queuing it showed
+        expect(queue.fen(before, [taken]), where).toBe(after); // what playing it shows
+
+        seen.moves += 1;
+        seen.castles += Number(
+          moving.role === 'king' && Math.abs(from.charCodeAt(0) - taken.to.charCodeAt(0)) === 2,
+        );
+        seen.enPassants += Number(moving.role === 'pawn' && from[0] !== to[0] && !pieces.has(to));
+        seen.promotions += Number(taken.promotion === 'q');
+      }
+    }
+    console.log('random games checked:', seen);
+    // The rare moves really came up, so they were checked too.
+    expect(seen.moves).toBeGreaterThan(8000);
+    expect(seen.castles).toBeGreaterThan(20);
+    expect(seen.enPassants).toBeGreaterThan(20);
+    expect(seen.promotions).toBeGreaterThan(20);
   });
 });

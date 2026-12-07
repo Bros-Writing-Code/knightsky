@@ -54,6 +54,14 @@ export function makeMove(pieces, { from, to }) {
     return;
   }
   pieces.delete(from);
+  // En passant: a pawn moving sideways onto an empty square takes the pawn beside it.
+  const beside = square(to[0], from[1]);
+  if (piece.role === 'pawn' && from[0] !== to[0] && !pieces.has(to)) {
+    const passed = pieces.get(beside);
+    if (passed?.role === 'pawn' && passed.color !== piece.color) {
+      pieces.delete(beside);
+    }
+  }
   const lastRank = piece.color === 'white' ? '8' : '1';
   pieces.set(to, piece.role === 'pawn' && to[1] === lastRank ? { ...piece, role: 'queen' } : piece);
   const step = FILES.indexOf(to[0]) - FILES.indexOf(from[0]);

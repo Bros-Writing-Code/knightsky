@@ -31,7 +31,7 @@
           <a href="../play.html">Play</a>
           <a href="./my-games.html" aria-current="page">My games</a>
         </div>
-        <span class="avatar you-avatar profile" role="img" aria-label="Your profile">Y</span>
+        <a class="avatar you-avatar profile" href="./profile.html" aria-label="Your profile">Y</a>
       </nav>
     </header>
     <p class="preview-note" role="note">
@@ -45,7 +45,10 @@
       import { SAMPLE_CORRESPONDENCE, SAMPLE_LIVE } from './sampleGames.js';
 
       // Challenges are real even while the game lists are samples. The login page is the app root.
-      const challenges = connectChallenges('../');
+      const challenges = connectChallenges('../', {
+        // replace, so Back does not return to a page that only redirects again.
+        onSignedOut: () => window.location.replace(import.meta.env.BASE_URL),
+      });
 
       // For checking states: ?live=0 (none), ?live=1 (one); ?corr=0 (no correspondence).
       const params = new URLSearchParams(window.location.search);

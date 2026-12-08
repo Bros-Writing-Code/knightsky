@@ -36,10 +36,10 @@ it('normalizes the handle and allows retry after a failed redirect', async () =>
   expect(elements.submit.disabled).toBe(false);
 });
 
-it('opens home for an existing or newly authorized session', async () => {
+it('opens My games for an existing or newly authorized session', async () => {
   initAuth.mockResolvedValue({ sub: 'did:example:alice' });
   await mountLogin();
-  expect(replace).toHaveBeenCalledWith('/home.html');
+  expect(replace).toHaveBeenCalledWith('/knightsky/my-games.html');
 });
 
 it('shows the login form if session initialization fails', async () => {

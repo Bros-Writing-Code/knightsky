@@ -45,6 +45,7 @@ button {
   margin: auto;
   padding: 14px 32px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }

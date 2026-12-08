@@ -29,6 +29,7 @@ const ACCEPTANCE_URI = `at://${BOB}/app.knightsky.game/3m2aaaaaaa222`;
 const CID = 'bafyreidfayvfuwqa7qlnopdjiqrxzs6blmoeu4rujcjtnci5beludirz2a';
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const LINK = `http://127.0.0.1:5173/?game=${encodeURIComponent(GAME_URI)}`;
+const PLAY_URL = `./play.html?game=${encodeURIComponent(GAME_URI)}`;
 const PENDING_KEY = 'knightsky.pendingInvite';
 const BOB_SESSION = { sub: BOB };
 
@@ -951,7 +952,7 @@ it('keeps acceptance disabled until both the invitation and session are ready', 
   expect(acceptInvite).not.toHaveBeenCalled();
 });
 
-it('writes only on an explicit click, blocks duplicate actions, and displays saved acceptance', async () => {
+it('writes only on an explicit click, blocks duplicate actions, and opens the game', async () => {
   const invitation = record();
   const writing = deferred();
   initAuth.mockResolvedValue(BOB_SESSION);
@@ -974,6 +975,7 @@ it('writes only on an explicit click, blocks duplicate actions, and displays sav
   expect(elements['invite-switch-account'].disabled).toBe(true);
   expect(elements['invite-decline'].getAttribute('aria-disabled')).toBe('true');
   expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
+  expect(window.location.replace).not.toHaveBeenCalled();
 
   const declineEvent = { button: 0, preventDefault: vi.fn() };
   elements['invite-decline'].click(declineEvent);
@@ -995,14 +997,13 @@ it('writes only on an explicit click, blocks duplicate actions, and displays sav
   expect(elements['invite-accept'].disabled).toBe(true);
   expect(elements['invite-decline'].hidden).toBe(true);
   expect(elements['invite-play'].hidden).toBe(false);
-  expect(elements['invite-play'].getAttribute('href')).toBe(
-    `./play.html?game=${encodeURIComponent(GAME_URI)}`,
-  );
+  expect(elements['invite-play'].getAttribute('href')).toBe(PLAY_URL);
   expect(elements['invite-switch-account'].disabled).toBe(true);
   expect(stored.has(PENDING_KEY)).toBe(false);
   expect(window.location.href).toBe(LINK);
+  // Play gets the shared invitation URI, not the URI of my own acceptance.
   expect(ACCEPTANCE_URI).not.toBe(GAME_URI);
-  expect(window.location.replace).not.toHaveBeenCalled();
+  expect(window.location.replace.mock.calls).toEqual([[PLAY_URL]]);
 
   await elements['invite-accept'].click();
   await elements['invite-switch-account'].click();
@@ -1031,9 +1032,11 @@ it('keeps a failed acceptance retryable and uses the same invitation for a succe
   expect(elements['invite-switch-account'].disabled).toBe(false);
   expect(elements['invite-decline'].getAttribute('aria-disabled')).not.toBe('true');
   expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
+  expect(window.location.replace).not.toHaveBeenCalled();
 
   await elements['invite-accept'].click();
 
+  expect(window.location.replace.mock.calls).toEqual([[PLAY_URL]]);
   expect(acceptInvite).toHaveBeenNthCalledWith(1, record());
   expect(acceptInvite).toHaveBeenNthCalledWith(2, record());
   expect(elements['invite-auth-error'].textContent).toBe('');
@@ -1062,6 +1065,7 @@ it.each([
   expect(elements['invite-decline'].hidden).toBe(false);
   expect(elements['invite-play'].hidden).toBe(true);
   expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
+  expect(window.location.replace).not.toHaveBeenCalled();
 });
 
 it('shows a finished existing acceptance instead of treating it as a new active game', async () => {
@@ -1108,6 +1112,7 @@ it.each([
   expect(acceptInvite).toHaveBeenCalledWith(invitation);
   expect(elements['invite-auth-status'].textContent).toContain('Invitation accepted');
   expect(elements['invite-play'].hidden).toBe(false);
+  expect(window.location.replace).toHaveBeenCalledWith(PLAY_URL);
 });
 
 it.each(['success', 'failure'])(
@@ -1143,6 +1148,7 @@ it.each(['success', 'failure'])(
     expect(elements['invite-auth-status'].textContent).not.toContain('Invitation accepted');
     expect(elements['invite-auth-error'].textContent).not.toContain('Could not confirm acceptance');
     expect(stored.get(PENDING_KEY)).toBe(GAME_URI);
+    expect(window.location.replace).not.toHaveBeenCalled();
   },
 );
 
@@ -1176,6 +1182,7 @@ it.each(['success', 'failure'])(
     expect(elements['invite-auth-error'].textContent).toBe(errorBeforeLeaving);
     expect(elements['invite-play'].hidden).toBe(true);
     expect(stored.has(PENDING_KEY)).toBe(false);
+    expect(window.location.replace).not.toHaveBeenCalled();
   },
 );
 

@@ -1,6 +1,7 @@
 // @ts-check
 // Placeholder games for the My games screen until the watchGames adapter exists.
 // Copied from the design mockup (design/claude-design-artifacts/Home.dc.html).
+// The cards open Play without a game, because sample games have no real game ID to select.
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -10,7 +11,7 @@ const MINUTE = 60 * 1000;
 export const SAMPLE_LIVE = [
   {
     id: 'live-kai',
-    href: '#',
+    href: '../play.html',
     opponent: { name: 'Kai Mercer', handle: 'kaimercer.bsky.social' },
     control: 'Blitz · 5 min + 3 sec',
     moveNumber: 18,
@@ -23,7 +24,7 @@ export const SAMPLE_LIVE = [
   },
   {
     id: 'live-maya',
-    href: '#',
+    href: '../play.html',
     opponent: { name: 'Maya Chen', handle: 'mayachen.bsky.social' },
     control: 'Rapid · 10 min + 5 sec',
     moveNumber: 11,
@@ -49,7 +50,7 @@ export const SAMPLE_LIVE = [
 function corr(id, name, lastMoveText, yourTurn, msLeft, placement, lastMove) {
   return {
     id,
-    href: '#',
+    href: '../play.html',
     opponent: { name, handle: `${id}.bsky.social` },
     fen: `${placement} w - - 0 1`,
     lastMove,

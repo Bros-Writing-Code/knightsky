@@ -9,7 +9,7 @@
   <body>
     <header class="site-header">
       <nav aria-label="Main">
-        <a class="brand" href="../home.html"
+        <a class="brand" href="./my-games.html"
           ><svg
             width="26"
             height="26"
@@ -58,7 +58,7 @@
                 <a class="button" id="edit-profile" target="_blank" rel="noopener noreferrer"
                   >Edit profile on Bluesky</a
                 >
-                <a class="button primary" href="../play.html?mode=bot">New game</a>
+                <a class="button primary" href="./my-games.html">New game</a>
               </div>
             </div>
             <p id="bio"></p>
@@ -92,6 +92,32 @@
                   <tbody id="games"></tbody>
                 </table>
               </div>
+            </section>
+            <!-- Filled by leaderboard.js. -->
+            <section class="leaderboard" aria-labelledby="leaderboard-title" id="leaderboard">
+              <h2 id="leaderboard-title">Friend leaderboard</h2>
+              <p>
+                Your Bluesky mutuals (people you follow who follow you back) who play on Knightsky,
+                ranked by Elo from games you both recorded.
+              </p>
+              <div class="table-wrap">
+                <div id="leaderboard-status" role="status"></div>
+                <table id="leaderboard-table" hidden>
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">Player</th>
+                      <th scope="col">Elo</th>
+                      <th scope="col">W-L-D</th>
+                    </tr>
+                  </thead>
+                  <tbody id="leaderboard-rows"></tbody>
+                </table>
+              </div>
+              <small id="leaderboard-legend" hidden
+                >A "?" means fewer than 5 games, so the rating is still settling.</small
+              >
+              <small id="leaderboard-note" hidden></small>
             </section>
           </div>
           <aside>

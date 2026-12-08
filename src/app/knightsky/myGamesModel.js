@@ -21,8 +21,10 @@
  * @property {string[]} [lastMove] From and to squares of the last move, e.g. ["g8", "f6"].
  * @property {'white' | 'black'} yourColor
  * @property {boolean} yourTurn
- * @property {number} yourClockMs
- * @property {number} theirClockMs
+ * @property {string} [phaseLabel] Status for pending invitations or writes.
+ * @property {number | null} yourClockMs
+ * @property {number | null} theirClockMs
+ * @property {'white' | 'black' | null} [running] Side whose clock is running; null before the first move.
  */
 
 /**
@@ -36,7 +38,8 @@
  * @property {'white' | 'black'} yourColor
  * @property {boolean} yourTurn
  * @property {string} lastMoveText e.g. "Played Nc6 · 2 h ago".
- * @property {number} msLeft Time left for whoever is to move.
+ * @property {string} [phaseLabel]
+ * @property {number | null} msLeft Time left for whoever is to move.
  */
 
 /**
@@ -65,7 +68,10 @@ const HOURS_PER_DAY = 24;
  * @returns {CorrespondenceGame[]} A new array; the input is not changed.
  */
 export function sortCorrespondence(games) {
-  return [...games].sort((a, b) => Number(b.yourTurn) - Number(a.yourTurn) || a.msLeft - b.msLeft);
+  return [...games].sort(
+    (a, b) =>
+      Number(b.yourTurn) - Number(a.yourTurn) || (a.msLeft ?? Infinity) - (b.msLeft ?? Infinity),
+  );
 }
 
 /**
@@ -117,10 +123,13 @@ export function rangeLabel(page, perPage, total) {
 
 /**
  * Formats a chess clock, e.g. 251000 -> "4:11". Never negative.
- * @param {number} ms
+ * @param {number | null} ms
  * @returns {string}
  */
 export function formatClock(ms) {
+  if (ms === null) {
+    return '—';
+  }
   const totalSeconds = Math.max(0, Math.ceil(ms / MS_PER_SECOND));
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = String(totalSeconds % 60).padStart(2, '0');
@@ -129,10 +138,13 @@ export function formatClock(ms) {
 
 /**
  * Short time-left text for a correspondence card, e.g. "5 h left" or "3 days left".
- * @param {number} ms
+ * @param {number | null} ms
  * @returns {string}
  */
 export function timeLeftLabel(ms) {
+  if (ms === null) {
+    return 'No deadline';
+  }
   const hours = Math.max(0, Math.floor(ms / MS_PER_HOUR));
   if (hours < 1) {
     return 'under 1 h left';

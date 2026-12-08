@@ -31,7 +31,13 @@
           <a href="../play.html">Play</a>
           <a href="./my-games.html" aria-current="page">My games</a>
         </div>
-        <a class="avatar you-avatar profile" href="./profile.html" aria-label="Your profile">Y</a>
+        <a
+          class="avatar you-avatar profile"
+          href="./profile.html"
+          aria-label="Your profile"
+          id="nav-avatar"
+          >?</a
+        >
       </nav>
     </header>
     <p class="preview-note" role="note">
@@ -39,6 +45,7 @@
     </p>
     <main id="my-games"></main>
     <script type="module">
+      import { loadAvatar } from './avatar.js';
       import { openChallengeModal } from './challengeModal.js';
       import { connectChallenges } from './challengeServices.js';
       import { mountMyGames } from './myGames.js';
@@ -46,6 +53,7 @@
 
       // Challenges are real even while the game lists are samples. The login page is the app root.
       const challenges = connectChallenges('../', {
+        onSignedIn: (did) => loadAvatar(document.getElementById('nav-avatar'), did),
         // replace, so Back does not return to a page that only redirects again.
         onSignedOut: () => window.location.replace(import.meta.env.BASE_URL),
       });

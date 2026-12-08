@@ -3,6 +3,7 @@ import { SQUARES, fromSquare, sqIndex, sqName, toSquare } from '../0x88helper.js
 import { applyMove, getGameStatus, isInCheck } from '../gameState.js';
 import { moveGenerator } from '../moveGeneration.js';
 import { FENtoGameState, GameStatetoFEN } from '../notation.js';
+import { deepFreeze, play } from './testHelpers.js';
 
 describe('isInCheck', () => {
   it('returns false in the starting position', () => {
@@ -81,26 +82,6 @@ describe('getGameStatus', () => {
 });
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-
-function play(state, uci) {
-  const result = applyMove(state, uci);
-  expect(result).toMatchObject({ ok: true });
-  if (!result.ok) {
-    throw new Error(result.error);
-  }
-  return result.value;
-}
-
-/** Deep-freeze an object so any mutation throws in strict mode. */
-function deepFreeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) {
-      deepFreeze(value[key]);
-    }
-  }
-  return value;
-}
 
 describe('applyMove', () => {
   it('parses a legal move, advances turn and clocks, records history, and leaves input untouched', () => {

@@ -18,13 +18,14 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 
 ## Writing Records
 
-[records.js](./records.js) writes the signed-in player's own records. Chess logic stays in the engine: `postMove` and `gameEndFields` only turn the engine's `GameState` into record fields. Every write resolves the new version as `{ uri, cid, value }`.
+[records.js](./records.js) writes the signed-in player's own records. Chess logic stays in the engine: `postMove` and `gameEndFields` only turn the engine's `GameState` into record fields. Every write except `cancelInvite` resolves the new version as `{ uri, cid, value }`.
 
 | Function | What it does | Issue |
 | --- | --- | --- |
 | `createRecordWriter(session)` | Returns the writer below for the session from `initAuth()`. | #119 |
 | `createInvite({ opponent, color, clock? })` | Writes an invitation; returns `{ uri, cid, value, link }`. `opponent` is a DID (`getProfile(handle)` returns it). | #63 |
 | `acceptInvite(invitation)` | Writes an acceptance of the challenger's record: other color, same clock, `challenge` set. The acceptance's record key is derived from the invitation's key and the challenger's DID, so a player has at most one acceptance per invitation. If the player already accepted it, returns that acceptance and writes nothing, even after the game has started or ended (watchGames does not re-add an ended game, so the UI must show it as over). Otherwise refuses (`InvalidRecord`) anything but an unanswered invitation to the player with no moves. Returns `{ uri, cid, value }`. | #114 |
+| `cancelInvite(myRecord)` | Deletes my invitation. First reads the opponent's repo at the acceptance key, and fails with `AlreadyAccepted` if they have accepted, or with the read's error if it can't be checked. Refuses (`InvalidRecord`) a record that isn't an open invitation, and fails with `StaleRecord` like `updateGame`. If they accept between the check and the delete, they keep a game with no opponent record. | #225 |
 | `updateGame(myRecord, changes)` | Replaces my record with its value plus `changes`; a change set to `undefined` removes that field. Fails with `StaleRecord` if `myRecord.cid` is no longer the latest version, and with `InvalidRecord` if `changes` touches `opponent`, `color` or `challenge`. A write identical to the current record is a no-op on the PDS: it succeeds even from an old `myRecord` and returns the current version. | #73 |
 | `reject(opponentRecord, reason, message?)` | Writes a reject record about that exact version of the opponent's record. | #73 |
 | `postMove(myRecord, { pgn, state, clock? })` | Takes `appendMove`'s value and writes `pgn`, the FEN of `state`, and the status in one update: `ended` with `gameEndFields` if the move ends the game, otherwise `active` (which also withdraws or declines a draw offer). | #62 |
@@ -33,7 +34,7 @@ The session only carries the DID (`session.sub`), so use `getProfile` to show a 
 | `inviteLink(gameUri)` / `parseInviteLink(url)` | Builds or reads `<site>/?game=<invitation AT-URI>`. | #68, #115 |
 | `gameEndFields(state, myColor)` | The `status`, `termination` and `result` to write when the engine says the game is over, or `null`. Maps engine draw reasons to Lexicon values. | #118 |
 
-Write errors are CodedErrors: `NetworkError`, `RateLimited`, `HttpError`, `InvalidRecord` (doesn't match the Lexicon, including `ended` without `termination` and `result`, or either of them without `ended`), `StaleRecord`, `NotMyRecord` (`updateGame` got a record that isn't my game) or `InvalidSubject` (`reject` got a record that isn't the opponent's game). Records are checked before writing because the PDS doesn't know our Lexicons; nothing is written when a check fails. After `createInvite` or `acceptInvite`, call `watchGames`' `add(uri)` so the new game is watched.
+Write errors are CodedErrors: `NetworkError`, `RateLimited`, `HttpError`, `InvalidRecord` (doesn't match the Lexicon, including `ended` without `termination` and `result`, or either of them without `ended`), `StaleRecord`, `NotMyRecord` (`updateGame` or `cancelInvite` got a record that isn't my game), `AlreadyAccepted` or `PdsResolutionFailed` (`cancelInvite` only) or `InvalidSubject` (`reject` got a record that isn't the opponent's game). Records are checked before writing because the PDS doesn't know our Lexicons; nothing is written when a check fails. After `createInvite` or `acceptInvite`, call `watchGames`' `add(uri)` so the new game is watched.
 
 ### Testing Invites by Hand
 

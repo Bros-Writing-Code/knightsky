@@ -14,7 +14,7 @@ come over by reusing its modules, not by copying them.
 
 | Against the computer | Online |
 | :--- | :--- |
-| Difficulty: Easy, Medium, Hard, Max, or Custom Elo (about 1320 to 3190) | The list of my online games; choosing one shows it. An invite not accepted yet shows a **Copy invite link** button, so its link can be shared again (#224) |
+| Difficulty: Easy, Medium, Hard, Max, or Custom Elo (about 1320 to 3190) | The list of my online games; choosing one shows it. An invite not accepted yet shows a **Copy invite link** button, so its link can be shared again (#224), and my own also shows **Cancel invite**, two clicks (#225) |
 | Time control: 1+0 up to 15+10, or No clock | The game's time control from its records, with both clocks ticking (#65); untimed games show "Correspondence · no time limit". Choosing it in the invite is #181 |
 | Play White or Black | My colour comes from the game |
 | Undo (my move and the reply, with both clocks), Hint | Not online by design: records only grow, and a hint would be cheating |
@@ -52,7 +52,7 @@ online games** above the cards, and the buttons are Flip board, Offer draw and R
 | :--- | :--- |
 | `src/app/knightsky/play.js` | Starts the page in bot or online mode, draws the board and the panel, handles the buttons |
 | `src/app/knightsky/botGame.js` | The game against the computer: moves, clock, undo, hint, Elo and time control |
-| `src/app/knightsky/onlinePage.js` | Online mode: the game list (with Copy invite link for open invites), the selected game, moves, premoves and draws through the online games store |
+| `src/app/knightsky/onlinePage.js` | Online mode: the game list (with Copy invite link and Cancel invite for open invites), the selected game, moves, premoves and draws through the online games store |
 | `src/app/knightsky/board.js` | The Chessground board with the Play screen's settings |
 | `src/app/board/` | Shared with the demo: premove queue, promotion picker, material, coordinates, sounds, announcer, game-over panel, confirm button, king alert, shortcuts |
 | `src/app/chessground-demo/` | Reused from the demo: the game adapter, clock, time controls, bot strength, hint, low-time warning, end-of-game text |
@@ -150,6 +150,9 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
 - [ ] Online: Offer draw shows `Draw offered`; the opponent sees `Accept draw` and the offer
       message, and accepting ends the game as a draw on both screens (needs two accounts).
 - [ ] Online: Resign needs two clicks and ends the game for both players.
+- [ ] Online: Cancel invite on an invite nobody accepted needs two clicks. The invite leaves the list
+      without a reload, in other open tabs too, and its link shows `This invitation no longer
+      exists.` After the opponent accepts an invite, its Cancel invite is gone (needs two accounts).
 - [ ] Online: there is no Undo, Hint, Custom Elo or New game.
 
 ## What is left
@@ -158,5 +161,3 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
   the online half of #210.
 - Ending an online game on time (#178) and time control in invites (#181). Once a clock runs out
   the board takes no more moves (#65), but the game isn't ended yet.
-- Invites: copying an open invite's link again (#224) and cancelling one that hasn't been accepted
-  (#225).

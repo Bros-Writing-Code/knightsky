@@ -1,20 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { applyMove, getGameStatus, isInsufficientMaterial } from '../gameState.js';
 import { FENtoGameState } from '../notation.js';
+import { play } from './testHelpers.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const ACTIVE = { status: 'active', winner: null, drawReason: null };
 const draw = (drawReason) => ({ status: 'draw', winner: null, drawReason });
-
-/** Apply moves that must all be legal; fails the test otherwise. */
-function play(state, ...ucis) {
-  for (const uci of ucis) {
-    const result = applyMove(state, uci);
-    expect(result, `${uci}: ${result.error}`).toMatchObject({ ok: true });
-    state = result.value;
-  }
-  return state;
-}
 
 const status = (fen) => getGameStatus(FENtoGameState(fen));
 

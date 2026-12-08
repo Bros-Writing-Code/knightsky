@@ -18,27 +18,7 @@ import {
   toSAN,
   fromSAN,
 } from '../index.js';
-
-/** Apply moves that must all be legal; fails the test otherwise. */
-function play(state, ...ucis) {
-  for (const uci of ucis) {
-    const result = applyMove(state, uci);
-    expect(result, `${uci}: ${result.error}`).toMatchObject({ ok: true });
-    state = result.value;
-  }
-  return state;
-}
-
-/** Deep-freeze an object so any mutation throws in strict mode. */
-function deepFreeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) {
-      deepFreeze(value[key]);
-    }
-  }
-  return value;
-}
+import { deepFreeze, play } from './testHelpers.js';
 
 // Plain-object copy so tests can look up exports by name (ESLint can't check
 // computed lookups on a module namespace).

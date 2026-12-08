@@ -610,13 +610,13 @@ h3 {
 }
 
 /* Initial game retrieval: the status text remains readable without animation. */
-.preview-note.is-loading {
+.is-loading {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.preview-note.is-loading::before {
+.is-loading::before {
   content: '';
   width: 16px;
   height: 16px;
@@ -634,7 +634,7 @@ h3 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .preview-note.is-loading::before {
+  .is-loading::before {
     animation: none;
   }
 }

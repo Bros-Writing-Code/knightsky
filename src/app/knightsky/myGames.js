@@ -349,9 +349,9 @@ function updateLiveDots(dots, live, index, dotIds, show) {
  * The Live now section: one live game at a time, with arrows and dots when there are more.
  * @param {import('./myGamesModel.js').LiveGame[]} live
  * @param {(() => void) | undefined} onChallenge
- * @returns {{ section: HTMLElement, redrawClocks: () => void, update: () => void }}
+ * @returns {{ section: HTMLElement, redrawClocks: () => void, update: (loading?: boolean) => void }}
  */
-function liveSection(live, onChallenge) {
+function liveSection(live, onChallenge, loading = false) {
   let index = 0;
   let shownId;
   let dotIds = [];
@@ -367,7 +367,11 @@ function liveSection(live, onChallenge) {
   function show(target) {
     controls.hidden = live.length < 2;
     if (!live.length) {
-      slot.replaceChildren(emptyLive());
+      slot.replaceChildren(
+        loading
+          ? el('p', { class: 'muted is-loading', role: 'status' }, ['Loading live games…'])
+          : emptyLive(),
+      );
       dots.replaceChildren();
       dotIds = [];
       shownId = undefined;
@@ -394,14 +398,19 @@ function liveSection(live, onChallenge) {
   const section = liveLayout(slot, controls, count, onChallenge);
 
   const redrawClocks = () => redrawLiveClocks(slot, live[index]);
-  function update() {
+  function update(isLoading = false) {
+    loading = isLoading;
     const selected = live.findIndex((game) => game.id === shownId);
     if (count.lastChild) {
-      count.lastChild.nodeValue = live.length === 1 ? '1 game' : `${live.length} games`;
+      count.lastChild.nodeValue = loading
+        ? 'Loading…'
+        : live.length === 1
+          ? '1 game'
+          : `${live.length} games`;
     }
     show(selected < 0 ? Math.min(index, Math.max(0, live.length - 1)) : selected);
   }
-  update();
+  update(loading);
   return { section, redrawClocks, update };
 }
 
@@ -455,13 +464,29 @@ function correspondenceLayout(list, empty, controls, count) {
   ]);
 }
 
-/** Keeps the focused game, or the first visible game, as the page anchor. */
-function correspondenceAnchor(list, sorted, page, perPage) {
+/** Follows a card only when it has keyboard focus; otherwise keep the page number. */
+function correspondenceAnchor(list) {
   const focused = document.activeElement?.closest('[data-game-id]');
-  return (
-    (focused && list.contains(focused) && focused.getAttribute('data-game-id')) ||
-    sorted[page * perPage]?.id
-  );
+  return focused && list.contains(focused) ? focused.getAttribute('data-game-id') : null;
+}
+
+/**
+ * Updates the correspondence list's count, visibility and loading state.
+ * @param {HTMLElement} list
+ * @param {HTMLElement} empty
+ * @param {HTMLElement} count
+ * @param {number} total Number of correspondence games.
+ * @param {boolean} isLoading
+ */
+function updateCorrespondenceStatus(list, empty, count, total, isLoading) {
+  count.textContent = isLoading
+    ? 'Loading…'
+    : `${total} ${total === 1 ? 'game' : 'games'} · your move first`;
+
+  list.style.display = total ? '' : 'none';
+  empty.hidden = !!total;
+  empty.textContent = isLoading ? 'Loading correspondence games…' : 'No correspondence games yet.';
+  empty.classList.toggle('is-loading', isLoading);
 }
 
 /**
@@ -469,9 +494,9 @@ function correspondenceAnchor(list, sorted, page, perPage) {
  * The row holds as many cards as fit, so narrow screens page through fewer at once.
  * @param {import('./myGamesModel.js').CorrespondenceGame[]} games
  * @param {number} maxPages Caps reachable games at maxPages full desktop pages, on every screen.
- * @returns {{ section: HTMLElement, stop: () => void, update: (games: import('./myGamesModel.js').CorrespondenceGame[]) => void }}
+ * @returns {{ section: HTMLElement, stop: () => void, update: (games: import('./myGamesModel.js').CorrespondenceGame[], loading?: boolean) => void }}
  */
-function correspondenceSection(games, maxPages) {
+function correspondenceSection(games, maxPages, loading = false) {
   let sorted = sortCorrespondence(games);
   let reachable = Math.min(sorted.length, maxPages * CORRESPONDENCE_PER_PAGE);
   let perPage = CORRESPONDENCE_PER_PAGE;
@@ -510,25 +535,25 @@ function correspondenceSection(games, maxPages) {
     }
   });
   resize.observe(list);
-
   const count = el('span', { class: 'muted' });
   const empty = el('p', { class: 'muted' }, ['No correspondence games yet.']);
   const section = correspondenceLayout(list, empty, controls, count);
-  function update(nextGames) {
-    const anchor = correspondenceAnchor(list, sorted, page, perPage);
+
+  function update(nextGames, isLoading = false) {
+    const anchor = correspondenceAnchor(list);
     sorted = sortCorrespondence(nextGames);
     reachable = Math.min(sorted.length, maxPages * CORRESPONDENCE_PER_PAGE);
     const selected = sorted.slice(0, reachable).findIndex((game) => game.id === anchor);
-    count.textContent = `${sorted.length} ${sorted.length === 1 ? 'game' : 'games'} · your move first`;
-    list.style.display = sorted.length ? '' : 'none';
-    empty.hidden = !!sorted.length;
+    updateCorrespondenceStatus(list, empty, count, sorted.length, isLoading);
+
+    // Preserve the page number unless a focused card moves to another page.
     show(
       selected < 0
         ? Math.min(page, pageCount(reachable, perPage) - 1)
         : Math.floor(selected / perPage),
     );
   }
-  update(games);
+  update(games, loading);
   return { section, stop: () => resize.disconnect(), update };
 }
 
@@ -538,11 +563,12 @@ function correspondenceSection(games, maxPages) {
  * @param {{
  *   live: import('./myGamesModel.js').LiveGame[],
  *   correspondence: import('./myGamesModel.js').CorrespondenceGame[],
+ *   loading?: boolean,
  *   maxCorrespondencePages?: number,
  *   onChallenge?: () => void,
  *   clock?: (id: string) => import('../../atproto/clock.js').ClockState | null,
  * }} data `onChallenge` runs when the player presses Challenge a player.
- * @returns {{ stop: () => void, update: (cards: { live: import('./myGamesModel.js').LiveGame[], correspondence: import('./myGamesModel.js').CorrespondenceGame[] }) => void }} The view lifecycle.
+ * @returns {{ stop: () => void, update: (cards: { live: import('./myGamesModel.js').LiveGame[], correspondence: import('./myGamesModel.js').CorrespondenceGame[], loading?: boolean }) => void }} The view lifecycle.
  */
 export function mountMyGames(root, data) {
   // Copies, because the clock timer counts these down.
@@ -560,10 +586,11 @@ export function mountMyGames(root, data) {
     }
   }
   updateClocks();
-  const liveView = liveSection(live, data.onChallenge);
+  const liveView = liveSection(live, data.onChallenge, data.loading);
   const corrView = correspondenceSection(
     data.correspondence,
     data.maxCorrespondencePages ?? DEFAULT_MAX_CORRESPONDENCE_PAGES,
+    data.loading,
   );
   root.replaceChildren(liveView.section, corrView.section);
 
@@ -594,8 +621,8 @@ export function mountMyGames(root, data) {
     update(cards) {
       live.splice(0, live.length, ...cards.live.map((game) => ({ ...game })));
       updateClocks();
-      liveView.update();
-      corrView.update(cards.correspondence);
+      liveView.update(cards.loading);
+      corrView.update(cards.correspondence, cards.loading);
     },
   };
 }

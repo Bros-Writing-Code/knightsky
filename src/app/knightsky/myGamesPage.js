@@ -28,7 +28,6 @@ function finishLoading() {
   loading = false;
   window.clearTimeout(loadingTimer);
   note.classList.remove('is-loading');
-  root.removeAttribute('aria-busy');
   if (!connectionError && services) {
     note.textContent = services.signedIn
       ? 'Games appear here as they are found.'
@@ -44,20 +43,18 @@ function refresh() {
   const account = services;
   const games = account.listGames();
   const cards = gameCards(games, opponents);
-  if (loading) {
-    if (cards.live.length === 0 && cards.correspondence.length === 0) {
-      return;
-    }
+  if (loading && (cards.live.length || cards.correspondence.length)) {
     finishLoading();
   }
-  const key = JSON.stringify(cards);
+  const key = JSON.stringify({ ...cards, loading });
   if (key !== previous) {
     previous = key;
     if (view) {
-      view.update(cards);
+      view.update({ ...cards, loading });
     } else {
       view = mountMyGames(root, {
         ...cards,
+        loading,
         clock: account.clock,
         maxCorrespondencePages: Infinity,
         onChallenge: () => openChallengeModal(account),
@@ -88,6 +85,30 @@ function stop() {
   view?.stop();
 }
 
+/** Only a successful store update or reconnect clears a connection error. */
+function recover() {
+  if (stopped) {
+    return;
+  }
+  if (connectionError) {
+    connectionError = false;
+    note.textContent = loading ? 'Loading your games…' : 'Games appear here as they are found.';
+  }
+  refresh();
+}
+
+view = mountMyGames(root, {
+  live: [],
+  correspondence: [],
+  loading: true,
+  maxCorrespondencePages: Infinity,
+  clock: (id) => services?.clock(id) ?? null,
+  onChallenge: () => {
+    if (services) {
+      openChallengeModal(services);
+    }
+  },
+});
 window.addEventListener('pagehide', stop);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) {
@@ -106,19 +127,8 @@ connectChallenges('../', {
     root.replaceChildren();
     window.location.replace(import.meta.env.BASE_URL);
   },
-  onChange: refresh,
-  onReconnect: () => {
-    if (!stopped) {
-      connectionError = false;
-      if (loading) {
-        note.classList.add('is-loading');
-        note.textContent = 'Loading your games…';
-      } else {
-        note.textContent = 'Games appear here as they are found.';
-      }
-      refresh();
-    }
-  },
+  onChange: recover,
+  onReconnect: recover,
   onError: (message) => {
     if (!stopped) {
       connectionError = true;
@@ -150,6 +160,7 @@ connectChallenges('../', {
     if (!stopped) {
       connectionError = true;
       finishLoading();
+      view?.update({ live: [], correspondence: [], loading: false });
       note.textContent = 'Could not connect to your games. Reload to try again.';
     }
   });

@@ -13,7 +13,16 @@
 import { GameStatetoFEN, START_FEN, replayPGN } from '../engine/index.js';
 import { opposite } from '../shared/colors.js';
 import { lexicons } from './lexicons.js';
-import { DID, GAME, REJECT, asCodedError, callXrpc, codedError, parseAtUri } from './pds.js';
+import {
+  DID,
+  GAME,
+  REJECT,
+  asCodedError,
+  callXrpc,
+  codedError,
+  createPdsReader,
+  parseAtUri,
+} from './pds.js';
 
 /** Fields fixed when the game record is created; updateGame() refuses to change them. */
 const FIXED_GAME_FIELDS = ['$type', 'opponent', 'color', 'challenge'];
@@ -109,6 +118,20 @@ export function createRecordWriter(session) {
     },
 
     /**
+     * #225: deletes my invitation, if the opponent hasn't accepted it. Rejects with
+     * AlreadyAccepted if they have, with InvalidRecord if `myRecord` is not an open invitation,
+     * and with the read's error if their repo can't be checked.
+     *
+     * If they accept between the check and the delete, they keep a game without an opponent.
+     *
+     * @param {FetchedRecord} myRecord the latest known version of my invitation
+     * @returns {Promise<void>}
+     */
+    cancelInvite(myRecord) {
+      return deleteInvite(session, myRecord);
+    },
+
+    /**
      * #73: replaces `myRecord` with its value plus `changes`. Only succeeds if `myRecord.cid` is
      * still the latest version; otherwise rejects with StaleRecord. The exception: a write identical
      * to the current record is a no-op on the PDS, so it succeeds even from an old `myRecord` and
@@ -123,18 +146,13 @@ export function createRecordWriter(session) {
      * @returns {Promise<WrittenRecord>}
      */
     async updateGame(myRecord, changes) {
-      const parts = parseAtUri(myRecord?.uri);
-      if (parts?.did !== did || parts.collection !== GAME) {
-        throw codedError('NotMyRecord', `${myRecord?.uri} is not one of your game records`, {
-          uri: myRecord?.uri,
-        });
-      }
+      const rkey = myGameKey(did, myRecord);
       const fixed = FIXED_GAME_FIELDS.filter((key) => Object.hasOwn(changes, key));
       if (fixed.length) {
         throw codedError('InvalidRecord', `updateGame cannot change ${fixed.join(', ')}`);
       }
       const value = withoutUndefined({ ...myRecord.value, ...changes, $type: GAME });
-      return replaceGame(session, myRecord, parts.rkey, value);
+      return replaceGame(session, myRecord, rkey, value);
     },
 
     /**
@@ -382,6 +400,54 @@ export function endFieldsFromOpponent(theirValue) {
 }
 
 /**
+ * The record key of `myRecord`; throws NotMyRecord unless it is a game record in my repo.
+ *
+ * @param {string} myDid
+ * @param {FetchedRecord} myRecord
+ */
+function myGameKey(myDid, myRecord) {
+  const parts = parseAtUri(myRecord?.uri);
+  if (parts?.did !== myDid || parts.collection !== GAME) {
+    throw codedError('NotMyRecord', `${myRecord?.uri} is not one of your game records`, {
+      uri: myRecord?.uri,
+    });
+  }
+  return parts.rkey;
+}
+
+/**
+ * Deletes my invitation after checking that the opponent has no acceptance of it (see
+ * cancelInvite). A started game can still look open in my own record: before my first move, or
+ * just after a page load.
+ *
+ * @param {Session} session
+ * @param {FetchedRecord} myRecord
+ */
+async function deleteInvite(session, myRecord) {
+  const rkey = myGameKey(session.sub, myRecord);
+  const { uri, cid, value } = myRecord;
+  if (value.challenge || value.pgn !== '' || value.status === 'ended' || !TID.test(rkey)) {
+    throw codedError('InvalidRecord', `${uri} is not an open invitation`, { uri });
+  }
+  const acceptanceUri = `at://${value.opponent}/${GAME}/${acceptanceKey(rkey, session.sub)}`;
+  // Read from the opponent's own PDS: mine may not know their repo.
+  const acceptance = await createPdsReader()
+    .getRecord(acceptanceUri)
+    .catch((error) => {
+      if (asCodedError(error).code === 'RecordNotFound') {
+        return null;
+      }
+      throw error;
+    });
+  if (acceptance && isAcceptanceOf(acceptance.value, uri, session.sub)) {
+    throw codedError('AlreadyAccepted', 'Your opponent has already accepted it', { uri });
+  }
+  await callXrpc(session.fetchHandler.bind(session), 'com.atproto.repo.deleteRecord', {
+    body: { repo: session.sub, collection: GAME, rkey, swapRecord: cid },
+  });
+}
+
+/**
  * Overwrites the player's game record with `value`, only if it is still at `myRecord.cid`.
  *
  * @param {Session} session
@@ -611,11 +677,22 @@ async function findMyAcceptance(session, rkey, invitationUri, challenger) {
     throw error;
   }
   const { uri, cid, value } = record;
-  const accepts =
+  return isAcceptanceOf(value, invitationUri, challenger) ? { uri, cid, value } : null;
+}
+
+/**
+ * Whether a record's `value` is a valid acceptance of `challenger`'s invitation.
+ *
+ * @param {any} value
+ * @param {string} invitationUri
+ * @param {string} challenger
+ */
+function isAcceptanceOf(value, invitationUri, challenger) {
+  return (
     value?.challenge?.uri === invitationUri &&
     value.opponent === challenger &&
-    lexiconError(GAME, value) === null;
-  return accepts ? { uri, cid, value } : null;
+    lexiconError(GAME, value) === null
+  );
 }
 
 /**

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { memoryStorage } from '../../board/testing/memoryStorage.js';
 import { loadTimeControl, saveTimeControl, timeControl } from '../timeControl.js';
 
 describe('timeControl', () => {
@@ -13,8 +14,7 @@ describe('timeControl', () => {
   });
 
   it('remembers the choice for the session', () => {
-    const values = new Map();
-    const storage = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
+    const storage = memoryStorage();
     expect(loadTimeControl(storage).id).toBe('10+0');
     saveTimeControl(storage, '15+10');
     expect(loadTimeControl(storage).id).toBe('15+10');

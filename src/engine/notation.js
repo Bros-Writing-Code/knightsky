@@ -70,7 +70,15 @@
  * ─────────────────────────────────────────────────────────────────────────
  */
 
-import { sqIndex, sqName, fromSquare, toSquare, toIndex, emptyBoard } from './0x88helper.js';
+import {
+  sqIndex,
+  sqName,
+  fromSquare,
+  toSquare,
+  toIndex,
+  emptyBoard,
+  isValidSquare,
+} from './0x88helper.js';
 
 /** @typedef {import('./types.js').Move} Move */
 /** @typedef {import('./types.js').GameState} GameState */
@@ -101,15 +109,7 @@ export function moveToUCI(move) {
   // Validate coordinates before conversion. fromSquare() itself
   // does not necessarily reject coordinates outside 0-7.
   for (const square of [move.from, move.to]) {
-    if (
-      !square ||
-      !Number.isInteger(square.row) ||
-      !Number.isInteger(square.col) ||
-      square.row < 0 ||
-      square.row > 7 ||
-      square.col < 0 ||
-      square.col > 7
-    ) {
+    if (!isValidSquare(square)) {
       throw new Error('Invalid move coordinates.');
     }
   }

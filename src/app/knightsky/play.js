@@ -1,13 +1,7 @@
 import { ELO_RANGE } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { opposite } from '../../shared/colors.js';
-import {
-  RESIGN_ARMED,
-  createAnnouncer,
-  flipMessage,
-  hintMessage,
-  refusedMessage,
-} from '../board/announcer.js';
+import { RESIGN_ARMED, createAnnouncer, flipMessage, refusedMessage } from '../board/announcer.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
@@ -17,7 +11,6 @@ import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
-import { parseUci } from '../board/uci.js';
 import {
   ELO_STEP,
   clampElo,
@@ -25,7 +18,7 @@ import {
   opponentLabel,
   saveElo,
 } from '../chessground-demo/botStrength.js';
-import { hintArrow, hintLabel } from '../chessground-demo/hint.js';
+import { hintLabel, showHintMove } from '../chessground-demo/hint.js';
 import { createLowTimeWarner } from '../chessground-demo/lowTime.js';
 import {
   TIME_CONTROLS,
@@ -220,9 +213,7 @@ async function showHint() {
     const uci = await controller.hint();
     if (uci && version === gameVersion) {
       hintsUsed += 1;
-      ground.setAutoShapes([hintArrow(uci)]);
-      const move = parseUci(uci);
-      announcer.say(hintMessage(ground.state.pieces.get(move.from)?.role ?? 'piece', move));
+      showHintMove(ground, announcer, uci);
     }
   } catch (error) {
     console.error(error);
@@ -423,5 +414,5 @@ if (isBot) {
   setInterval(() => controller.tick(), 100);
 } else {
   ground.set({ premovable: { enabled: true } });
-  onlinePage = mountOnlinePage({ ground, dialog, premoves, resignConfirm });
+  onlinePage = mountOnlinePage({ ground, dialog, premoves, resignConfirm, announcer });
 }

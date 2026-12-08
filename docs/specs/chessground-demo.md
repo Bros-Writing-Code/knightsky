@@ -259,7 +259,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - **Bot strength** (`botStrength.test.js`): presets, Elo levels and labels, clamping and remembering the Elo.
 - **Adapter:** undo to an exact earlier position, refusing to undo too far, reopening a finished game. 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, `isPromotion` tells a promotion from a normal move, promotion to a rook, bishop or knight (White, Black, and with a capture), and every ending in the status table except time.
 
-**Browser checklist** (`npm run dev`). Each line starts from a new game.
+**Browser checklist** (`npm run dev`). Each line starts from a new game. This checklist is for the demo page, which is now a test page ([ADR 0017](../adr/0017-play-screen-replaces-the-demo-page.md)); the Play screen's checklist is in the [Play screen spec](play-screen.md).
 
 - [ ] The board shows the starting position with White at the bottom. Both clocks show 10:00 and aren't running.
 - [ ] Clicking a piece highlights its legal squares. Clicking or dragging to one of them plays the move.

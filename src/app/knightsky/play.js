@@ -65,19 +65,21 @@ unlockOnGesture(sounds, document);
 const announcer = createAnnouncer(document.body);
 const gameOverPanel = createGameOverPanel();
 const promotionPicker = createPromotionPicker(boardElement);
-// Resigning takes two clicks (#154). Against the computer only; online Resign is #117/#175.
-const resignConfirm = isBot
-  ? createConfirmButton(document.getElementById('resign'), {
-      label: 'Resign',
-      confirmLabel: 'Confirm resign?',
-      onConfirm: () => {
-        gameVersion += 1;
-        promotionPicker.close();
-        controller.resign();
-      },
-      onArm: () => announcer.say(RESIGN_ARMED),
-    })
-  : { reset() {} };
+// Resigning takes two clicks (#154), against the computer and in online games (#117).
+const resignConfirm = createConfirmButton(document.getElementById('resign'), {
+  label: 'Resign',
+  confirmLabel: 'Confirm resign?',
+  onConfirm: () => {
+    if (!isBot) {
+      void onlinePage?.resign();
+      return;
+    }
+    gameVersion += 1;
+    promotionPicker.close();
+    controller.resign();
+  },
+  onArm: () => announcer.say(RESIGN_ARMED),
+});
 /** Moves already played a sound for, and whether the game-over panel was shown, this game. */
 let heard = 0;
 let shownEnd = false;
@@ -421,5 +423,5 @@ if (isBot) {
   setInterval(() => controller.tick(), 100);
 } else {
   ground.set({ premovable: { enabled: true } });
-  onlinePage = mountOnlinePage({ ground, dialog, premoves });
+  onlinePage = mountOnlinePage({ ground, dialog, premoves, resignConfirm });
 }

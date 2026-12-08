@@ -193,6 +193,7 @@ function startCard(onChallenge) {
   return el('div', { class: 'start-card' }, [
     el('h3', {}, ['Start a game']),
     challenge,
+    // The Play screen's game against the computer (#210, ADR 0017).
     el('a', { class: 'start-option', href: '../play.html?mode=bot' }, [
       el('strong', {}, ['Play the computer']),
     ]),

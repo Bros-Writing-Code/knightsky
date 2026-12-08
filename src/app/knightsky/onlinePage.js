@@ -7,9 +7,13 @@ import { onlineGameView } from './onlineGameView.js';
 const el = (id) => document.getElementById(id);
 
 class OnlinePage {
-  constructor({ ground, dialog, premoves }) {
+  constructor({ ground, dialog, premoves, resignConfirm }) {
     this.ground = ground;
     this.dialog = dialog;
+    /** The two-click Resign button (#154); its armed state is reset when the game changes. */
+    this.resignConfirm = resignConfirm ?? { reset() {} };
+    /** The game whose resignation is being saved (#117), so its Resign button waits. */
+    this.resigningId = '';
     /** The page's premove queue (#139): my pieces stay movable on the opponent's turn. */
     this.premoves = premoves;
     this.selectedId = new URLSearchParams(location.search).get('game') || '';
@@ -132,11 +136,52 @@ class OnlinePage {
       renderMoveList(el('move-list'), el('moves-empty'), view.pgn);
       this.renderPlayers(view);
       this.renderDraw(view);
+      this.renderResign(view);
     } catch {
       this.currentGame = undefined;
       this.ground.set({ movable: { color: undefined, dests: new Map() } });
       el('game-status').textContent = 'Could not load this game position.';
       this.renderDraw(undefined);
+      this.renderResign(undefined);
+    }
+  }
+
+  /** Resign (#117) is enabled while the game is going on and no resignation is being saved. */
+  renderResign(view) {
+    const button = el('resign');
+    button.disabled = !view?.canResign || this.resigningId === view.gameId;
+    if (button.disabled) {
+      this.resignConfirm.reset();
+    }
+  }
+
+  /**
+   * Resigns the selected game after the second click (#117, #154), with the store's resign()
+   * from #175, as the demo page does. A failed write says why in the status line.
+   */
+  async resign() {
+    const id = this.selectedId;
+    const source = this.store;
+    const view = source?.get(id);
+    if (!view?.canResign || this.resigningId === id) {
+      return;
+    }
+    this.resigningId = id;
+    this.premoves?.clear();
+    this.renderResign(view);
+    const result = await source.resign(id);
+    if (this.resigningId === id) {
+      this.resigningId = '';
+    }
+    if (source !== this.store || id !== this.selectedId) {
+      return; // another game is shown now
+    }
+    const latest = source.get(id);
+    if (latest) {
+      this.renderGame(latest);
+    }
+    if (!result.ok) {
+      el('game-status').textContent = `Could not resign: ${result.error}.`;
     }
   }
 
@@ -223,6 +268,7 @@ class OnlinePage {
       return;
     }
     this.selectedId = id;
+    this.resignConfirm.reset(); // a half-armed Resign belongs to the game it was armed in
     const url = new URL(location.href);
     url.searchParams.set('game', id);
     history.replaceState(history.state, '', url);
@@ -264,6 +310,7 @@ class OnlinePage {
     }
     const key = this.positionKey;
     const id = this.selectedId;
+    this.resignConfirm.reset(); // my own move cancels a half-armed Resign
     let promotion = premovePromotion;
     if (!promotion && this.currentGame.isPromotion(from, to)) {
       this.dialog.returnValue = '';
@@ -320,6 +367,8 @@ class OnlinePage {
     this.offeredAt = '';
     this.drawingId = '';
     this.renderDraw(undefined);
+    this.resigningId = '';
+    this.renderResign(undefined);
     el('opponent-name').textContent = 'Opponent';
     el('opponent-detail').textContent = 'Waiting for a game';
     el('player-detail').textContent = 'Waiting for a game';

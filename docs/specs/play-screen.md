@@ -19,7 +19,7 @@ come over by reusing its modules, not by copying them.
 | Play White or Black | My colour comes from the game |
 | Undo (my move and the reply, with both clocks), Hint | Not online by design: records only grow, and a hint would be cheating |
 | Premoves, several in a row (#139) | Premoves, several in a row, on the opponent's turn (#139) |
-| Resign (two clicks), New game (two clicks during a game) | Offer and accept a draw (#116); Resign online is #117 |
+| Resign (two clicks), New game (two clicks during a game) | Offer and accept a draw (#116); Resign, two clicks (#117) |
 | Game-over panel with Rematch and Copy PGN | Game-over panel online: #179 |
 
 On both: the demo's board with readable coordinates, legal moves, the promotion picker, the

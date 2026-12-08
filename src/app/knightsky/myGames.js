@@ -61,6 +61,23 @@ function avatar(opponent) {
 }
 
 /**
+ * The opponent's row on a game card: avatar, name, a detail line, then any extras (a clock).
+ * @param {import('./myGamesModel.js').Opponent} opponent
+ * @param {string} detail - e.g. their handle or the last move
+ * @param {Node[]} [extras]
+ */
+function opponentRow(opponent, detail, extras = []) {
+  return el('div', { class: 'player-row' }, [
+    avatar(opponent),
+    el('div', { class: 'player-text' }, [
+      el('strong', {}, [opponent.name]),
+      el('span', {}, [detail]),
+    ]),
+    ...extras,
+  ]);
+}
+
+/**
  * A read-only mini board. Screen readers get one summary label, not 64 squares.
  * @param {{ fen: string, yourColor: 'white' | 'black', lastMove?: string[] }} game
  * @param {string} label
@@ -122,14 +139,7 @@ function liveCard(game, index, total) {
       miniBoard(game, `Live position against ${game.opponent.name}`, 'large'),
       el('div', { class: 'live-info' }, [
         el('span', { class: 'meta' }, [`${game.control} · move ${game.moveNumber}`]),
-        el('div', { class: 'player-row' }, [
-          avatar(game.opponent),
-          el('div', { class: 'player-text' }, [
-            el('strong', {}, [game.opponent.name]),
-            el('span', {}, [game.opponent.handle ? `@${game.opponent.handle}` : '']),
-          ]),
-          theirClock,
-        ]),
+        opponentRow(game.opponent, `@${game.opponent.handle}`, [theirClock]),
         el('div', { class: `player-row you${game.yourTurn ? ' to-move' : ''}` }, [
           el('span', { class: 'avatar you-avatar', 'aria-hidden': 'true' }, ['Y']),
           el('div', { class: 'player-text' }, [
@@ -152,13 +162,7 @@ function correspondenceCard(game) {
   return el('li', {}, [
     el('a', { class: `corr-card${urgent ? ' urgent' : ''}`, href: game.href }, [
       miniBoard(game, `Current position against ${game.opponent.name}`, 'small'),
-      el('div', { class: 'player-row' }, [
-        avatar(game.opponent),
-        el('div', { class: 'player-text' }, [
-          el('strong', {}, [game.opponent.name]),
-          el('span', {}, [game.lastMoveText]),
-        ]),
-      ]),
+      opponentRow(game.opponent, game.lastMoveText),
       el('div', { class: 'corr-status' }, [
         el('span', { class: `badge${game.yourTurn ? ' mine' : ''}` }, [
           game.phaseLabel ?? (game.yourTurn ? 'Your move' : 'Their move'),

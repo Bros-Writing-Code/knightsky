@@ -5,13 +5,7 @@ import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { opposite } from '../../shared/colors.js';
-import {
-  RESIGN_ARMED,
-  createAnnouncer,
-  flipMessage,
-  hintMessage,
-  refusedMessage,
-} from '../board/announcer.js';
+import { RESIGN_ARMED, createAnnouncer, flipMessage, refusedMessage } from '../board/announcer.js';
 import { createBoard } from '../board/board.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
@@ -26,7 +20,7 @@ import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStreng
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
 import { describeEnd, statusLine } from './gameEnd.js';
-import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
+import { HINT_LEVEL, hintLabel, showHintMove } from './hint.js';
 import { createLowTimeWarner } from './lowTime.js';
 import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
 
@@ -219,10 +213,7 @@ async function showHint() {
     const uci = await bot.getBotMove(game.fen(), HINT_LEVEL);
     if (version === boardVersion && !gameOver && game.turn() === humanColor) {
       hintsUsed += 1;
-      ground.setAutoShapes([hintArrow(uci)]);
-      // Only for screen readers: sighted players get the arrow, like lichess and chess.com.
-      const move = parseUci(uci);
-      announcer.say(hintMessage(ground.state.pieces.get(move.from)?.role ?? 'piece', move));
+      showHintMove(ground, announcer, uci);
     } // otherwise a move, undo or new game happened while it was thinking
   } catch (error) {
     console.error(error);
@@ -776,7 +767,9 @@ function onOnlineChange(id, kind) {
     }
     onlineNotice.textContent = `${nameOf(view.opponentDid)} moved${showing ? '' : ' in another game'}.`;
   }
-  if (showing) {
+  if (showing && !view) {
+    startNewGame(); // the invite on the board was cancelled in another tab (#225)
+  } else if (showing) {
     renderOnlineGame();
   }
   renderOnlineList();

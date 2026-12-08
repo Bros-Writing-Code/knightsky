@@ -21,6 +21,7 @@ import {
   GAME,
   REJECT,
   START_FEN,
+  fakeNetwork,
   game,
   rejection,
   uri,
@@ -882,5 +883,94 @@ describe('acceptInvite', () => {
     fetchHandler.mockResolvedValueOnce(Response.json({}, { status: 429 }));
     await expect(writer.acceptInvite(invitation())).rejects.toMatchObject({ code: 'RateLimited' });
     expect(writes()).toEqual([]);
+  });
+});
+
+describe('cancelInvite (#225)', () => {
+  // Bob's acceptance of MY_RECORD goes here: one microsecond after it, with a clock ID from Alice's
+  // DID (computed independently of records.js).
+  const BOB_KEY = '3m2aaaaaaabpd';
+  const bobAccepts = (overrides = {}) =>
+    game({
+      opponent: ALICE,
+      color: 'black',
+      challenge: { uri: GAME_URI, cid: CID[0] },
+      ...overrides,
+    });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Alice's session, whose PDS answers with `respond`, and a network serving Bob's repo. */
+  function setup(respond = () => Response.json({})) {
+    const network = fakeNetwork();
+    vi.stubGlobal('fetch', network.fetch);
+    const fetchHandler = vi.fn(async (_path, _init) => respond());
+    const writer = createRecordWriter(/** @type {any} */ ({ sub: ALICE, fetchHandler }));
+    return { writer, network, fetchHandler };
+  }
+
+  it('deletes my record if it is still the version I know, after checking for an acceptance', async () => {
+    const { writer, network, fetchHandler } = setup();
+    await writer.cancelInvite(MY_RECORD);
+
+    const [read] = network.calls('getRecord');
+    expect(read.origin).toBe('https://bob.pds.test');
+    expect(read.searchParams.get('rkey')).toBe(BOB_KEY);
+    expect(fetchHandler).toHaveBeenCalledTimes(1);
+    const [path, init] = fetchHandler.mock.calls[0];
+    expect(path).toBe('/xrpc/com.atproto.repo.deleteRecord');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({
+      repo: ALICE,
+      collection: GAME,
+      rkey: '3m2aaaaaaaa22',
+      swapRecord: CID[0],
+    });
+  });
+
+  it('deletes nothing once the opponent has accepted', async () => {
+    const { writer, network, fetchHandler } = setup();
+    network.put(BOB, GAME, BOB_KEY, CID[1], bobAccepts());
+    await expect(writer.cancelInvite(MY_RECORD)).rejects.toMatchObject({ code: 'AlreadyAccepted' });
+    expect(fetchHandler).not.toHaveBeenCalled();
+  });
+
+  it('ignores a record at the acceptance key that accepts another invitation', async () => {
+    const { writer, network, fetchHandler } = setup();
+    const challenge = { uri: uri(ALICE, GAME, '3m2bbbbbbbb22'), cid: CID[0] };
+    network.put(BOB, GAME, BOB_KEY, CID[1], bobAccepts({ challenge }));
+    await writer.cancelInvite(MY_RECORD);
+    expect(fetchHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the server fails', () => Response.json({}, { status: 500 }), 'HttpError'],
+    ['the server is unreachable', () => Promise.reject(new TypeError('offline')), 'NetworkError'],
+  ])("deletes nothing when the opponent's repo can't be read: %s", async (_name, fail, code) => {
+    const { writer, network, fetchHandler } = setup();
+    network.failAlways(fail, (url) => url.origin === 'https://bob.pds.test');
+    await expect(writer.cancelInvite(MY_RECORD)).rejects.toMatchObject({ code });
+    expect(fetchHandler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the opponent's record", { uri: uri(BOB, GAME, '3m2aaaaaaaa22') }, 'NotMyRecord'],
+    ['a reject record', { uri: uri(ALICE, REJECT, '3m2aaaaaaaa22') }, 'NotMyRecord'],
+    ['my acceptance', { value: bobAccepts({ opponent: BOB }) }, 'InvalidRecord'],
+    ['a game with moves', { value: game({ pgn: '1. e4', fen: AFTER_E4 }) }, 'InvalidRecord'],
+    ['an ended game', { value: game({ status: 'ended' }) }, 'InvalidRecord'],
+  ])('refuses %s without any request', async (_name, changes, code) => {
+    const { writer, network, fetchHandler } = setup();
+    await expect(writer.cancelInvite({ ...MY_RECORD, ...changes })).rejects.toMatchObject({ code });
+    expect(network.fetch).not.toHaveBeenCalled();
+    expect(fetchHandler).not.toHaveBeenCalled();
+  });
+
+  it('rejects with StaleRecord when my record changed since I read it', async () => {
+    const { writer } = setup(() => Response.json({ error: 'InvalidSwap' }, { status: 400 }));
+    await expect(writer.cancelInvite(MY_RECORD)).rejects.toMatchObject({
+      code: 'StaleRecord',
+      uri: GAME_URI,
+      cid: CID[0],
+    });
   });
 });

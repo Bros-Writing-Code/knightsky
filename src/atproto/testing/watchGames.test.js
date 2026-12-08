@@ -285,6 +285,22 @@ describe('live updates', () => {
       expect.objectContaining({ code: 'RecordNotFound' }),
     );
   });
+
+  it('reports my own deleted invitation with its URI, which is the game ID (#225)', async () => {
+    const invite = uri(ALICE, GAME, '3m2dddddddd22'); // not accepted by Bob
+    network.put(ALICE, GAME, rkey(invite), CID[3], game({ opponent: BOB, color: 'white' }));
+    await start();
+    liveSocket().commit({
+      did: ALICE,
+      collection: GAME,
+      rkey: rkey(invite),
+      operation: 'delete',
+    });
+    await flush();
+    expect(onError.mock.calls).toEqual([
+      [invite, expect.objectContaining({ code: 'RecordNotFound', uri: invite })],
+    ]);
+  });
 });
 
 describe('adding games', () => {

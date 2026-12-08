@@ -44,6 +44,8 @@ If the page won't load, run `npm run dev -- --host 127.0.0.1` and open `http://1
 - [Engine Public API](src/engine/README.md)
 - [AT Protocol Integration](src/atproto/README.md)
 - [Chessground Demo Specification](docs/specs/chessground-demo.md)
+- [Play Screen Specification](docs/specs/play-screen.md)
+- [Quality-of-life features: from playtesting to tested code](docs/qol-process.md)
 
 ## Team
 

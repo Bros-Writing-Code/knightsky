@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap');
+@import './fonts.css';
 
 * {
   box-sizing: border-box;
@@ -108,8 +108,7 @@ small {
   margin-top: 8px;
   line-height: 1.5;
 }
-#error,
-#signout-error {
+#error {
   color: #ffc4cf;
   margin: 8px 0;
 }

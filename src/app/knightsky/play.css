@@ -1,8 +1,27 @@
+@import './fonts.css';
+
 :root {
+  --play-page-bg: #0f0b1a;
+  --play-text: #eeeaf7;
+  --play-text-secondary: #c6beda;
+  --play-text-muted: #a89dc0;
+  --play-surface: #181227;
+  --play-surface-raised: #201833;
+  --play-divider: #1f1830;
+  --play-border: #2c2242;
+  --play-control-border: #6e6285;
+  --play-primary-bg: #54409a;
+  --play-accent: #a98bff;
+  --play-accent-light: #b9a2ff;
+  --play-focus-ring: #d8ccff;
+  --play-board-light: #e6e0f2;
+  --play-board-dark: #7d6aae;
+  --play-board-ink: #211531;
+
   color-scheme: dark;
   font-family: Inter, system-ui, sans-serif;
-  background: #0f0b1a;
-  color: #eeeaf7;
+  background: var(--play-page-bg);
+  color: var(--play-text);
 }
 
 * {
@@ -19,36 +38,38 @@ button {
   font: inherit;
 }
 .site-header {
-  border-bottom: 1px solid #1f1830;
+  border-bottom: 1px solid var(--play-divider);
 }
 .navigation {
   max-width: 1280px;
   margin: auto;
   padding: 14px 32px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 .navigation a:not(.brand) {
   padding: 10px 14px;
   border-radius: 8px;
-  color: #c6beda;
+  color: var(--play-text-secondary);
   font-size: 15px;
 }
 .navigation .nav-active {
-  background: #201833;
-  color: #eeeaf7 !important;
+  background: var(--play-surface-raised);
+  color: var(--play-text) !important;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-right: 16px;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
   font-size: 20px;
   font-weight: 700;
 }
 .brand svg {
-  color: #a98bff;
+  color: var(--play-accent);
 }
 .play-layout {
   max-width: 1280px;
@@ -69,10 +90,40 @@ button {
   aspect-ratio: 1;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 0 0 1px #2c2242;
+  box-shadow: 0 0 0 1px var(--play-border);
+}
+#board cg-board {
+  background-color: var(--play-board-light);
+  background-image: conic-gradient(
+    var(--play-board-dark) 25%,
+    var(--play-board-light) 0 50%,
+    var(--play-board-dark) 0 75%,
+    var(--play-board-light) 0
+  );
+  background-size: 25% 25%;
+}
+#board .board-coordinates {
+  --on-light: #43366a;
+  --on-dark: #000;
+}
+#board square.last-move {
+  background-color: color-mix(in srgb, var(--play-accent-light) 50%, transparent);
+}
+#board square.selected {
+  background-color: var(--play-accent);
+  box-shadow: inset 0 0 0 2px var(--play-board-ink);
+}
+#board square.move-dest {
+  background: radial-gradient(var(--play-board-ink) 21%, transparent 22%);
+}
+#board square.oc.move-dest {
+  background: radial-gradient(transparent 79%, var(--play-board-ink) 80%);
+}
+#board square.move-dest:is(:hover, .hover) {
+  box-shadow: inset 0 0 0 2px var(--play-board-ink);
 }
 .board-status {
-  color: #a89dc0;
+  color: var(--play-text-muted);
   font-size: 14px;
 }
 .game-panel {
@@ -87,8 +138,8 @@ button {
 .moves-card,
 .bot-setup,
 .online-games {
-  background: #181227;
-  border: 1px solid #2c2242;
+  background: var(--play-surface);
+  border: 1px solid var(--play-border);
   border-radius: 14px;
 }
 .online-games {
@@ -99,14 +150,14 @@ button {
   font-size: 16px;
 }
 .online-games p {
-  color: #c6beda;
+  color: var(--play-text-secondary);
   font-size: 14px;
 }
 #online-connection:empty {
   margin: 0;
 }
 .online-games a {
-  color: #d8ccff;
+  color: var(--play-focus-ring);
   text-decoration: underline;
 }
 .online-games ul {
@@ -120,15 +171,15 @@ button {
   width: 100%;
   padding: 10px;
   text-align: left;
-  color: #eeeaf7;
-  background: #201833;
-  border: 1px solid #6e6285;
+  color: var(--play-text);
+  background: var(--play-surface-raised);
+  border: 1px solid var(--play-control-border);
   border-radius: 8px;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
 .online-games button[aria-current='true'] {
-  border-color: #b9a2ff;
+  border-color: var(--play-accent-light);
 }
 .bot-setup {
   padding: 16px 18px;
@@ -148,13 +199,13 @@ button {
   font: inherit;
   padding: 9px;
   border-radius: 8px;
-  border: 1px solid #6e6285;
-  background: #201833;
-  color: #eeeaf7;
+  border: 1px solid var(--play-control-border);
+  background: var(--play-surface-raised);
+  color: var(--play-text);
 }
 .bot-setup button {
   cursor: pointer;
-  background: #54409a;
+  background: var(--play-primary-bg);
 }
 .move-row {
   display: grid;
@@ -162,7 +213,7 @@ button {
   padding: 6px 18px;
 }
 .move-row:last-child {
-  background: #201833;
+  background: var(--play-surface-raised);
 }
 .player-card {
   padding: 16px 18px;
@@ -171,8 +222,8 @@ button {
   gap: 12px;
 }
 .player-card-self {
-  background: #201833;
-  border-color: #54409a;
+  background: var(--play-surface-raised);
+  border-color: var(--play-primary-bg);
 }
 .avatar {
   width: 44px;
@@ -194,11 +245,14 @@ button {
   flex-direction: column;
   gap: 2px;
 }
-.player-info span,
+.player-info > span,
 .player-status,
 .moves-heading span {
-  color: #a89dc0;
+  color: var(--play-text-muted);
   font-size: 13px;
+}
+.player-info .material {
+  color: var(--play-text-secondary);
 }
 .moves-card {
   min-height: 300px;
@@ -210,7 +264,7 @@ button {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 18px;
-  border-bottom: 1px solid #1f1830;
+  border-bottom: 1px solid var(--play-divider);
 }
 .moves-heading h1 {
   margin: 0;
@@ -228,13 +282,13 @@ button {
 .moves-opening {
   margin: 0;
   padding: 10px 18px;
-  border-bottom: 1px solid #1f1830;
-  color: #a89dc0;
+  border-bottom: 1px solid var(--play-divider);
+  color: var(--play-accent-light);
   font-size: 13px;
 }
 .moves-empty {
   margin: 16px 18px;
-  color: #a89dc0;
+  color: var(--play-text-muted);
   font-size: 14px;
 }
 .actions {
@@ -245,22 +299,73 @@ button {
 .actions button {
   min-height: 44px;
   padding: 6px;
-  border: 1px solid #6e6285;
+  border: 1px solid var(--play-control-border);
   border-radius: 10px;
   background: transparent;
-  color: #eeeaf7;
+  color: var(--play-text);
   cursor: pointer;
 }
 .actions .resign {
   border-color: #b04e63;
   color: #ff9aa8;
 }
+.actions button.confirming {
+  background: var(--play-primary-bg);
+  border-color: var(--play-accent);
+  color: var(--play-text);
+}
+.actions .resign.confirming {
+  background: #c62828;
+  border-color: #c62828;
+  color: #fff;
+}
 .actions button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.game-over,
+#promotion-dialog {
+  background: var(--play-surface);
+  border: 1px solid var(--play-border);
+  border-radius: 8px;
+  color: var(--play-text);
+}
+.game-over p {
+  color: var(--play-text-secondary);
+}
+.game-over-actions button,
+#promotion-dialog button {
+  background: var(--play-surface-raised);
+  border: 1px solid var(--play-control-border);
+  border-radius: 8px;
+  color: var(--play-text);
+  cursor: pointer;
+}
+.game-over-actions button:hover,
+#promotion-dialog button:hover {
+  border-color: var(--play-accent-light);
+}
+#board .promotion-picker button {
+  background: var(--play-accent-light);
+}
+#board .promotion-picker button:hover,
+#board .promotion-picker button:focus-visible {
+  background: var(--play-focus-ring);
+}
+#board .promotion-picker button:focus-visible {
+  outline: 2px solid var(--play-primary-bg);
+  outline-offset: -2px;
+}
+#board .promotion-picker button.cancel {
+  background: var(--play-surface-raised);
+  color: var(--play-text);
+}
+#board .promotion-picker button.cancel:hover,
+#board .promotion-picker button.cancel:focus-visible {
+  background: var(--play-primary-bg);
+}
 :focus-visible {
-  outline: 2px solid #d8ccff;
+  outline: 2px solid var(--play-focus-ring);
   outline-offset: 3px;
 }
 @media (max-width: 760px) {
@@ -275,4 +380,15 @@ button {
     flex-basis: 100%;
     max-width: 640px;
   }
+}
+/* #224: an open invite's "Copy invite link" sits under its game in the list. */
+.online-games li {
+  display: grid;
+  gap: 6px;
+}
+.online-games button.copy-invite {
+  justify-self: start;
+  width: auto;
+  padding: 6px 10px;
+  font-size: 13px;
 }

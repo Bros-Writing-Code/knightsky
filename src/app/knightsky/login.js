@@ -29,14 +29,14 @@ async function handleSignIn(event) {
   }
 }
 
-/** Initializes OAuth and opens home when a session is available. */
+/** Initializes OAuth and opens My games when a session is available. */
 export async function mountLogin() {
   const form = /** @type {HTMLFormElement} */ (element('login-form'));
   form.addEventListener('submit', handleSignIn);
   try {
     const session = await initAuth();
     if (session) {
-      window.location.replace(`${import.meta.env.BASE_URL}home.html`);
+      window.location.replace(`${import.meta.env.BASE_URL}knightsky/my-games.html`);
       return;
     }
   } catch {

@@ -1,41 +1,26 @@
-main.home {
-  flex-direction: column;
-  gap: 24px;
-}
+/* The friend leaderboard on Profile. profile.css draws the panel and the basic table. */
 .leaderboard {
-  max-width: 560px;
+  margin-top: 26px;
 }
-.leaderboard h2 {
-  margin: 0 0 4px;
-  font:
-    700 22px 'Space Grotesk',
-    sans-serif;
+.leaderboard p {
+  margin: 4px 0 10px;
+  color: var(--text-soft);
+  font-size: 13px;
 }
-.leaderboard table {
-  width: 100%;
-  margin-top: 16px;
-  border-collapse: collapse;
-  font-size: 15px;
+#leaderboard-status {
+  padding: 16px;
+  color: var(--text-soft);
+  font-size: 13px;
 }
 .leaderboard td:nth-child(2) {
-  /* Long display names and DIDs wrap instead of widening the table. */
+  /* Long display names and DIDs wrap instead of widening the table, which is nowrap. */
+  white-space: normal;
   overflow-wrap: anywhere;
-}
-.leaderboard th,
-.leaderboard td {
-  padding: 10px 8px;
-  text-align: left;
-  border-bottom: 1px solid #2c2242;
-}
-.leaderboard th {
-  color: #a89dc0;
-  font-size: 13px;
-  font-weight: 600;
 }
 .leaderboard td:first-child,
 .leaderboard th:first-child {
   width: 2.5em;
-  color: #a89dc0;
+  color: var(--muted);
 }
 .leaderboard td:nth-child(3),
 .leaderboard td:nth-child(4),
@@ -45,9 +30,11 @@ main.home {
   font-variant-numeric: tabular-nums;
 }
 .leaderboard tr.me td {
-  color: #d8ccff;
+  color: var(--accent-soft);
   font-weight: 600;
 }
 .leaderboard small {
+  display: block;
   margin-top: 12px;
+  color: var(--muted);
 }

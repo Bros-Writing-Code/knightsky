@@ -15,7 +15,7 @@ come over by reusing its modules, not by copying them.
 | Against the computer | Online |
 | :--- | :--- |
 | Difficulty: Easy, Medium, Hard, Max, or Custom Elo (about 1320 to 3190) | The list of my online games; choosing one shows it. An invite not accepted yet shows a **Copy invite link** button, so its link can be shared again (#224) |
-| Time control: 1+0 up to 15+10, or No clock | Correspondence, no time limit (online clocks are #64, invite time control #181) |
+| Time control: 1+0 up to 15+10, or No clock | The game's time control from its records, with both clocks ticking (#65); untimed games show "Correspondence · no time limit". Choosing it in the invite is #181 |
 | Play White or Black | My colour comes from the game |
 | Undo (my move and the reply, with both clocks), Hint | Not online by design: records only grow, and a hint would be cheating |
 | Premoves, several in a row (#139) | Premoves, several in a row, on the opponent's turn (#139) |
@@ -156,6 +156,7 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
 
 - QoL in online games: game-over panel, Rematch, sounds for the opponent's moves (#179). This is
   the online half of #210.
-- Online clocks and timeouts (#64, #178), time control in invites (#181).
+- Ending an online game on time (#178) and time control in invites (#181). Once a clock runs out
+  the board takes no more moves (#65), but the game isn't ended yet.
 - Invites: copying an open invite's link again (#224) and cancelling one that hasn't been accepted
   (#225).

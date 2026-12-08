@@ -190,11 +190,11 @@ test.describe('invitation link: problems', () => {
     await expect(retry).toBeHidden();
   });
 
-  test('an invitation that was removed says it could not be found', async ({ page }) => {
+  test('an invitation that was cancelled or removed says it no longer exists', async ({ page }) => {
     // Steps: open an invitation link whose record the sender's server no longer has (it answers
-    // "RecordNotFound", as a real server does for a deleted record).
-    // Expect: the page says the invitation could not be found and may have been removed, with no
-    // Retry button, because it won't come back by trying again.
+    // "RecordNotFound", as a real server does once the sender cancels the invite).
+    // Expect: the page says the invitation no longer exists, with no Retry button, because it
+    // won't come back by trying again.
     await answerDidLookup(page);
     await answerRecord(page, (route) =>
       json(route, { error: 'RecordNotFound', message: 'Could not locate record' }, 400),
@@ -203,9 +203,7 @@ test.describe('invitation link: problems', () => {
     await page.goto(INVITE_LINK);
 
     const { message, retry } = errorPanel(page);
-    await expect(message).toHaveText(
-      'This invitation could not be found. It may have been removed.',
-    );
+    await expect(message).toHaveText('This invitation no longer exists.');
     await expect(retry).toBeHidden();
   });
 

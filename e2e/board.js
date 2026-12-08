@@ -8,6 +8,20 @@ const FILES = 'abcdefgh';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
+/** The pieces at the start, in the form boardPieces returns. */
+export const START_PIECES = (() => {
+  /** @type {Record<string, string>} */
+  const pieces = {};
+  const backRank = ['rook', 'knight', 'bishop', 'queen', 'king', 'bishop', 'knight', 'rook'];
+  [...'abcdefgh'].forEach((file, index) => {
+    pieces[`${file}1`] = `white ${backRank[index]}`;
+    pieces[`${file}2`] = 'white pawn';
+    pieces[`${file}7`] = 'black pawn';
+    pieces[`${file}8`] = `black ${backRank[index]}`;
+  });
+  return pieces;
+})();
+
 /**
  * @param {Page} page
  * @param {string} square - e.g. "e2"

@@ -98,7 +98,18 @@ function liveCard(game, index, total) {
   const yourClock = el('span', { class: 'clock', 'data-clock': 'yours' }, [
     formatClock(game.yourClockMs),
   ]);
-  (game.yourTurn ? yourClock : theirClock).classList.add('running');
+  if (!game.phaseLabel && game.yourClockMs !== null && game.theirClockMs !== null) {
+    const running =
+      game.running === undefined
+        ? game.yourTurn
+          ? game.yourColor
+          : game.yourColor === 'white'
+            ? 'black'
+            : 'white'
+        : game.running;
+    yourClock.classList.toggle('running', running === game.yourColor);
+    theirClock.classList.toggle('running', running !== null && running !== game.yourColor);
+  }
 
   return el(
     'article',
@@ -115,7 +126,7 @@ function liveCard(game, index, total) {
           avatar(game.opponent),
           el('div', { class: 'player-text' }, [
             el('strong', {}, [game.opponent.name]),
-            el('span', {}, [`@${game.opponent.handle}`]),
+            el('span', {}, [game.opponent.handle ? `@${game.opponent.handle}` : '']),
           ]),
           theirClock,
         ]),
@@ -124,7 +135,7 @@ function liveCard(game, index, total) {
           el('div', { class: 'player-text' }, [
             el('strong', {}, ['You']),
             el('span', {}, [
-              game.yourTurn ? 'Your move · clock running' : 'Waiting for their move',
+              game.phaseLabel ?? (game.yourTurn ? 'Your move' : 'Waiting for their move'),
             ]),
           ]),
           yourClock,
@@ -137,7 +148,7 @@ function liveCard(game, index, total) {
 
 /** @param {import('./myGamesModel.js').CorrespondenceGame} game */
 function correspondenceCard(game) {
-  const urgent = game.msLeft < URGENT_MS;
+  const urgent = game.msLeft !== null && game.msLeft < URGENT_MS;
   return el('li', {}, [
     el('a', { class: `corr-card${urgent ? ' urgent' : ''}`, href: game.href }, [
       miniBoard(game, `Current position against ${game.opponent.name}`, 'small'),
@@ -150,7 +161,7 @@ function correspondenceCard(game) {
       ]),
       el('div', { class: 'corr-status' }, [
         el('span', { class: `badge${game.yourTurn ? ' mine' : ''}` }, [
-          game.yourTurn ? 'Your move' : 'Their move',
+          game.phaseLabel ?? (game.yourTurn ? 'Your move' : 'Their move'),
         ]),
         el('span', { class: 'time-left' }, [timeLeftLabel(game.msLeft)]),
       ]),
@@ -295,6 +306,13 @@ function liveSection(live, onChallenge) {
     if (shown && yours && theirs) {
       yours.textContent = formatClock(shown.yourClockMs);
       theirs.textContent = formatClock(shown.theirClockMs);
+      if (shown.running !== undefined) {
+        yours.classList.toggle('running', !shown.phaseLabel && shown.running === shown.yourColor);
+        theirs.classList.toggle(
+          'running',
+          !shown.phaseLabel && shown.running !== null && shown.running !== shown.yourColor,
+        );
+      }
     }
   }
   return { section, redrawClocks };
@@ -374,12 +392,26 @@ function correspondenceSection(games, maxPages) {
  *   correspondence: import('./myGamesModel.js').CorrespondenceGame[],
  *   maxCorrespondencePages?: number,
  *   onChallenge?: () => void,
+ *   clock?: (id: string) => import('../../atproto/clock.js').ClockState | null,
  * }} data `onChallenge` runs when the player presses Challenge a player.
  * @returns {() => void} Stops the clock timer and the resize watcher.
  */
 export function mountMyGames(root, data) {
   // Copies, because the clock timer counts these down.
   const live = data.live.map((game) => ({ ...game }));
+  // Read the store's clocks instead of subtracting timer intervals (which drift in background tabs).
+  function updateClocks() {
+    if (!data.clock) {
+      return;
+    }
+    for (const game of live) {
+      const times = data.clock(game.id);
+      game.yourClockMs = times?.[game.yourColor] ?? null;
+      game.theirClockMs = times?.[game.yourColor === 'white' ? 'black' : 'white'] ?? null;
+      game.running = times?.running ?? null;
+    }
+  }
+  updateClocks();
   const liveView = liveSection(live, data.onChallenge);
   const corrView = correspondenceSection(
     data.correspondence,
@@ -389,7 +421,15 @@ export function mountMyGames(root, data) {
 
   // Run down the clock of whoever is to move in every live game.
   const timer = window.setInterval(() => {
+    if (data.clock) {
+      updateClocks();
+      liveView.redrawClocks();
+      return;
+    }
     for (const game of live) {
+      if (game.phaseLabel || game.yourClockMs === null || game.theirClockMs === null) {
+        continue;
+      }
       if (game.yourTurn) {
         game.yourClockMs = Math.max(0, game.yourClockMs - TICK_MS);
       } else {

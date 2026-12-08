@@ -18,7 +18,12 @@ let onSignedOut;
 beforeEach(() => {
   vi.resetAllMocks();
   onSignedOut = vi.fn();
-  createOnlineGames.mockReturnValue({ list: () => [], sendInvite: vi.fn() });
+  createOnlineGames.mockReturnValue({
+    list: () => [],
+    sendInvite: vi.fn(),
+    clock: vi.fn(),
+    stop: vi.fn(),
+  });
 });
 
 afterEach(() => {
@@ -64,4 +69,16 @@ it('stays on the page when restoring fails, even if initAuth deleted the session
   expect(onSignedOut).not.toHaveBeenCalled();
   expect(services).toMatchObject({ signedIn: false, loginHref: '../' });
   expect(logged).toHaveBeenCalled();
+});
+
+it('exposes the shared game list and clock and forwards updates', async () => {
+  initAuth.mockResolvedValue({ sub: ALICE });
+  const onChange = vi.fn();
+  const services = await connectChallenges('../', { onChange });
+  const store = createOnlineGames.mock.results[0].value;
+  expect(services.listGames).toBe(store.list);
+  expect(services.clock).toBe(store.clock);
+  expect(services.stop).toBe(store.stop);
+  createOnlineGames.mock.calls[0][0].onChange();
+  expect(onChange).toHaveBeenCalledTimes(1);
 });

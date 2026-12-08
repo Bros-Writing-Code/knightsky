@@ -380,9 +380,12 @@ function referee({ myDid, writer, onError, now }, entry, record) {
   const response = respondToOpponent(entry.mine, record);
   // #65: a new move's clock must add up (ADR 0016). Only a move is checked: a resign or draw
   // offer keeps the old movedAt. With no earlier accepted record (e.g. on page load) there is
-  // nothing to check it against.
+  // nothing to check it against. respondToOpponent compares with my record, so a draw offer
+  // made on my turn also counts as their move; it re-sends the move I already checked, so it is
+  // skipped here, or its clock would be expected to gain the increment twice.
+  const newMove = response.type === 'move' && entry.opponent?.value.pgn !== value.pgn;
   const badClock =
-    response.type === 'move' && entry.opponent
+    newMove && entry.opponent
       ? clockError(entry.opponent.value, value, entry.mine.value, now())
       : null;
   const refusal =

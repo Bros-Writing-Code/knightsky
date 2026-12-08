@@ -624,6 +624,35 @@ describe('createOnlineGames', () => {
       expect(games.get(MY_URI)).toMatchObject({ refused: 'badClock', pgn: '1. e4' });
     });
 
+    it('accepts a draw offer sent on my turn after their move, with an increment over 2 s', async () => {
+      const time = { now: START };
+      const ctx = setup({ now: () => time.now });
+      /** 5+3: the increment is more than the 2 s tolerance, so counting it twice would fail. */
+      const blitz = (movedAt, remainingMs = 300000) => ({
+        initialMs: 300000,
+        incrementMs: 3000,
+        remainingMs,
+        ...(movedAt && { movedAt }),
+      });
+      const invite = myInvite('mine-0', { clock: blitz() });
+      ctx.change('added', invite, null);
+      ctx.change('opponentUpdated', invite, bobRecord('bob-0', { clock: blitz() }));
+      await ctx.games.move(MY_URI, 'e2e4');
+      time.now = START + 10000;
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: blitz(at(10), 293000) });
+      ctx.change('opponentUpdated', myInvite(), reply);
+      time.now = START + 12000;
+      const offer = bobRecord('bob-2', {
+        pgn: '1. e4 e5',
+        status: 'drawOffered',
+        clock: blitz(at(10), 293000),
+      });
+      ctx.change('opponentUpdated', myInvite(), offer);
+
+      expect(ctx.writer.reject).not.toHaveBeenCalled();
+      expect(ctx.games.get(MY_URI)).toMatchObject({ drawOffered: true, refused: null });
+    });
+
     it('refuses my move once my time has run out', async () => {
       const { games, writer, change, time } = timedGame();
       await games.move(MY_URI, 'e2e4');

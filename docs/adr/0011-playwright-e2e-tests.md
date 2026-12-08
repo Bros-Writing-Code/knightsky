@@ -47,7 +47,7 @@ Since then the Play screen has replaced the demo page as the place to play (ADR 
 - CI takes longer: every run installs Chromium and plays several games.
 - Faked answers can drift from the real servers. If plc.directory, a PDS or Bluesky's AppView changes what it returns, the tests keep passing against the old fake. (A change in what the app requests does fail the tests, because an unanswered request is refused.)
 - Sign-in is tested only up to where it would leave for the player's server: the form, an empty handle, and an unknown handle (with Bluesky's lookup faked). A successful sign-in is not tested on purpose: Playwright could drive Bluesky's sign-in page, but that needs a real account with its password in CI and Bluesky's servers up on every run, which breaks the no-real-server rule above.
-- Pages that need a signed-in player are only checked for sending signed-out visitors to sign in. Online play, sending invites, and the contents of My games and the profile page are not tested yet (see `e2e/README.md`; ADR 0018 proposes faking the signed-in account for them).
+- Pages that need a signed-in player use a faked account (ADR 0018), which covers My games and the profile pictures. Online play and sending invites are not tested yet (see `e2e/README.md`).
 - Reading the board relies on chessground internals that are not a public API: the `cgKey` on each element, redrawing on the next animation frame, and hiding unused highlight squares with `display: none`. A chessground upgrade may break `e2e/board.js`.
 - Firefox, Safari and the production build are not tested.
 - One retry in CI can hide a flaky test; the report still marks such tests as flaky.

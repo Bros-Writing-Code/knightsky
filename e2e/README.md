@@ -8,14 +8,13 @@ that leave the dev server are refused, or answered by the test.
 | File | What it covers |
 | :--- | :--- |
 | `demo.spec.js` | The Chessground demo in Player vs Player: special moves, endings, resign, the game-over panel, promotion, flip and settings |
-| `play-bot.spec.js` | The game against the computer on the Play page |
+| `play-bot.spec.js` | The game against the computer on the Play screen |
 | `signed-out.spec.js` | The sign-in form, and pages that send signed-out visitors to sign in |
 | `invite.spec.js` | Opening an invitation link while signed out |
 | `my-games.spec.js` | My games while signed in: the profile picture, the live and correspondence lists, and loading problems |
 | `profile.spec.js` | The Profile page's pictures while signed in |
 | `board.js` | Helpers for reading and moving pieces on the board |
 | `signedIn.js` | The faked signed-in account (see below) |
-
 
 ## The faked signed-in account
 
@@ -29,10 +28,7 @@ app runs as it does for a real player.
 The fake server only answers reads, so it can't test anything that writes a record. It works only
 with the dev server, which serves `auth.js` as a file of its own.
 
-# E2E tests: not covered yet
-
-What the browser tests in this folder don't check yet, and why. Run them with
-`npm run test:e2e`; the decision to use Playwright is [ADR 0011](../docs/adr/0011-playwright-e2e-tests.md).
+## Not covered yet
 
 ### Needs a fake server that accepts writes
 
@@ -41,8 +37,8 @@ What the browser tests in this folder don't check yet, and why. Run them with
 - **Accepting an invitation:** signing in from the invitation page and landing in the game.
 - **Online play** (`/play.html`, the "Online" items of the
   [Play screen checklist](../docs/specs/play-screen.md)): the game list, moves reaching the
-  opponent, premoves on the opponent's turn, Offer draw and Accept draw, Resign, and no Undo, Hint,
-  Custom Elo or New game.
+  opponent, premoves on the opponent's turn, Offer draw and Accept draw, Resign, ending a game on
+  time (#178), and no Undo, Hint, Custom Elo or New game.
 
 ### Can be done with the current setup
 

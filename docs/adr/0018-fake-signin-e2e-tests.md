@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-08
-- **Deciders:** <!-- who agreed -->
+- **Deciders:** Welo
 - **Related:** [ADR 0011](0011-playwright-e2e-tests.md) (Playwright e2e tests), [ADR 0007](0007-atproto-oauth-sign-in.md) (OAuth sign-in), [ADR 0014](0014-login-and-home-entry.md), #235, #237, [e2e/README.md](../../e2e/README.md)
 
 ## Context

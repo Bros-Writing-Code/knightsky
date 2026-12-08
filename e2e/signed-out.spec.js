@@ -1,8 +1,8 @@
 // @ts-check
 // What a visitor without an account sees: the sign-in form and its errors, and every page that
-// needs a session sending them back to sign in. None of these tests signs in, and none reaches a
-// real server: requests that leave 127.0.0.1 are refused, and the one the sign-in error needs is
-// answered here.
+// needs a session (My games and Profile, see ADR 0014) sending them back to sign in. None of
+// these tests signs in, and none reaches a real server: requests that leave 127.0.0.1 are
+// refused, and the one the sign-in error needs is answered here.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
@@ -88,7 +88,7 @@ test.describe('signed out: the sign-in page', () => {
 
 test.describe('signed out: pages that need an account', () => {
   for (const [name, path] of [
-    ['the home page', '/home.html'],
+    ['My games', '/knightsky/my-games.html'],
     ['the profile page', '/knightsky/profile.html'],
   ]) {
     test(`${name} sends the visitor to sign in`, async ({ page }) => {
@@ -114,25 +114,6 @@ test.describe('signed out: pages that need an account', () => {
     await expect(page.locator('#game-status')).toHaveText('Sign in to play online.');
 
     await page.getByRole('link', { name: 'Sign in to play online' }).click();
-
-    await expect(page).toHaveURL('/');
-    await expectSignInForm(page);
-  });
-
-  test('challenging a player from My games asks the visitor to sign in', async ({ page }) => {
-    // Steps: open My games as someone who isn't signed in, press "Challenge a player", then
-    // press the "Sign in" link in the window that opens.
-    // Expect: the window says "Sign in with your handle to challenge a player." instead of
-    // showing the challenge form, and its "Sign in" link goes to the sign-in page.
-    await page.goto('/knightsky/my-games.html');
-
-    await page.getByRole('button', { name: 'Challenge a player' }).click();
-
-    const dialog = page.getByRole('dialog', { name: 'Challenge a player' });
-    await expect(dialog).toContainText('Sign in with your handle to challenge a player.');
-    await expect(dialog.getByRole('textbox')).toHaveCount(0);
-
-    await dialog.getByRole('link', { name: 'Sign in' }).click();
 
     await expect(page).toHaveURL('/');
     await expectSignInForm(page);

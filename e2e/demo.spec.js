@@ -97,6 +97,9 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('local 1v1: board and clocks', () => {
   test('a new game shows the starting position and stopped clocks', async ({ page }) => {
+    // Steps: open the demo and wait a second and a half without moving.
+    // Expect: every piece is on its starting square with White at the bottom, and both clocks still
+    // show 10:00, because no clock runs before White's first move.
     await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-white/);
     expect(await boardPieces(page)).toEqual(START_PIECES);
 
@@ -105,6 +108,9 @@ test.describe('local 1v1: board and clocks', () => {
   });
 
   test('selecting a piece shows its legal squares and dragging plays a move', async ({ page }) => {
+    // Steps: pick up the g1 knight, then drag the e2 pawn to e4.
+    // Expect: the knight's two legal squares, f3 and h3, are marked, and the drag plays 1. e4, so
+    // the pawn is on e4 and it is Black's move.
     await clickSquare(page, 'g1');
     expect(await markedSquares(page, 'move-dest')).toEqual(['f3', 'h3']);
 
@@ -115,6 +121,10 @@ test.describe('local 1v1: board and clocks', () => {
   });
 
   test('neither side can move out of turn', async ({ page }) => {
+    // Steps: try to move a black pawn before White has moved, then play 1. e4; then try a second
+    // white move, d2-d4, and play 1... e5.
+    // Expect: neither out-of-turn move happens: the black e-pawn stays on e7 until Black's turn,
+    // and White's d-pawn stays on d2.
     // Black tries to move first; then White moves normally.
     await clickSquares(page, 'e7e5');
     await clickMove(page, 'e2e4');
@@ -129,6 +139,8 @@ test.describe('local 1v1: board and clocks', () => {
   });
 
   test('an illegal move is rejected and the piece snaps back', async ({ page }) => {
+    // Steps: drag the e2 pawn three squares, to e5.
+    // Expect: the pawn goes back to e2, nothing is played, and it is still White's move.
     await dragPiece(page, 'e2', 'e5');
 
     await expect(page.locator('#status')).toHaveText('White to move');
@@ -138,6 +150,8 @@ test.describe('local 1v1: board and clocks', () => {
   });
 
   test("White's first move starts Black's clock only", async ({ page }) => {
+    // Steps: play 1. e4 and wait about a second.
+    // Expect: Black's clock starts counting down (9:59), while White's stays at 10:00.
     await clickMove(page, 'e2e4');
 
     await expect(page.locator('#black-clock')).toHaveText('9:59', { timeout: 3000 });
@@ -147,6 +161,9 @@ test.describe('local 1v1: board and clocks', () => {
 
 test.describe('local 1v1: special moves', () => {
   test('castling moves the rook too', async ({ page }) => {
+    // Steps: play 1. e4 e5 2. Nf3 Nf6 3. Bc4 Bc5 4. O-O, castling by moving the king two squares.
+    // Expect: the king lands on g1 and the rook jumps from h1 to f1, so the board shows a real
+    // castle, not just a king move.
     await playMoves(page, ['e2e4', 'e7e5', 'g1f3', 'g8f6', 'f1c4', 'f8c5', 'e1g1']);
 
     await expect
@@ -158,6 +175,9 @@ test.describe('local 1v1: special moves', () => {
   });
 
   test('en passant removes the captured pawn', async ({ page }) => {
+    // Steps: play 1. e4 a6 2. e5 d5 3. exd6, taking the d-pawn en passant.
+    // Expect: the white pawn lands on d6 and the black pawn on d5 disappears, even though the
+    // capturing pawn never landed on its square.
     await playMoves(page, ['e2e4', 'a7a6', 'e4e5', 'd7d5', 'e5d6']);
 
     await expect
@@ -169,6 +189,9 @@ test.describe('local 1v1: special moves', () => {
   });
 
   test('check is shown in the status line and on the king', async ({ page }) => {
+    // Steps: play 1. e4 e5 2. Qh5 Nc6 3. Qxf7+.
+    // Expect: the status line says "Black to move, in check" and Black's king square, e8, is
+    // highlighted.
     await playMoves(page, ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'h5f7']);
 
     await expect(page.locator('#status')).toHaveText('Black to move, in check');
@@ -178,6 +201,9 @@ test.describe('local 1v1: special moves', () => {
 
 test.describe('local 1v1: game endings', () => {
   test("Fool's Mate ends the game in checkmate and freezes it", async ({ page }) => {
+    // Steps: play Fool's Mate, 1. f3 e5 2. g4 Qh4#, then close the game-over panel.
+    // Expect: the status line says "Checkmate. Black wins.", the clocks stop, and no piece of
+    // either colour can be picked up.
     await playMoves(page, FOOLS_MATE);
 
     await expect(page.locator('#status')).toHaveText('Checkmate. Black wins.');
@@ -186,12 +212,19 @@ test.describe('local 1v1: game endings', () => {
   });
 
   test('threefold repetition is a draw', async ({ page }) => {
+    // Steps: both sides move a knight out and back twice: 1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1
+    // Ng8.
+    // Expect: the starting position has now come up three times, so the status line says "Draw by
+    // threefold repetition."
     await playMoves(page, ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1', 'f6g8']);
 
     await expect(page.locator('#status')).toHaveText('Draw by threefold repetition.');
   });
 
   test('New Game resets the board, clocks and status after a game ends', async ({ page }) => {
+    // Steps: play Fool's Mate, close the game-over panel, press Start New Game, then play 1. e4.
+    // Expect: the board, the clocks (10:00) and the status line ("White to move") go back to the
+    // start, and the new game takes moves.
     await playMoves(page, FOOLS_MATE);
     await expect(page.locator('#status')).toHaveText('Checkmate. Black wins.');
     await closeGameOver(page);
@@ -209,6 +242,10 @@ test.describe('local 1v1: resign', () => {
   test('Resign needs a second click, then the side to move loses and the game freezes', async ({
     page,
   }) => {
+    // Steps: play 1. e4, press Resign once, then press it again.
+    // Expect: the first click only asks "Confirm resign?" and the game goes on; the second makes
+    // Black, the side to move, lose: "White wins by resignation.", the clocks stop, and no piece
+    // can be picked up.
     await clickMove(page, 'e2e4');
 
     // One click only asks: a misclick must not end the game.
@@ -225,6 +262,10 @@ test.describe('local 1v1: resign', () => {
   });
 
   test('an unconfirmed Resign goes back after 3 seconds', async ({ page }) => {
+    // Steps: play 1. e4, press Resign once, wait for the button to go back, then press it once
+    // more.
+    // Expect: after 3 seconds the button reads "Resign" again, so a late click only asks again
+    // instead of resigning, and the game goes on.
     await clickMove(page, 'e2e4');
     await resignButton(page).click();
     await expect(resignButton(page)).toHaveText('Confirm resign?');
@@ -238,6 +279,10 @@ test.describe('local 1v1: resign', () => {
   });
 
   test('playing a move cancels an unconfirmed Resign', async ({ page }) => {
+    // Steps: play 1. e4, press Resign once, then play 1... e5 within the 3 seconds, then press
+    // Resign once more.
+    // Expect: the move puts the button back to "Resign", so the next click asks again instead of
+    // resigning.
     await clickMove(page, 'e2e4');
     await resignButton(page).click();
     await expect(resignButton(page)).toHaveText('Confirm resign?');
@@ -256,6 +301,9 @@ test.describe('local 1v1: resign', () => {
 
 test.describe('local 1v1: game-over panel', () => {
   test('the panel gives the result and the reason', async ({ page }) => {
+    // Steps: play Fool's Mate.
+    // Expect: the game-over panel opens with "Black wins" as its heading and "by checkmate" below
+    // it.
     await playMoves(page, FOOLS_MATE);
 
     const panel = gameOverPanel(page);
@@ -264,6 +312,10 @@ test.describe('local 1v1: game-over panel', () => {
   });
 
   test('the page behind the panel cannot be used', async ({ page }) => {
+    // Steps: play Fool's Mate, then click where the Start New Game button is, behind the open
+    // panel.
+    // Expect: the click does nothing: the panel stays open and the game is still over, so nothing
+    // behind the panel can be pressed by accident.
     await playMoves(page, FOOLS_MATE);
     await expect(gameOverPanel(page)).toBeVisible();
 
@@ -279,6 +331,9 @@ test.describe('local 1v1: game-over panel', () => {
   });
 
   test('Rematch closes the panel and starts a new game', async ({ page }) => {
+    // Steps: play Fool's Mate, press Rematch in the panel, then play 1. e4.
+    // Expect: the panel closes and a new game starts from the starting position with full clocks,
+    // and it takes moves.
     await playMoves(page, FOOLS_MATE);
 
     await gameOverPanel(page).getByRole('button', { name: 'Rematch' }).click();
@@ -291,6 +346,11 @@ test.describe('local 1v1: game-over panel', () => {
   });
 
   test('focus stays in the panel and goes back to Resign when it closes', async ({ page }) => {
+    // Steps: play 1. e4 and resign with two clicks, then press Tab three times, Shift+Tab once, and
+    // Esc.
+    // Expect: the panel opens with focus on Rematch; Tab moves through Copy PGN and Close and wraps
+    // back to Rematch, and Shift+Tab wraps back to Close, so the keyboard never leaves the panel;
+    // Esc closes it and puts focus back on Resign.
     await clickMove(page, 'e2e4');
     await resignButton(page).click();
     await resignButton(page).click();
@@ -318,6 +378,10 @@ test.describe('local 1v1: game-over panel', () => {
 
 test.describe('local 1v1: Copy PGN', () => {
   test('Copy PGN copies the tags and the moves', async ({ page, context }) => {
+    // Steps: play Fool's Mate and press Copy PGN in the panel.
+    // Expect: the button says "Copied!", and the clipboard holds the seven standard PGN tags
+    // (Event, Site "KnightSky", today's Date, Round "-", White, Black, Result "0-1") followed by
+    // "1. f3 e5 2. g4 Qh4# 0-1".
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await playMoves(page, FOOLS_MATE);
 
@@ -359,6 +423,9 @@ test.describe('local 1v1: promotion', () => {
   test.beforeEach(({ page }) => openPromotionPicker(page));
 
   test('the picker promotes to the chosen piece', async ({ page }) => {
+    // Steps: with the picker open for the b7 pawn taking the rook on a8, choose Knight.
+    // Expect: the picker closes, a white knight (not the default queen) stands on a8, and it is
+    // Black's move.
     // A knight, not a queen, proves the choice is used rather than the default.
     await page.getByRole('button', { name: 'Knight' }).click();
 
@@ -377,6 +444,10 @@ test.describe('local 1v1: promotion', () => {
     ['a click elsewhere on the board', (/** @type {Page} */ page) => clickSquare(page, 'e4')],
   ])) {
     test(`cancelling the picker with ${how} takes the move back`, async ({ page }) => {
+      // Steps: with the picker open, cancel it (one test each for the ✕ button, Esc, and a click
+      // elsewhere on the board).
+      // Expect: the picker closes, the pawn goes back to b7, the black rook is still on a8, and it
+      // is still White's move.
       await cancel(page);
 
       await expect(page.getByRole('dialog')).toBeHidden();
@@ -398,6 +469,9 @@ test.describe('local 1v1: promotion picker layout and keys', () => {
   test('the picker drops from the promotion square: queen, knight, rook, bishop, then ✕', async ({
     page,
   }) => {
+    // Steps: with the picker open for a promotion on a8, look at where its buttons are.
+    // Expect: they form one column that starts on a8 and runs down the board, in the order queen,
+    // knight, rook, bishop, then ✕.
     const picker = page.getByRole('dialog', { name: 'Promote pawn to' });
     const boxes = [];
     for (const name of ['Queen', 'Knight', 'Rook', 'Bishop', 'Cancel']) {
@@ -429,6 +503,9 @@ test.describe('local 1v1: promotion picker layout and keys', () => {
   });
 
   test('the arrow keys move along the picker and Enter chooses', async ({ page }) => {
+    // Steps: with the picker open, press ArrowUp, ArrowDown, ArrowDown, then Enter.
+    // Expect: focus starts on the queen, ArrowUp wraps round to ✕, ArrowDown comes back to the
+    // queen and then the knight, and Enter promotes to a knight.
     const picker = page.getByRole('dialog', { name: 'Promote pawn to' });
     await expect(picker.getByRole('button', { name: 'Queen' })).toBeFocused();
 
@@ -449,6 +526,9 @@ test.describe('local 1v1: promotion picker layout and keys', () => {
 
 test.describe('vs. Stockfish', () => {
   test('the bot replies in time and the board stays usable', async ({ page }) => {
+    // Steps: choose Bot Easy, play 1. e4, wait for the bot, then play 2. d4.
+    // Expect: the bot answers within 5 seconds (it is White's move again), and the board takes the
+    // next move, so a bot reply never leaves the board stuck.
     await page.getByRole('button', { name: 'Bot Easy' }).click();
     await expect(page.locator('#status')).toHaveText('White to move');
 
@@ -463,6 +543,9 @@ test.describe('vs. Stockfish', () => {
   });
 
   test('playing Black turns the board and the bot opens as White', async ({ page }) => {
+    // Steps: choose Bot Easy and Play Black, pick up White's g1 knight, then play 1... e5.
+    // Expect: the board turns with Black at the bottom, the bot plays White's first move by itself,
+    // White's pieces can't be picked up (no squares marked), and Black's pieces can be moved.
     await page.getByRole('button', { name: 'Bot Easy' }).click();
     await page.getByRole('button', { name: 'Play Black' }).click();
 

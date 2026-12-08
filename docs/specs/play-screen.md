@@ -86,6 +86,9 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
       move; a piece dropped on an illegal square goes back.
 - [ ] `1. e4` starts the computer's clock, and mine stays at 10:00 until my next turn.
 - [ ] Castling, `1. e4 … 2. Nf3 … 3. Bc4 … 4. O-O`: the rook moves too.
+- [ ] En passant: when the computer pushes a pawn two squares next to mine (or mine is captured
+      that way), taking en passant removes the passed pawn too. As the computer picks its own
+      moves, this only comes up in some games; the premove engine check covers it every time.
 - [ ] Promotion: a column of pieces drops from the promotion square. Choosing the knight puts a
       knight there; ✕, Esc or a click elsewhere puts the pawn back and it is still my move.
 - [ ] Promotion by keyboard only: the queen has focus, the arrow keys move along the column, and
@@ -120,6 +123,16 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
       settings with no game-over panel; after a game has ended one click is enough.
 - [ ] Play Black: the board turns with Black at the bottom and the computer plays White's first
       move.
+- [ ] Checkmate: when a game ends in checkmate (e.g. losing to Max), the status says who won by
+      checkmate, the board and clocks freeze, and the game-over panel opens.
+- [ ] Threefold repetition: if the same position comes up three times (e.g. both sides moving a
+      knight out and back), the status says it is a draw by threefold repetition. It depends on the
+      computer's replies, so it may need a few tries.
+- [ ] Timeout: pick 1+0, play one move, and wait. The computer wins on time and the board freezes.
+- [ ] Background tab: play one move, switch tabs for 30 seconds, and come back. About 30 seconds
+      are gone from my clock.
+- [ ] Resign while the computer is thinking (Max): the computer wins, and its reply doesn't appear
+      on the board.
 - [ ] Max: start a game, then New game twice while the computer thinks. The new game starts from
       the starting position.
 - [ ] Look: Inter is the page font, the board is lavender, and the game-over panel and armed

@@ -1,6 +1,7 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
 import {
+  announcement,
   boardPieces,
   clickMove,
   clickSquare,
@@ -473,5 +474,223 @@ test.describe('vs. Stockfish', () => {
     await clickSquare(page, 'g1');
     expect(await markedSquares(page, 'move-dest')).toEqual([]);
     await clickMove(page, 'e7e5');
+  });
+});
+
+// The demo's Player vs Player mode lets a test play both sides, so it can reach any position.
+// The tests below use that to check features the demo shares with the Play screen
+// (src/app/board/), which can't be set up there because the computer picks its own moves.
+
+/**
+ * The glyphs and the words beside one side's name: what is seen, and what screen readers hear.
+ *
+ * @param {Page} page
+ * @param {'white' | 'black'} color
+ */
+function material(page, color) {
+  const element = page.locator(`#${color}-material`);
+  return {
+    glyphs: element.locator('[aria-hidden="true"]'),
+    words: element.locator('.visually-hidden'),
+  };
+}
+
+/**
+ * The ids of the two player rows, top to bottom.
+ *
+ * @param {Page} page
+ */
+function rowOrder(page) {
+  return page.locator('#black-row, #white-row').evaluateAll((rows) => rows.map((row) => row.id));
+}
+
+test.describe('demo: material', () => {
+  test('a captured pawn shows beside the side that took it, with the lead', async ({ page }) => {
+    // Steps: play 1. e4 d5 2. exd5, so White wins a pawn.
+    // Expect: White's row shows a black pawn and "+1", screen readers hear "Captured: pawn.
+    // Up 1." instead of the glyphs, and Black's row shows nothing.
+    await playMoves(page, ['e2e4', 'd7d5', 'e4d5']);
+
+    await expect(material(page, 'white').glyphs).toHaveText('♟ +1');
+    await expect(material(page, 'white').words).toHaveText('Captured: pawn. Up 1.');
+    await expect(material(page, 'black').glyphs).toHaveText('');
+  });
+
+  test('after an even trade both sides show their capture and neither shows a lead', async ({
+    page,
+  }) => {
+    // Steps: play 1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nxe4, so each side takes a pawn.
+    // Expect: White's row shows a black pawn and Black's a white pawn, with no "+N" on either,
+    // and screen readers hear "Captured: pawn." for each.
+    await playMoves(page, ['e2e4', 'e7e5', 'g1f3', 'g8f6', 'f3e5', 'f6e4']);
+
+    await expect(material(page, 'white').glyphs).toHaveText('♟');
+    await expect(material(page, 'black').glyphs).toHaveText('♙');
+    await expect(material(page, 'white').words).toHaveText('Captured: pawn.');
+    await expect(material(page, 'black').words).toHaveText('Captured: pawn.');
+  });
+});
+
+test.describe("demo: can't-move feedback", () => {
+  test('picking up a piece that cannot answer check blinks the king', async ({ page }) => {
+    // Steps: play 1. e4 e5 2. Qh5 Nc6 3. Qxf7+, so Black is in check, then pick up Black's a7
+    // pawn, which can't get Black out of check.
+    // Expect: Black's king square (e8) blinks, the pawn shows no moves, and screen readers hear
+    // "Can't move: your king is in check".
+    await playMoves(page, ['e2e4', 'e7e5', 'd1h5', 'b8c6', 'h5f7']);
+
+    await clickSquare(page, 'a7');
+
+    // e8 is the fifth column of the top row with White at the bottom: 50% across, 0% down.
+    await expect(page.locator('.king-alert')).toHaveAttribute('style', /left: 50%; top: 0%/);
+    expect(await markedSquares(page, 'move-dest')).toEqual([]);
+    await expect(announcement(page)).toHaveText("Can't move: your king is in check");
+  });
+
+  test('picking up a pinned piece blinks the king and says it is pinned', async ({ page }) => {
+    // Steps: play 1. e4 e5 2. d3 Bb4+ 3. Nc3 Nf6, so White's c3 knight is pinned to its king by
+    // the bishop on b4, then pick up that knight.
+    // Expect: White's king square (e1) blinks, and screen readers hear "Can't move: that piece
+    // is pinned", so the player learns why, not just that it can't move.
+    await playMoves(page, ['e2e4', 'e7e5', 'd2d3', 'f8b4', 'b1c3', 'g8f6']);
+
+    await clickSquare(page, 'c3');
+
+    // e1 is the fifth column of the bottom row: 50% across, 87.5% down.
+    await expect(page.locator('.king-alert')).toHaveAttribute('style', /left: 50%; top: 87.5%/);
+    await expect(announcement(page)).toHaveText("Can't move: that piece is pinned");
+  });
+});
+
+test.describe('demo: opening name', () => {
+  test('the Italian Game is named, and a new game clears the name', async ({ page }) => {
+    // Steps: play 1. e4 e5 2. Nf3 Nc6 3. Bc4, then press Start New Game.
+    // Expect: the page shows "C50 · Italian Game" after the moves, and nothing once the new game
+    // starts.
+    await playMoves(page, ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4']);
+
+    await expect(page.locator('#opening')).toHaveText('C50 · Italian Game');
+
+    await page.getByRole('button', { name: 'Start New Game' }).click();
+    await expect(page.locator('#opening')).toHaveText('');
+  });
+});
+
+test.describe('demo: flip', () => {
+  test('F turns the board, swaps the rows and keeps the picked-up piece', async ({ page }) => {
+    // Steps: pick up the g1 knight, then press F.
+    // Expect: Black is now at the bottom, so Black's row (name, clock, captures) moves below the
+    // board and White's above it; the knight stays picked up with its two squares marked; and
+    // screen readers hear "Board flipped, Black at the bottom".
+    await clickSquare(page, 'g1');
+    expect(await rowOrder(page)).toEqual(['black-row', 'white-row']);
+
+    await page.keyboard.press('f');
+
+    await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-black/);
+    expect(await rowOrder(page)).toEqual(['white-row', 'black-row']);
+    expect(await markedSquares(page, 'move-dest')).toEqual(['f3', 'h3']);
+    await expect(announcement(page)).toHaveText('Board flipped, Black at the bottom');
+  });
+
+  test('F flips the board behind the game-over panel and keeps the panel open', async ({
+    page,
+  }) => {
+    // Steps: play Fool's Mate so the game-over panel opens, then press F.
+    // Expect: the board turns so Black is at the bottom, and the panel stays open.
+    await playMoves(page, FOOLS_MATE);
+    await expect(gameOverPanel(page)).toBeVisible();
+
+    await page.keyboard.press('f');
+
+    await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-black/);
+    await expect(gameOverPanel(page)).toBeVisible();
+  });
+});
+
+test.describe('demo: settings', () => {
+  test('with 3+2, the clocks start at 3:00 and a move adds 2 seconds', async ({ page }) => {
+    // Steps: choose 3+2 before the first move, then play 1. e4.
+    // Expect: both clocks change to 3:00 at once, and after the move White's clock shows 3:02.
+    await page.getByLabel('Time control').selectOption('3+2');
+    expect(await readClocks(page)).toEqual({ white: '3:00', black: '3:00' });
+
+    await clickMove(page, 'e2e4');
+
+    await expect(page.locator('#white-clock')).toHaveText('3:02');
+  });
+
+  test('No clock hides both clocks', async ({ page }) => {
+    // Steps: choose "No clock" before the first move.
+    // Expect: neither clock is shown.
+    await page.getByLabel('Time control').selectOption('none');
+
+    await expect(page.locator('#white-clock')).toBeHidden();
+    await expect(page.locator('#black-clock')).toBeHidden();
+  });
+
+  test('the time control has its own label, outside the colour buttons', async ({ page }) => {
+    // Steps: open the demo.
+    // Expect: the time control dropdown is found by its own "Time control" label, and it is not
+    // part of the "Your colour" group, so screen readers don't read it as a colour choice.
+    await expect(page.getByLabel('Time control')).toBeVisible();
+    await expect(
+      page.getByRole('group', { name: 'Your colour' }).getByRole('combobox'),
+    ).toHaveCount(0);
+  });
+
+  test('the Bot Elo slider names the strength and is remembered after a reload', async ({
+    page,
+  }) => {
+    // Steps: press Bot Elo, move the slider to 2400, then reload the page.
+    // Expect: the page shows "vs Stockfish ≈2400", and after the reload the slider is still at
+    // 2400.
+    await page.getByRole('button', { name: 'Bot Elo' }).click();
+    await page.locator('#bot-elo').fill('2400');
+
+    await expect(page.locator('#opponent')).toHaveText('vs Stockfish ≈2400');
+
+    await page.reload();
+    await expect(page.locator('#bot-elo')).toHaveValue('2400');
+  });
+
+  test('the Sound button is a toggle that keeps its label', async ({ page }) => {
+    // Steps: press the Sound button.
+    // Expect: it starts pressed (sound on), reads as not pressed after the click (sound off),
+    // and its label stays "Sound" both times, so screen readers announce it as a toggle.
+    const sound = page.getByRole('button', { name: 'Sound' });
+    await expect(sound).toHaveAttribute('aria-pressed', 'true');
+
+    await sound.click();
+
+    await expect(sound).toHaveAttribute('aria-pressed', 'false');
+    await expect(sound).toHaveText('Sound');
+  });
+});
+
+test.describe('demo: entry', () => {
+  test('without signing in there is no online section, and Back to sign in works', async ({
+    page,
+  }) => {
+    // Steps: open the demo without signing in, then press "Back to sign in".
+    // Expect: there is no "Your online games" section, and the link leads to the sign-in page.
+    await expect(page.getByRole('heading', { name: 'Your online games' })).toBeHidden();
+
+    await page.getByRole('link', { name: 'Back to sign in' }).click();
+
+    await expect(page).toHaveURL('/');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  });
+
+  test('opening with ?mode=bot starts a game against Bot Easy', async ({ page }) => {
+    // Steps: open the demo with "?mode=bot" in the address, as the old guest link did.
+    // Expect: the Bot Easy button is selected and the page says "vs Bot Easy".
+    await page.goto('/chessground-demo/?mode=bot');
+
+    await expect(page.getByRole('button', { name: 'Bot Easy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('#opponent')).toHaveText('vs Bot Easy');
   });
 });

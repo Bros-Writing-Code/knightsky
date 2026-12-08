@@ -155,3 +155,13 @@ export function markedSquares(page, className) {
       .sort();
   }, className);
 }
+
+/**
+ * What the page last said to screen readers: the visually hidden live region that
+ * src/app/board/announcer.js adds to every board page.
+ *
+ * @param {Page} page
+ */
+export function announcement(page) {
+  return page.locator('p.visually-hidden[aria-live="polite"]');
+}

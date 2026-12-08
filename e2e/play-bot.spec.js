@@ -4,6 +4,7 @@
 // has its own wiring in knightsky/play.js and knightsky/botGame.js.
 import { expect, test } from '@playwright/test';
 import {
+  announcement,
   boardPieces,
   clickSquare,
   clickSquares,
@@ -105,15 +106,6 @@ async function queuePremove(page, uci) {
       return { [from]: pieces[from], [to]: pieces[to] };
     })
     .toEqual({ [from]: undefined, [to]: piece });
-}
-
-/**
- * What the page last said to screen readers: a visually hidden live region (announcer.js).
- *
- * @param {Page} page
- */
-function announcement(page) {
-  return page.locator('p.visually-hidden[aria-live="polite"]');
 }
 
 /**

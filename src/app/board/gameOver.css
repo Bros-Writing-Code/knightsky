@@ -7,7 +7,6 @@
   color: #1a1a1a; /* its own text colour, so it reads on a dark page too (#210) */
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
   text-align: center;
-  font-family: sans-serif;
 }
 
 .game-over::backdrop {
@@ -32,5 +31,6 @@
 
 .game-over-actions button {
   padding: 6px 12px;
+  font-family: inherit;
   font-size: 14px;
 }

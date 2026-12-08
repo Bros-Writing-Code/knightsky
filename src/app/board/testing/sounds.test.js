@@ -6,6 +6,7 @@ import {
   soundForMove,
   unlockOnGesture,
 } from '../sounds.js';
+import { memoryStorage } from './memoryStorage.js';
 
 const sound = (/** @type {string} */ san, gameOver = false) => soundForMove({ san, gameOver });
 
@@ -60,10 +61,6 @@ describe('createSoundPlayer', () => {
       resume: vi.fn(),
     };
   };
-  const memory = () => {
-    const values = new Map();
-    return { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
-  };
 
   it('plays a tone, two for sounds that rise', () => {
     const context = fakeContext();
@@ -95,7 +92,7 @@ describe('createSoundPlayer', () => {
 
   it('stays silent when muted, and remembers mute', () => {
     const context = fakeContext();
-    const storage = memory();
+    const storage = memoryStorage();
     createSoundPlayer({ storage, createContext: () => context }).setMuted(true);
     const player = createSoundPlayer({ storage, createContext: () => context });
     expect(player.isMuted()).toBe(true);

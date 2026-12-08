@@ -5,6 +5,7 @@ import {
   WEST,
   findKing,
   fromSquare,
+  isValidSquare,
   onBoard,
   pieceAt,
   colOf,
@@ -28,15 +29,7 @@ function boardOf(state) {
 
 // Validate coordinates before converting; invalid values could map to another valid square.
 function indexOf(square) {
-  if (
-    !square ||
-    !Number.isInteger(square.row) ||
-    !Number.isInteger(square.col) ||
-    square.row < 0 ||
-    square.row > 7 ||
-    square.col < 0 ||
-    square.col > 7
-  ) {
+  if (!isValidSquare(square)) {
     return -1;
   }
   return fromSquare(square);

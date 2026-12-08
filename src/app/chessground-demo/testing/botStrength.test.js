@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ELO_RANGE } from '../../../bot/stockfish.js';
+import { memoryStorage } from '../../board/testing/memoryStorage.js';
 import {
   DEFAULT_ELO,
   botLevel,
@@ -33,13 +34,8 @@ describe('clampElo', () => {
 });
 
 describe('loadElo and saveElo', () => {
-  const memory = () => {
-    const values = new Map();
-    return { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
-  };
-
   it('remembers the last choice', () => {
-    const storage = memory();
+    const storage = memoryStorage();
     expect(loadElo(storage)).toBe(DEFAULT_ELO);
     saveElo(storage, 2220);
     expect(loadElo(storage)).toBe(2220);

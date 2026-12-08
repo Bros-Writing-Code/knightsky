@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import {
   START_FEN,
   appendMove,
-  applyMove,
   createGame,
   fromSAN,
   GameStatetoFEN,
@@ -12,16 +11,7 @@ import {
   replayPGN,
   toSAN,
 } from '../index.js';
-
-/** Apply moves that must all be legal; fails the test otherwise. */
-function play(state, ...ucis) {
-  for (const uci of ucis) {
-    const result = applyMove(state, uci);
-    expect(result, `${uci}: ${result.error}`).toMatchObject({ ok: true });
-    state = result.value;
-  }
-  return state;
-}
+import { play } from './testHelpers.js';
 
 /** First three FEN fields (board, side to move, castling). */
 const corePosition = (fen) => fen.split(' ').slice(0, 3).join(' ');

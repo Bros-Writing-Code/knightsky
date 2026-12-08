@@ -10,8 +10,9 @@ for `src/atproto/auth.js` from the dev server with a fake), a fake PDS that keep
 memory, and a faked Jetstream websocket (`page.routeWebSocket`). Building that once would cover
 everything in this section.
 
-- **My games:** it sends signed-out visitors to sign in (ADR 0014), and its game lists are still
-  sample data. Worth testing once it shows real games.
+- **My games:** signed-out visitors are sent to sign in (ADR 0014), and that is tested. Since #235
+  it lists the player's real online games, so loading, error recovery and pagination need a
+  signed-in player and a fake PDS.
 - **Invites (#224, #225):** sending an invite, Copy invite link, Cancel invite with two clicks, the
   invite leaving the list in other tabs, and opening a cancelled invite's link.
 - **Accepting an invitation:** signing in from the invitation page and landing in the game.

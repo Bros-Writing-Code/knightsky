@@ -31,7 +31,12 @@ export function onlineGameView(view) {
     messages.push(`Your move was not sent: ${view.error.message}.`);
   }
   if (view.drawOffered) {
-    messages.push('Your opponent offers a draw. Moving declines it.');
+    // The next move by either side ends the offer: mine declines it, theirs withdraws it (#116).
+    messages.push(
+      view.phase === 'myTurn'
+        ? 'Your opponent offers a draw. Accept it, or move to decline.'
+        : 'Your opponent offers a draw. You can accept it until they move.',
+    );
   }
   return {
     game,

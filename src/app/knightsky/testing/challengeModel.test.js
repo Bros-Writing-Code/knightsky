@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { TIME_CONTROLS, timeControl } from '../../chessground-demo/timeControl.js';
 import {
-  MAX_INCREMENT,
-  MAX_MINUTES,
   challengeTerms,
   defaultForm,
   firstName,
-  incrementSummary,
-  liveControl,
   matchingPlayers,
   normalizeHandle,
   opponentOptions,
@@ -18,49 +15,38 @@ import {
 /** @param {Partial<ReturnType<typeof defaultForm>>} changes */
 const form = (changes = {}) => ({ ...defaultForm(), ...changes });
 
-describe('liveControl', () => {
-  it('uses the preset time and its default increment', () => {
-    expect(liveControl(form())).toEqual({ ok: true, minutes: 5, increment: 3 });
-    expect(liveControl(form({ preset: 'bullet' }))).toEqual({ ok: true, minutes: 1, increment: 1 });
-  });
-
-  it('uses the typed minutes for Custom, and a changed increment over the default', () => {
-    expect(liveControl(form({ preset: 'custom', customMinutes: '20', increment: '10' }))).toEqual({
-      ok: true,
-      minutes: 20,
-      increment: 10,
-    });
-    expect(liveControl(form({ increment: '0' }))).toEqual({ ok: true, minutes: 5, increment: 0 });
+describe('challengeTerms', () => {
+  it('defaults to the bot page’s time control', () => {
+    expect(defaultForm()).toEqual({ color: 'random', timeControl: timeControl(undefined).id });
+    expect(defaultForm().timeControl).toBe('10+0');
   });
 
   it.each([
-    ['0', null],
-    [String(MAX_MINUTES + 1), null],
-    ['2.5', null],
-    ['', null],
-    ['10', '-1'],
-    ['10', String(MAX_INCREMENT + 1)],
-    ['10', ''],
-    ['10', 'abc'],
-  ])('refuses minutes %j with increment %j', (customMinutes, increment) => {
-    const result = liveControl(form({ preset: 'custom', customMinutes, increment }));
-    expect(result.ok).toBe(false);
-  });
-});
-
-describe('challengeTerms', () => {
-  it('sends a live game with its clock in milliseconds', () => {
-    expect(challengeTerms(form({ color: 'white' }))).toEqual({
+    ['1+0', 60000, 0],
+    ['3+0', 180000, 0],
+    ['3+2', 180000, 2000],
+    ['5+0', 300000, 0],
+    ['10+0', 600000, 0],
+    ['15+10', 900000, 10000],
+  ])('sends %s in milliseconds', (id, initialMs, incrementMs) => {
+    expect(challengeTerms(form({ color: 'white', timeControl: id }))).toEqual({
       ok: true,
       color: 'white',
-      clock: { initialMs: 300_000, incrementMs: 3000 },
+      clock: { initialMs, incrementMs },
     });
   });
 
-  it('sends a correspondence game without a clock', () => {
-    expect(challengeTerms(form({ color: 'black', pace: 'correspondence' }))).toEqual({
+  it('omits the clock for No clock, so Infinity never enters a record', () => {
+    expect(challengeTerms(form({ color: 'black', timeControl: 'none' }))).toEqual({
       ok: true,
       color: 'black',
+    });
+  });
+
+  it('refuses an unknown control instead of silently sending different terms', () => {
+    expect(challengeTerms(form({ timeControl: 'invalid' }))).toEqual({
+      ok: false,
+      error: 'Choose a time control.',
     });
   });
 
@@ -68,26 +54,11 @@ describe('challengeTerms', () => {
     expect(challengeTerms(form(), () => 0.2)).toMatchObject({ color: 'white' });
     expect(challengeTerms(form(), () => 0.7)).toMatchObject({ color: 'black' });
   });
-
-  it('passes on an invalid time control, but ignores it for correspondence', () => {
-    const bad = { preset: 'custom', customMinutes: '0' };
-    expect(challengeTerms(form(bad)).ok).toBe(false);
-    expect(challengeTerms(form({ ...bad, pace: 'correspondence' })).ok).toBe(true);
-  });
 });
 
 describe('labels', () => {
-  it('describes the time control', () => {
-    expect(paceLabel(form())).toBe('Blitz · 5 min + 3 sec');
-    expect(paceLabel(form({ preset: 'custom', customMinutes: '15', increment: '0' }))).toBe(
-      '15 min',
-    );
-    expect(paceLabel(form({ pace: 'correspondence' }))).toBe('No time limit');
-  });
-
-  it('describes the increment', () => {
-    expect(incrementSummary(3)).toBe('+3 sec added after each move');
-    expect(incrementSummary(0)).toBe('No increment');
+  it.each(TIME_CONTROLS)('uses the shared label for $id', ({ id, label }) => {
+    expect(paceLabel(form({ timeControl: id }))).toBe(label);
   });
 
   it('takes the first name', () => {
@@ -125,15 +96,7 @@ describe('opponents', () => {
 describe('updateForm', () => {
   it('sets a field from its input', () => {
     expect(updateForm(form(), 'color', 'black').color).toBe('black');
-    expect(updateForm(form(), 'customMinutes', '30').customMinutes).toBe('30');
-  });
-
-  it('resets a changed increment when the preset changes', () => {
-    const changed = updateForm(form(), 'increment', '10');
-    expect(updateForm(changed, 'preset', 'rapid')).toMatchObject({
-      preset: 'rapid',
-      increment: null,
-    });
+    expect(updateForm(form(), 'timeControl', '3+2').timeControl).toBe('3+2');
   });
 
   it('ignores inputs the form does not hold', () => {

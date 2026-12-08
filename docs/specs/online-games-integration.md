@@ -80,7 +80,7 @@ The `OnlineGame` view:
 
 The writers are done: `createInvite`, `cancelInvite`, `acceptInvite`, `updateGame`, `reject`, `postMove`, `offerDraw`, `acceptDraw` and `resign` in `src/atproto/records.js` (see its [README](../../src/atproto/README.md#writing-records)). `respondToOpponent()` in `src/atproto/respond.js` is the only referee.
 
-- **Invites (#68, #115):** after `createInvite` or `acceptInvite`, call `online.add(uri)` with my new record's URI. The game appears with `phase: 'waiting'` until the opponent accepts.
+- **Invites (#68, #115, #181):** after `createInvite` or `acceptInvite`, call `online.add(uri)` with my new record's URI. The game appears with `phase: 'waiting'` until the opponent accepts. The challenge modal reuses `TIME_CONTROLS` from the bot page (default 10+0). It passes the chosen initial time and increment in milliseconds to `sendInvite`; No clock omits `clock`. The acceptance page shows these terms before accepting, and the writer copies them with the full initial time remaining. Records without `clock` stay untimed.
 - **Cancelling an invite (#225):** `online.cancelInvite()` deletes my record and drops the game; `get(gameId).canCancel` says when to show the button. The writer first reads the opponent's repo and fails with `AlreadyAccepted` if they have accepted.
 - **Draws (#116):** `online.offerDraw()` and `online.acceptDraw()`; `get(gameId).drawOffered` says when to show "Accept draw". The Play screen's online games (`src/app/knightsky/onlinePage.js`) use one button for both: Offer draw, Draw offered while mine stands (the opponent's next move ends it), and Accept draw when theirs stands.
 - **Game end (#118):** when the opponent's record ends the game, the store writes the end to my record too.
@@ -100,4 +100,17 @@ The writers are done: `createInvite`, `cancelInvite`, `acceptInvite`, `updateGam
 - If the opponent accepts an invite between the check and the delete of `cancelInvite`, they keep a game with no opponent record.
 - If the opponent's server can't be reached, cancelling an invite fails with the reason and can be tried again.
 - If the inviter's server can't be reached when Accept is clicked, the invite page can't tell that the invite was cancelled and accepts it anyway. Otherwise a game already accepted couldn't be opened.
-- Until #181, the invite UI has no time control, so online games are untimed unless the invite is written with a `clock`.
+
+## Invite time control implementation (#181)
+
+Use the existing invite writer, acceptance page and online clock (ADR 0016). Replace the
+challenge modal's separate presets and custom inputs with the bot page's seven shared choices.
+Keep `sendInvite(opponentDid, color, clock?)` unchanged for My games and Rematch callers.
+Capture the confirmation label at submission so it describes the record actually sent.
+
+Verify every preset's millisecond conversion and record initialization, acceptance terms,
+both players' move increments, and untimed compatibility. The modal uses a labelled native
+select for keyboard and screen-reader access; no new dependency or clock timer is needed.
+Manually check with two accounts: send 3+2, inspect its terms before accepting, play moves
+on both sides, reload, then repeat with No clock. The My games list connection (#235) and
+Rematch (#241) are separate work; their interfaces remain unchanged.

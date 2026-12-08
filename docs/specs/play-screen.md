@@ -15,7 +15,7 @@ come over by reusing its modules, not by copying them.
 | Against the computer | Online |
 | :--- | :--- |
 | Difficulty: Easy, Medium, Hard, Max, or Custom Elo (about 1320 to 3190) | The list of my online games; choosing one shows it. An invite not accepted yet shows a **Copy invite link** button, so its link can be shared again (#224), and my own also shows **Cancel invite**, two clicks (#225) |
-| Time control: 1+0 up to 15+10, or No clock | The game's time control from its records, with both clocks ticking (#65); untimed games show "Correspondence · no time limit". Choosing it in the invite is #181 |
+| Time control: 1+0 up to 15+10, or No clock | The game's time control from its records, with both clocks ticking (#65); untimed games show "Correspondence · no time limit". Invites use the same seven choices as the bot page (#181) |
 | Play White or Black | My colour comes from the game |
 | Undo (my move and the reply, with both clocks), Hint | Not online by design: records only grow, and a hint would be cheating |
 | Premoves, several in a row (#139) | Premoves, several in a row, on the opponent's turn (#139) |
@@ -144,6 +144,9 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
       `Board flipped, Black at the bottom`.
 - [ ] Online (`/play.html`, signed in): **Your online games** lists my games with the opponent's
       handle and whose move it is; choosing one shows it.
+- [ ] Invites: choose 3+2 in Challenge a player; the recipient sees 3 minutes + 2 seconds
+      per move before accepting. Both clocks start at 3:00 and add 2 seconds after each
+      player's move. No clock and old records without a clock remain untimed (#181).
 - [ ] Online: a move appears at once and in the opponent's browser within a few seconds.
 - [ ] Online: on the opponent's turn I can queue premoves, which play after their move (needs two
       accounts).
@@ -159,4 +162,3 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
 
 - QoL in online games: game-over panel, Rematch, sounds for the opponent's moves (#179). This is
   the online half of #210.
-- Time control in invites (#181).

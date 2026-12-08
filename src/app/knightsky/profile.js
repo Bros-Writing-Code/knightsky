@@ -4,6 +4,7 @@
 import { createDidResolver, extractPdsUrl } from '@atproto-labs/did-resolver';
 import { getProfile, initAuth, onSessionDeleted, signOut } from '../../atproto/auth.js';
 import { createPdsReader, callXrpc, GAME } from '../../atproto/pds.js';
+import { showAvatar } from './avatar.js';
 import { mountLeaderboard } from './leaderboard.js';
 import { finishedGames, gameStats, inspectGame, startedAt, exportPGN } from './profileModel.js';
 
@@ -43,23 +44,6 @@ function download(name, content, type) {
 }
 
 /**
- * Shows a name initial until an HTTPS avatar image loads successfully.
- * @param {HTMLElement} node Avatar container.
- * @param {string} name
- * @param {string} [url]
- */
-function avatar(node, name, url) {
-  node.textContent = name.charAt(0).toUpperCase() || '?';
-  if (!url || !/^https:\/\//i.test(url)) {
-    return;
-  }
-  const img = document.createElement('img');
-  img.alt = '';
-  img.addEventListener('load', () => node.replaceChildren(img));
-  img.src = url;
-}
-
-/**
  * Loads public Bluesky identity details. The DID remains usable if the lookup fails.
  * @param {string} did Signed-in account DID.
  */
@@ -75,9 +59,9 @@ async function loadIdentity(did) {
     el('name').textContent = player;
     el('handle').textContent = `@${profile.handle}`;
     el('bio').textContent = profile.description || 'No bio yet.';
-    for (const id of ['avatar', 'nav-avatar']) {
-      avatar(el(id), player, profile.avatar);
-    }
+    showAvatar(el('avatar'), player, profile.avatar);
+    // The top-right logo uses the handle, as on My games.
+    showAvatar(el('nav-avatar'), profile.handle, profile.avatar);
     if (profile.banner && /^https:\/\//i.test(profile.banner)) {
       el('banner').style.backgroundImage = `url(${JSON.stringify(profile.banner)})`;
       el('banner').classList.add('has-image');

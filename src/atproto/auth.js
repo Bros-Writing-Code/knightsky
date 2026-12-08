@@ -107,7 +107,8 @@ export async function signIn(handle) {
  * this asks Bluesky's public AppView, which needs no login.
  *
  * @param {string} did a DID, or a handle such as "alice.bsky.social"
- * @returns {Promise<{ did: string, handle: string, displayName?: string }>}
+ * @returns {Promise<{ did: string, handle: string, displayName?: string, avatar?: string }>}
+ *   `avatar` is the URL of their picture.
  */
 export async function getProfile(did) {
   const url = `https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(did)}`;

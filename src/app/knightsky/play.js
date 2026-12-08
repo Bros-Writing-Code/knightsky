@@ -1,3 +1,4 @@
+import { initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { opposite } from '../../shared/colors.js';
@@ -26,6 +27,7 @@ import {
   saveTimeControl,
   timeControl,
 } from '../chessground-demo/timeControl.js';
+import { loadAvatar } from './avatar.js';
 import { createBoard } from './board.js';
 import { createBotGame } from './botGame.js';
 import { renderMoveList } from './moveList.js';
@@ -357,7 +359,26 @@ function setUpChoices() {
   el('bot-level').addEventListener('change', showElo);
   showElo();
 }
+/** Restore the header avatar without requiring authentication for computer games. */
+async function loadBotHeaderAvatar() {
+  const avatar = el('nav-avatar');
+  try {
+    const session = await initAuth();
+    if (session && avatar) {
+      onSessionDeleted((sub) => {
+        if (sub === session.sub) {
+          avatar.textContent = '?';
+        }
+      });
+      await loadAvatar(avatar, session.sub);
+    }
+  } catch (error) {
+    console.warn('Could not restore the header avatar', error);
+  }
+}
+
 if (isBot) {
+  void loadBotHeaderAvatar();
   el('opponent-avatar-placeholder').hidden = true;
   el('bot-avatar').hidden = false;
   el('bot-setup').hidden = false;
@@ -414,5 +435,12 @@ if (isBot) {
   setInterval(() => controller.tick(), 100);
 } else {
   ground.set({ premovable: { enabled: true } });
-  onlinePage = mountOnlinePage({ ground, dialog, premoves, resignConfirm, announcer });
+  onlinePage = mountOnlinePage({
+    ground,
+    dialog,
+    premoves,
+    resignConfirm,
+    announcer,
+    headerAvatar: el('nav-avatar'),
+  });
 }

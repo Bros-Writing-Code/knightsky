@@ -6,7 +6,7 @@
 
 KnightSky is a decentralized chess application built on the AT Protocol. It pairs familiar chess gameplay with decentralized identity and data ownership. Try the live demo at [knightsky.app](https://knightsky.app/).
 
-The project brings together a browser-based chess interface, a pure chess engine, and AT Protocol integration. The UI provides an interactive Chessground board, clocks, legal-move feedback, and local play against a Stockfish bot. The engine validates moves and implements core chess rules, while the AT Protocol layer provides OAuth sign-in and defines the Lexicon schemas for decentralized game data. Automated CI checks test, lint, format, build, and deploy the application.
+The project brings together a browser-based chess interface, a pure chess engine, and AT Protocol integration. The UI provides an interactive Chessground board, clocks, legal-move feedback, and local play against a Stockfish bot. The engine validates moves and implements core chess rules, while the AT Protocol layer provides OAuth sign-in and defines the Lexicon schemas for decentralized game data. Automated CI checks test (unit and browser), lint, format, type-check, build, and deploy the application.
 
 ## Quick Start
 
@@ -14,12 +14,15 @@ Requires Node.js 24 or newer and npm.
 
 ```sh
 npm install            # Install dependencies
-npm test               # Run the test suite
+npm test               # Run the unit tests
+npm run test:e2e       # Run the browser tests (first run: npx playwright install chromium)
 npm run build          # Create a production build
 npm run dev            # Start the local development server
 ```
 
 Vite prints the local URL when the server is ready (normally `http://127.0.0.1:5173/`).
+
+If the page won't load, run `npm run dev -- --host 127.0.0.1` and open `http://127.0.0.1:5173/`.
 
 ## Repository Map
 
@@ -29,6 +32,7 @@ Vite prints the local URL when the server is ready (normally `http://127.0.0.1:5
 | `src/app/` | Browser UI, including the Chessground demo, game adapter, and clock. |
 | `src/atproto/` | AT Protocol OAuth integration and Lexicon definitions for game data. |
 | `src/bot/` | Browser-hosted Stockfish opponent adapter and its bundled engine assets. |
+| `e2e/` | Playwright browser tests for the demo, and helpers for clicking the board. |
 | `docs/adr/` | Architecture Decision Records explaining key technical choices. |
 | `docs/specs/` | Feature specifications and acceptance details. |
 

@@ -5,6 +5,7 @@ import { createConfirmButton } from '../board/confirmButton.js';
 import { resultToken } from '../board/gameOver.js';
 import { soundForMove } from '../board/sounds.js';
 import { createOnlineGames } from '../online/onlineGames.js';
+import { loadAvatar } from './avatar.js';
 import { renderMoveList } from './moveList.js';
 import { clockText, onlineGameView, timeControlText } from './onlineGameView.js';
 
@@ -16,8 +17,18 @@ const NO_TIME_LIMIT = 'Correspondence · no time limit';
 const HEADLINES = { win: 'You won', loss: 'You lost', draw: 'Draw' };
 
 class OnlinePage {
-  constructor({ ground, dialog, premoves, resignConfirm, announcer, sounds, gameOver }) {
+  constructor({
+    ground,
+    dialog,
+    premoves,
+    resignConfirm,
+    announcer,
+    sounds,
+    gameOver,
+    headerAvatar,
+  }) {
     this.ground = ground;
+    this.headerAvatar = headerAvatar;
     this.dialog = dialog;
     /** The page's move sounds (#149, #179), for my moves and the opponent's. */
     this.sounds = sounds;
@@ -698,6 +709,9 @@ class OnlinePage {
       }
       this.session = restored;
       this.nameOf(restored.sub); // so my name, not my DID, is ready for Copy PGN (#179)
+      if (this.headerAvatar) {
+        void loadAvatar(this.headerAvatar, restored.sub);
+      }
       this.store = createOnlineGames({
         myDid: restored.sub,
         writer: createRecordWriter(restored),
@@ -728,6 +742,9 @@ class OnlinePage {
       return;
     }
     this.stop();
+    if (this.headerAvatar) {
+      this.headerAvatar.textContent = '?';
+    }
     el('online-games-list').replaceChildren();
     el('online-connection').textContent = '';
     el('online-message').textContent = 'Your session ended. Please sign in again.';

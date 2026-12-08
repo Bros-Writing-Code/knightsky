@@ -1,4 +1,4 @@
-@import './fonts.css';
+@import './siteHeader.css';
 
 :root {
   --play-page-bg: #0f0b1a;
@@ -36,40 +36,6 @@ a {
 }
 button {
   font: inherit;
-}
-.site-header {
-  border-bottom: 1px solid var(--play-divider);
-}
-.navigation {
-  max-width: 1280px;
-  margin: auto;
-  padding: 14px 32px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.navigation a:not(.brand) {
-  padding: 10px 14px;
-  border-radius: 8px;
-  color: var(--play-text-secondary);
-  font-size: 15px;
-}
-.navigation .nav-active {
-  background: var(--play-surface-raised);
-  color: var(--play-text) !important;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-right: 16px;
-  font-family: 'Space Grotesk', system-ui, sans-serif;
-  font-size: 20px;
-  font-weight: 700;
-}
-.brand svg {
-  color: var(--play-accent);
 }
 .play-layout {
   max-width: 1280px;
@@ -369,9 +335,6 @@ button {
   outline-offset: 3px;
 }
 @media (max-width: 760px) {
-  .navigation {
-    padding: 14px 16px;
-  }
   .play-layout {
     padding: 20px 16px;
     gap: 20px;

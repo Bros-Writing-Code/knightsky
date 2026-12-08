@@ -96,8 +96,7 @@ span.field-label {
   display: flex;
 }
 
-.challenge input[type='text'],
-.challenge input[type='number'] {
+.challenge input[type='text'] {
   font: inherit;
   color: var(--text);
   background: transparent;
@@ -174,16 +173,8 @@ span.field-label {
   gap: 8px;
 }
 
-.segments.two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .segments.three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.segments.four {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .segment {
@@ -231,130 +222,20 @@ span.field-label {
   color: var(--accent-soft);
 }
 
-.pace {
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-}
-
-.pace .segment {
-  min-height: 52px;
-  border-color: transparent;
-}
-
-.pace-options {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.pace-options p {
-  margin: 0;
-}
-
-.number-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-}
-
-.number-box {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--muted);
-}
-
-.number-box:focus-within {
-  border-color: var(--accent);
-}
-
-.number-box input {
-  width: 56px;
-  height: 40px;
-  outline: none;
-  text-align: right;
-}
-
-.increment {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+#challenge-time {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
-}
-
-.increment-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-soft);
-}
-
-.grow {
-  flex: 1;
-}
-
-.tip-button {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1px solid var(--muted);
-  background: transparent;
-  color: var(--text-soft);
+  background: var(--bg);
+  color: var(--text);
   font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
-.link-button {
-  min-height: 32px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.tip {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--panel-raised);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.no-limit {
-  display: flex;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.no-limit-icon {
-  display: flex;
-  color: var(--accent);
-}
-
-.no-limit p {
-  margin: 4px 0 0;
-  line-height: 1.5;
+#challenge-time:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .challenge-error {
@@ -468,10 +349,6 @@ span.field-label {
   .challenge-body {
     padding-left: 16px;
     padding-right: 16px;
-  }
-
-  .segments.four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .share-row {

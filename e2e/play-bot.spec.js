@@ -24,6 +24,12 @@ const BOT_TIMEOUT = 15_000;
 /** The blue of Chessground's `blue` brush, which the hint arrow uses. */
 const HINT_ARROW = 'svg.cg-shapes line[stroke="#003088"]';
 
+test.beforeEach(async ({ context }) => {
+  // Refuse anything outside the dev server, so a test can't pass or fail on a real server.
+  // Routes added later in a test are checked first, so a test can still answer one itself.
+  await context.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, (route) => route.abort());
+});
+
 /**
  * Opens the page and starts a game with the given settings.
  *

@@ -2,6 +2,7 @@ import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { createRecordWriter, inviteLink } from '../../atproto/records.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { createOnlineGames } from '../online/onlineGames.js';
+import { loadAvatar } from './avatar.js';
 import { renderMoveList } from './moveList.js';
 import { clockText, onlineGameView, timeControlText } from './onlineGameView.js';
 
@@ -11,8 +12,9 @@ const CHOOSE_GAME = 'Choose an online game to play.';
 const NO_TIME_LIMIT = 'Correspondence · no time limit';
 
 class OnlinePage {
-  constructor({ ground, dialog, premoves, resignConfirm, announcer }) {
+  constructor({ ground, dialog, premoves, resignConfirm, announcer, headerAvatar }) {
     this.ground = ground;
+    this.headerAvatar = headerAvatar;
     this.dialog = dialog;
     /** The two-click Resign button (#154); its armed state is reset when the game changes. */
     this.resignConfirm = resignConfirm ?? { reset() {} };
@@ -595,6 +597,9 @@ class OnlinePage {
         return;
       }
       this.session = restored;
+      if (this.headerAvatar) {
+        void loadAvatar(this.headerAvatar, restored.sub);
+      }
       this.store = createOnlineGames({
         myDid: restored.sub,
         writer: createRecordWriter(restored),
@@ -625,6 +630,9 @@ class OnlinePage {
       return;
     }
     this.stop();
+    if (this.headerAvatar) {
+      this.headerAvatar.textContent = '?';
+    }
     el('online-games-list').replaceChildren();
     el('online-connection').textContent = '';
     el('online-message').textContent = 'Your session ended. Please sign in again.';

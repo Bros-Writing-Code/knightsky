@@ -14,7 +14,7 @@ come over by reusing its modules, not by copying them.
 
 | Against the computer | Online |
 | :--- | :--- |
-| Difficulty: Easy, Medium, Hard, Max, or Custom Elo (about 1320 to 3190) | The list of my online games; choosing one shows it |
+| Difficulty: Easy, Medium, Hard, Max, or Custom Elo (about 1320 to 3190) | The list of my online games; choosing one shows it. An invite not accepted yet shows a **Copy invite link** button, so its link can be shared again (#224) |
 | Time control: 1+0 up to 15+10, or No clock | Correspondence, no time limit (online clocks are #64, invite time control #181) |
 | Play White or Black | My colour comes from the game |
 | Undo (my move and the reply, with both clocks), Hint | Not online by design: records only grow, and a hint would be cheating |
@@ -52,7 +52,7 @@ online games** above the cards, and the buttons are Flip board, Offer draw and R
 | :--- | :--- |
 | `src/app/knightsky/play.js` | Starts the page in bot or online mode, draws the board and the panel, handles the buttons |
 | `src/app/knightsky/botGame.js` | The game against the computer: moves, clock, undo, hint, Elo and time control |
-| `src/app/knightsky/onlinePage.js` | Online mode: the game list, the selected game, moves, premoves and draws through the online games store |
+| `src/app/knightsky/onlinePage.js` | Online mode: the game list (with Copy invite link for open invites), the selected game, moves, premoves and draws through the online games store |
 | `src/app/knightsky/board.js` | The Chessground board with the Play screen's settings |
 | `src/app/board/` | Shared with the demo: premove queue, promotion picker, material, coordinates, sounds, announcer, game-over panel, confirm button, king alert, shortcuts |
 | `src/app/chessground-demo/` | Reused from the demo: the game adapter, clock, time controls, bot strength, hint, low-time warning, end-of-game text |

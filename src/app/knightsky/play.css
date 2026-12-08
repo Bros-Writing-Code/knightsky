@@ -380,3 +380,14 @@ button {
     max-width: 640px;
   }
 }
+/* #224: an open invite's "Copy invite link" sits under its game in the list. */
+.online-games li {
+  display: grid;
+  gap: 6px;
+}
+.online-games button.copy-invite {
+  justify-self: start;
+  width: auto;
+  padding: 6px 10px;
+  font-size: 13px;
+}

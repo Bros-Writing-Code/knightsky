@@ -1,5 +1,5 @@
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
-import { createRecordWriter } from '../../atproto/records.js';
+import { createRecordWriter, inviteLink } from '../../atproto/records.js';
 import { createOnlineGames } from '../online/onlineGames.js';
 import { renderMoveList } from './moveList.js';
 import { onlineGameView } from './onlineGameView.js';
@@ -10,6 +10,9 @@ class OnlinePage {
   constructor({ ground, dialog, premoves }) {
     this.ground = ground;
     this.dialog = dialog;
+    /** The open invite whose link was just copied (#224), and what the list says about it. */
+    this.copiedId = '';
+    this.listNotice = '';
     /** The page's premove queue (#139): my pieces stay movable on the opponent's turn. */
     this.premoves = premoves;
     this.selectedId = new URLSearchParams(location.search).get('game') || '';
@@ -60,6 +63,7 @@ class OnlinePage {
   renderList() {
     const list = el('online-games-list');
     const focused = document.activeElement?.dataset?.gameId;
+    const focusedCopy = document.activeElement?.dataset?.copyId;
     const games = this.store?.list() ?? [];
     list.replaceChildren();
     for (const view of games) {
@@ -71,7 +75,9 @@ class OnlinePage {
           ? 'Your move'
           : view.phase === 'theirTurn'
             ? 'Their move'
-            : view.phase;
+            : view.phase === 'waiting'
+              ? 'Invite not accepted yet'
+              : view.phase;
       button.textContent = `${this.nameOf(view.opponentDid)} · ${phase}`;
       if (view.gameId === this.selectedId) {
         button.setAttribute('aria-current', 'true');
@@ -79,14 +85,65 @@ class OnlinePage {
       button.addEventListener('click', () => this.select(view.gameId));
       const item = document.createElement('li');
       item.append(button);
+      if (view.phase === 'waiting') {
+        item.append(this.copyInviteButton(view));
+      }
       list.append(item);
     }
     if (focused) {
       list.querySelector(`[data-game-id="${CSS.escape(focused)}"]`)?.focus();
     }
-    if (games.length) {
-      el('online-message').textContent = '';
+    if (focusedCopy) {
+      list.querySelector(`[data-copy-id="${CSS.escape(focusedCopy)}"]`)?.focus();
     }
+    if (games.length) {
+      el('online-message').textContent = this.listNotice;
+    }
+  }
+
+  /**
+   * #224: a button that copies an open invite's link again, e.g. after the invite dialog was
+   * closed. The link is rebuilt from the game ID, the same one the dialog showed.
+   */
+  copyInviteButton(view) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'copy-invite';
+    copy.dataset.copyId = view.gameId;
+    copy.textContent = this.copiedId === view.gameId ? 'Copied' : 'Copy invite link';
+    copy.setAttribute('aria-label', `Copy the invite link for ${this.nameOf(view.opponentDid)}`);
+    copy.addEventListener('click', () => void this.copyInvite(view.gameId));
+    return copy;
+  }
+
+  /** Copies an open invite's link; if the clipboard can't be used, shows the link to copy. */
+  async copyInvite(gameId) {
+    let link;
+    try {
+      link = inviteLink(gameId);
+    } catch {
+      this.showListNotice('This game has no invite link.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      this.copiedId = gameId;
+      this.showListNotice('Invite link copied.');
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => {
+        this.copiedId = '';
+        this.showListNotice('');
+      }, 2000);
+    } catch {
+      this.showListNotice(`Copy this invite link: ${link}`);
+    }
+  }
+
+  /** A message under "Your online games" (a status region, so screen readers hear it). */
+  showListNotice(text) {
+    this.listNotice = text;
+    el('online-message').textContent = text;
+    this.renderList();
   }
 
   renderGame(view) {

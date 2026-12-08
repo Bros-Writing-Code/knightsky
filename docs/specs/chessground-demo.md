@@ -211,7 +211,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 ## Sign in
 
-The app's root page offers sign in or guest play. It calls `initAuth()` on load and sends the browser to the player's account provider and back. After sign in, it opens `home.html`, where the temporary home view restores the session and shows `Display Name (@handle)` (or the DID if the profile lookup fails) and a **Sign out** button. Guest play opens the demo with Bot Easy selected. The demo has no sign-in form: it restores the same session with `initAuth()` and uses it only for online games. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
+The app's root page offers sign in or guest play. It calls `initAuth()` on load and sends the browser to the player's account provider and back. After sign in, it opens My games (`knightsky/my-games.html`). The Profile page (`knightsky/profile.html`) shows the account and has the **Sign out** button. Guest play opens the Play page against the computer (`play.html?mode=bot`). The demo has no sign-in form: it restores the same session with `initAuth()` and uses it only for online games. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
 
 ## Online games
 
@@ -219,7 +219,7 @@ When a session is restored, `main.js` loads `src/app/online/onlineGames.js` (wit
 
 Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game is disabled for online games. Resign ends the game as a loss for you; it is available on your turn or theirs. In a timed game the clocks show the time from both game records and tick on the side to move; untimed games hide them. When a side runs out of time the board takes no more moves and the status line says so; the game is ended on time in #178.
 
-Every opponent update goes through `respondToOpponent()`. A bad update gets a reject record and the board keeps the agreed position. A record still one move behind the player's, as when the opponent hasn't answered yet, is not rejected. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. If the session is deleted (signing out on the home page in another tab), the demo stops the watcher and returns to a local game.
+Every opponent update goes through `respondToOpponent()`. A bad update gets a reject record and the board keeps the agreed position. A record still one move behind the player's, as when the opponent hasn't answered yet, is not rejected. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. If the session is deleted (signing out on the Profile page in another tab), the demo stops the watcher and returns to a local game.
 
 | Situation | Status line |
 | :--- | :--- |
@@ -260,7 +260,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - **Bot strength** (`botStrength.test.js`): presets, Elo levels and labels, clamping and remembering the Elo.
 - **Adapter:** undo to an exact earlier position, refusing to undo too far, reopening a finished game. 20 legal moves at the start, a legal move updates the FEN, an illegal move is rejected and changes nothing, a promotion with no letter gives a queen, promotion squares appear only once in `legalMoves()`, `isPromotion` tells a promotion from a normal move, promotion to a rook, bishop or knight (White, Black, and with a capture), and every ending in the status table except time.
 
-**Browser checklist** (`npm run dev`). Each line starts from a new game.
+**Browser checklist** (`npm run dev`). Each line starts from a new game. This checklist is for the demo page, which is now a test page ([ADR 0017](../adr/0017-play-screen-replaces-the-demo-page.md)); the Play screen's checklist is in the [Play screen spec](play-screen.md).
 
 - [ ] The board shows the starting position with White at the bottom. Both clocks show 10:00 and aren't running.
 - [ ] Clicking a piece highlights its legal squares. Clicking or dragging to one of them plays the move.
@@ -312,7 +312,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Online: a move appears at once, the game shows `their move`, and the opponent's browser shows it within a few seconds.
 - [ ] Online: an opponent move in a game that isn't open marks it `(new move)` and is announced.
 - [ ] Online: the opponent's draw offer shows `offers a draw; moving declines it.`, and the notice goes away after the player moves.
-- [ ] Online: signing out on the home page in another tab hides the list here and returns to Player vs Player.
+- [ ] Online: signing out on the Profile page in another tab hides the list here and returns to Player vs Player.
 - [ ] Online: Resign ends the game with `You lose by resignation.`; the opponent sees `You win by resignation.`
 
 ## Before deploying or comparing

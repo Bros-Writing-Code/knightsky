@@ -27,11 +27,11 @@ afterEach(() => {
   clients.length = 0;
 });
 
-it('uses the root callback for the loopback client on the home page', async () => {
+it('uses the root callback for the loopback client on a page below the root', async () => {
   vi.stubGlobal('location', {
     hostname: '127.0.0.1',
     port: '5173',
-    pathname: '/home.html',
+    pathname: '/knightsky/my-games.html',
     origin: 'http://127.0.0.1:5173',
   });
   buildLoopbackClientId.mockReturnValue(

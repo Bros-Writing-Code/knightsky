@@ -4,6 +4,7 @@
 import { createDidResolver, extractPdsUrl } from '@atproto-labs/did-resolver';
 import { getProfile, initAuth, onSessionDeleted, signOut } from '../../atproto/auth.js';
 import { createPdsReader, callXrpc, GAME } from '../../atproto/pds.js';
+import { mountLeaderboard } from './leaderboard.js';
 import { finishedGames, gameStats, inspectGame, startedAt, exportPGN } from './profileModel.js';
 
 /** @typedef {import('./profileModel.js').FinishedGame} FinishedGame */
@@ -272,6 +273,8 @@ async function mountProfile() {
       void refresh();
     }
   }, 60000);
+  // Loaded once, not on every refresh: it reads the games of every mutual.
+  void mountLeaderboard(session.sub);
   // Identity, repository metadata and games are independent requests.
   await Promise.all([loadIdentity(session.sub), loadRepo(session.sub), refresh()]);
 }

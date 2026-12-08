@@ -1,5 +1,5 @@
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
-import { createRecordWriter } from '../../atproto/records.js';
+import { createRecordWriter, inviteLink } from '../../atproto/records.js';
 import { createOnlineGames } from '../online/onlineGames.js';
 import { renderMoveList } from './moveList.js';
 import { clockText, onlineGameView, timeControlText } from './onlineGameView.js';
@@ -7,9 +7,16 @@ import { clockText, onlineGameView, timeControlText } from './onlineGameView.js'
 const el = (id) => document.getElementById(id);
 
 class OnlinePage {
-  constructor({ ground, dialog, premoves }) {
+  constructor({ ground, dialog, premoves, resignConfirm }) {
     this.ground = ground;
     this.dialog = dialog;
+    /** The two-click Resign button (#154); its armed state is reset when the game changes. */
+    this.resignConfirm = resignConfirm ?? { reset() {} };
+    /** The game whose resignation is being saved (#117), so its Resign button waits. */
+    this.resigningId = '';
+    /** The open invite whose link was just copied (#224), and what the list says about it. */
+    this.copiedId = '';
+    this.listNotice = '';
     /** The page's premove queue (#139): my pieces stay movable on the opponent's turn. */
     this.premoves = premoves;
     this.selectedId = new URLSearchParams(location.search).get('game') || '';
@@ -85,6 +92,7 @@ class OnlinePage {
   renderList() {
     const list = el('online-games-list');
     const focused = document.activeElement?.dataset?.gameId;
+    const focusedCopy = document.activeElement?.dataset?.copyId;
     const games = this.store?.list() ?? [];
     list.replaceChildren();
     for (const view of games) {
@@ -96,7 +104,9 @@ class OnlinePage {
           ? 'Your move'
           : view.phase === 'theirTurn'
             ? 'Their move'
-            : view.phase;
+            : view.phase === 'waiting'
+              ? 'Invite not accepted yet'
+              : view.phase;
       button.textContent = `${this.nameOf(view.opponentDid)} · ${phase}`;
       if (view.gameId === this.selectedId) {
         button.setAttribute('aria-current', 'true');
@@ -104,14 +114,65 @@ class OnlinePage {
       button.addEventListener('click', () => this.select(view.gameId));
       const item = document.createElement('li');
       item.append(button);
+      if (view.phase === 'waiting') {
+        item.append(this.copyInviteButton(view));
+      }
       list.append(item);
     }
     if (focused) {
       list.querySelector(`[data-game-id="${CSS.escape(focused)}"]`)?.focus();
     }
-    if (games.length) {
-      el('online-message').textContent = '';
+    if (focusedCopy) {
+      list.querySelector(`[data-copy-id="${CSS.escape(focusedCopy)}"]`)?.focus();
     }
+    if (games.length) {
+      el('online-message').textContent = this.listNotice;
+    }
+  }
+
+  /**
+   * #224: a button that copies an open invite's link again, e.g. after the invite dialog was
+   * closed. The link is rebuilt from the game ID, the same one the dialog showed.
+   */
+  copyInviteButton(view) {
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'copy-invite';
+    copy.dataset.copyId = view.gameId;
+    copy.textContent = this.copiedId === view.gameId ? 'Copied' : 'Copy invite link';
+    copy.setAttribute('aria-label', `Copy the invite link for ${this.nameOf(view.opponentDid)}`);
+    copy.addEventListener('click', () => void this.copyInvite(view.gameId));
+    return copy;
+  }
+
+  /** Copies an open invite's link; if the clipboard can't be used, shows the link to copy. */
+  async copyInvite(gameId) {
+    let link;
+    try {
+      link = inviteLink(gameId);
+    } catch {
+      this.showListNotice('This game has no invite link.');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      this.copiedId = gameId;
+      this.showListNotice('Invite link copied.');
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => {
+        this.copiedId = '';
+        this.showListNotice('');
+      }, 2000);
+    } catch {
+      this.showListNotice(`Copy this invite link: ${link}`);
+    }
+  }
+
+  /** A message under "Your online games" (a status region, so screen readers hear it). */
+  showListNotice(text) {
+    this.listNotice = text;
+    el('online-message').textContent = text;
+    this.renderList();
   }
 
   renderGame(view) {
@@ -158,11 +219,52 @@ class OnlinePage {
       renderMoveList(el('move-list'), el('moves-empty'), view.pgn);
       this.renderPlayers(view);
       this.renderDraw(view);
+      this.renderResign(view);
     } catch {
       this.currentGame = undefined;
       this.ground.set({ movable: { color: undefined, dests: new Map() } });
       el('game-status').textContent = 'Could not load this game position.';
       this.renderDraw(undefined);
+      this.renderResign(undefined);
+    }
+  }
+
+  /** Resign (#117) is enabled while the game is going on and no resignation is being saved. */
+  renderResign(view) {
+    const button = el('resign');
+    button.disabled = !view?.canResign || this.resigningId === view.gameId;
+    if (button.disabled) {
+      this.resignConfirm.reset();
+    }
+  }
+
+  /**
+   * Resigns the selected game after the second click (#117, #154), with the store's resign()
+   * from #175, as the demo page does. A failed write says why in the status line.
+   */
+  async resign() {
+    const id = this.selectedId;
+    const source = this.store;
+    const view = source?.get(id);
+    if (!view?.canResign || this.resigningId === id) {
+      return;
+    }
+    this.resigningId = id;
+    this.premoves?.clear();
+    this.renderResign(view);
+    const result = await source.resign(id);
+    if (this.resigningId === id) {
+      this.resigningId = '';
+    }
+    if (source !== this.store || id !== this.selectedId) {
+      return; // another game is shown now
+    }
+    const latest = source.get(id);
+    if (latest) {
+      this.renderGame(latest);
+    }
+    if (!result.ok) {
+      el('game-status').textContent = `Could not resign: ${result.error}.`;
     }
   }
 
@@ -249,6 +351,7 @@ class OnlinePage {
       return;
     }
     this.selectedId = id;
+    this.resignConfirm.reset(); // a half-armed Resign belongs to the game it was armed in
     const url = new URL(location.href);
     url.searchParams.set('game', id);
     history.replaceState(history.state, '', url);
@@ -290,6 +393,7 @@ class OnlinePage {
     }
     const key = this.positionKey;
     const id = this.selectedId;
+    this.resignConfirm.reset(); // my own move cancels a half-armed Resign
     let promotion = premovePromotion;
     if (!promotion && this.currentGame.isPromotion(from, to)) {
       this.dialog.returnValue = '';
@@ -347,6 +451,8 @@ class OnlinePage {
     this.offeredAt = '';
     this.drawingId = '';
     this.renderDraw(undefined);
+    this.resigningId = '';
+    this.renderResign(undefined);
     el('opponent-name').textContent = 'Opponent';
     el('opponent-detail').textContent = 'Waiting for a game';
     el('player-detail').textContent = 'Waiting for a game';

@@ -144,6 +144,9 @@ async function resign(page) {
 
 test.describe('guest game: starting', () => {
   test('the guest link on the sign-in page opens the computer game setup', async ({ page }) => {
+    // Steps: open the sign-in page and press "Play the computer without signing in".
+    // Expect: the Play page opens in computer mode (play.html?mode=bot) with the "Play the
+    // computer" settings and "Choose settings to start."
     await page.goto('/');
 
     await page.getByRole('link', { name: 'Play the computer without signing in' }).click();
@@ -154,6 +157,10 @@ test.describe('guest game: starting', () => {
   });
 
   test('Start game shows the board, both clocks and whose move it is', async ({ page }) => {
+    // Steps: choose 3+2 in the settings and press Start game.
+    // Expect: the settings close, the board shows the starting position with White at the bottom,
+    // both clocks show 3:00, the cards say "Computer · 3+2 Blitz" and "Easy · Black", and the
+    // status says "Your move".
     await startGame(page, { time: '3+2' });
 
     await expect(page.locator('#game-status')).toHaveText('Your move');
@@ -166,6 +173,10 @@ test.describe('guest game: starting', () => {
   });
 
   test('the computer replies to each move and the move list follows', async ({ page }) => {
+    // Steps: start a game against Easy, play 1. e4 and wait for the reply, then play 2. d4 and wait
+    // again.
+    // Expect: the computer answers each move, the move list fills in (e4, the reply, d4, the
+    // reply), and the board takes my next move after each reply.
     await startGame(page);
 
     await playAndWaitForReply(page, 'e2e4');
@@ -177,6 +188,10 @@ test.describe('guest game: starting', () => {
   });
 
   test('playing Black turns the board and the computer opens as White', async ({ page }) => {
+    // Steps: choose Black and start, then pick up my g8 knight, then White's e1 king.
+    // Expect: the board turns with Black at the bottom, the computer plays White's first move by
+    // itself, the cards say "Black" and "Easy · White", my knight shows f6 and h6, and the
+    // computer's king shows no moves.
     await startGame(page, { color: 'black' });
 
     await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-black/);
@@ -195,6 +210,10 @@ test.describe('guest game: starting', () => {
 
 test.describe('guest game: ending', () => {
   test('Resign needs a second click, then the panel shows the result', async ({ page }) => {
+    // Steps: start, play 1. e4 and wait for the reply, then press Resign once, then again.
+    // Expect: the first click only asks "Confirm resign?" and it is still my move; the second ends
+    // the game with "Black wins by resignation.", and the game-over panel says "Black wins" / "by
+    // resignation".
     await startGame(page);
     await playAndWaitForReply(page, 'e2e4');
 
@@ -209,6 +228,9 @@ test.describe('guest game: ending', () => {
   });
 
   test('Rematch starts a new game with the colours swapped', async ({ page }) => {
+    // Steps: start as White, resign at once, then press Rematch.
+    // Expect: the panel closes and a new game starts with me as Black: the board turns, the
+    // computer plays White's first move, and it is my move.
     await startGame(page);
     await resign(page);
 
@@ -223,6 +245,10 @@ test.describe('guest game: ending', () => {
   });
 
   test('New game during a game needs a second click and skips the panel', async ({ page }) => {
+    // Steps: start, play 1. e4, then press New game once, then again.
+    // Expect: the first click only asks "End game?" and the game goes on; the second goes straight
+    // back to the settings ("Choose settings to start.") with no game-over panel, since I chose to
+    // leave.
     await startGame(page);
     await playAndWaitForReply(page, 'e2e4');
     const newGame = page.getByRole('button', { name: /^(New game|End game\?)$/ });
@@ -239,6 +265,9 @@ test.describe('guest game: ending', () => {
   });
 
   test('New game after the game ended takes one click', async ({ page }) => {
+    // Steps: start, resign, close the game-over panel with Esc, then press New game once.
+    // Expect: one click is enough to get back to the settings, because there is no game left to
+    // lose.
     await startGame(page);
     await resign(page);
     await page.keyboard.press('Escape');
@@ -252,6 +281,10 @@ test.describe('guest game: ending', () => {
 
 test.describe('guest game: help during the game', () => {
   test('Undo takes back my move and the reply', async ({ page }) => {
+    // Steps: start, look at Undo, play 1. e4 and wait for the reply, then press Undo.
+    // Expect: Undo is greyed out before any move; after pressing it, my move and the reply are
+    // gone, the move list says "No moves yet.", the board is back at the start, it is my move, and
+    // Undo is greyed out again.
     await startGame(page);
     const undo = page.getByRole('button', { name: 'Undo' });
     await expect(undo).toBeDisabled();
@@ -268,6 +301,9 @@ test.describe('guest game: help during the game', () => {
   });
 
   test('Hint draws an arrow, counts it, and the arrow goes after my move', async ({ page }) => {
+    // Steps: start, press Hint, then play 1. a3.
+    // Expect: a blue arrow shows the suggested move and the button reads "Hint (1 used)"; after my
+    // move the arrow goes away.
     await startGame(page);
     const hint = page.locator('#hint');
     await expect(hint).toHaveText('Hint');
@@ -287,6 +323,9 @@ test.describe('guest game: premoves', () => {
   test.setTimeout(60_000);
 
   test('queued premoves play in order after each reply', async ({ page }) => {
+    // Steps: start against Max, play 1. e4, and while it thinks, queue a3 and then a4 as premoves.
+    // Expect: each premove plays by itself right after the computer's next reply, so the moves go
+    // e4, (reply), a3, (reply), a4.
     await startGame(page, { level: 'max' });
     await clickSquares(page, 'e2e4');
     await expect(page.locator('#game-status')).toHaveText('Computer is thinking…');
@@ -305,6 +344,9 @@ test.describe('guest game: premoves', () => {
   });
 
   test('Esc drops the queued premoves', async ({ page }) => {
+    // Steps: start against Max, play 1. e4, queue a3 as a premove while it thinks, then press Esc.
+    // Expect: the pawn goes straight back to a2, and after the computer replies a3 is not played:
+    // the move list has only the two moves and it is my move.
     await startGame(page, { level: 'max' });
     await clickSquares(page, 'e2e4');
     await expect(page.locator('#game-status')).toHaveText('Computer is thinking…');

@@ -159,5 +159,4 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
 
 - QoL in online games: game-over panel, Rematch, sounds for the opponent's moves (#179). This is
   the online half of #210.
-- Ending an online game on time (#178) and time control in invites (#181). Once a clock runs out
-  the board takes no more moves (#65), but the game isn't ended yet.
+- Time control in invites (#181).

@@ -39,6 +39,8 @@ class OnlinePage {
     this.scheduled = null;
     /** Who had run out of time at the last render, so a tick redraws the game once (#65). */
     this.flagged = null;
+    /** Games whose timeout this tab has claimed, so a failed write is not retried every tick. */
+    this.timeoutClaims = new Set();
     /** The 100 ms timer that ticks the clocks, set by mountOnlinePage() and cleared by stop(). */
     this.timer = undefined;
   }
@@ -87,6 +89,7 @@ class OnlinePage {
 
   /** Called every 100 ms: ticks the clocks, and redraws the game once a side runs out. */
   tick() {
+    this.claimTimeouts();
     const view = this.store?.get(this.selectedId);
     if (!view) {
       return;
@@ -94,6 +97,23 @@ class OnlinePage {
     const flagged = this.renderClocks(view)?.flagged ?? null;
     if (flagged !== this.flagged) {
       this.renderGame(view);
+    }
+  }
+
+  /**
+   * #178: ends every timed game in which a side has run out of time, not only the one shown, so
+   * the result reaches both records (and My games) without opening the game.
+   */
+  claimTimeouts() {
+    for (const game of this.store?.list() ?? []) {
+      const inPlay = game.phase === 'myTurn' || game.phase === 'theirTurn';
+      if (!game.timeControl || !inPlay || this.timeoutClaims.has(game.gameId)) {
+        continue;
+      }
+      if (this.store.clock(game.gameId)?.flagged) {
+        this.timeoutClaims.add(game.gameId);
+        this.store.claimTimeout(game.gameId);
+      }
     }
   }
 

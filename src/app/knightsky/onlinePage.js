@@ -1,6 +1,9 @@
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { createRecordWriter, inviteLink } from '../../atproto/records.js';
+import { opposite } from '../../shared/colors.js';
 import { createConfirmButton } from '../board/confirmButton.js';
+import { resultToken } from '../board/gameOver.js';
+import { soundForMove } from '../board/sounds.js';
 import { createOnlineGames } from '../online/onlineGames.js';
 import { renderMoveList } from './moveList.js';
 import { clockText, onlineGameView, timeControlText } from './onlineGameView.js';
@@ -9,11 +12,21 @@ const el = (id) => document.getElementById(id);
 /** What the page says while no game is selected. */
 const CHOOSE_GAME = 'Choose an online game to play.';
 const NO_TIME_LIMIT = 'Correspondence · no time limit';
+/** The game-over panel's headline for my result (#179), as the status line words it. */
+const HEADLINES = { win: 'You won', loss: 'You lost', draw: 'Draw' };
 
 class OnlinePage {
-  constructor({ ground, dialog, premoves, resignConfirm, announcer }) {
+  constructor({ ground, dialog, premoves, resignConfirm, announcer, sounds, gameOver }) {
     this.ground = ground;
     this.dialog = dialog;
+    /** The page's move sounds (#149, #179), for my moves and the opponent's. */
+    this.sounds = sounds;
+    /** The shared game-over panel (#150, #179), shown when the shown game ends. */
+    this.gameOver = gameOver;
+    /** The shown game, its move count and whether it had ended, at the last render (#179). */
+    this.heard = { gameId: '', moves: 0, ended: false };
+    /** Whether a rematch invite is being sent (#179), so a second click doesn't send two. */
+    this.rematching = false;
     /** The two-click Resign button (#154); its armed state is reset when the game changes. */
     this.resignConfirm = resignConfirm ?? { reset() {} };
     /** Reads the armed Cancel invite button out (#225), as for Resign (#196). */
@@ -280,6 +293,7 @@ class OnlinePage {
       this.renderPlayers(view);
       this.renderDraw(view);
       this.renderResign(view);
+      this.followGame(view);
     } catch {
       this.currentGame = undefined;
       this.ground.set({ movable: { color: undefined, dests: new Map() } });
@@ -287,6 +301,73 @@ class OnlinePage {
       this.renderDraw(undefined);
       this.renderResign(undefined);
     }
+  }
+
+  /**
+   * #179: a sound for each new move, mine or the opponent's, and the end sound and game-over
+   * panel when the shown game ends. Opening a game, or switching to another, only notes where it
+   * is, so nothing plays for moves made before, and an old finished game doesn't open the panel.
+   */
+  followGame(view) {
+    const moves = this.currentGame.moves().length;
+    const ended = view.phase === 'ended';
+    const last = this.heard;
+    this.heard = { gameId: view.gameId, moves, ended };
+    if (last.gameId !== view.gameId) {
+      return;
+    }
+    if (moves > last.moves) {
+      this.sounds?.play(soundForMove({ san: this.currentGame.lastSan() ?? '', gameOver: ended }));
+    } else if (ended && !last.ended) {
+      this.sounds?.play('end'); // resigned, agreed a draw, or another end with no new move
+    }
+    if (ended && !last.ended && view.outcome) {
+      this.showGameOver(view);
+    }
+  }
+
+  /** The game-over panel (#150) for an online game (#179): result, reason, Rematch, Copy PGN. */
+  showGameOver(view) {
+    const { result, termination } = view.outcome;
+    const winner =
+      result === 'draw' ? null : result === 'win' ? view.myColor : opposite(view.myColor);
+    const me = this.session ? this.nameOf(this.session.sub) : 'You';
+    const them = this.nameOf(view.opponentDid);
+    const players =
+      view.myColor === 'white' ? { white: me, black: them } : { white: them, black: me };
+    this.gameOver?.show({
+      result: HEADLINES[result] ?? 'Game ended',
+      reason: `by ${termination.replace(/([A-Z])/g, ' $1').toLowerCase()}`,
+      pgn: this.currentGame.pgn(resultToken(winner), players),
+      onRematch: () => void this.rematch(view),
+    });
+  }
+
+  /**
+   * #179: Rematch sends the same opponent a new invite with the colours swapped and the same
+   * clock, through the invite flow (#68), then shows it so its link can be copied (#224).
+   */
+  async rematch(view) {
+    const source = this.store;
+    if (!source || this.rematching) {
+      return;
+    }
+    this.rematching = true;
+    const result = await source.sendInvite(
+      view.opponentDid,
+      opposite(view.myColor),
+      view.timeControl ?? undefined,
+    );
+    this.rematching = false;
+    if (source !== this.store) {
+      return;
+    }
+    if (!result.ok) {
+      this.showListNotice(`Could not send the rematch: ${result.error}.`);
+      return;
+    }
+    this.select(result.gameId);
+    this.showListNotice('Rematch invite sent. Use Copy invite link to send it to your opponent.');
   }
 
   /** Resign (#117) is enabled while the game is going on and no resignation is being saved. */
@@ -412,6 +493,7 @@ class OnlinePage {
     }
     this.selectedId = id;
     this.resignConfirm.reset(); // a half-armed Resign belongs to the game it was armed in
+    this.gameOver?.close(); // a finished game's panel doesn't stay over another game (#179)
     const url = new URL(location.href);
     url.searchParams.set('game', id);
     history.replaceState(history.state, '', url);

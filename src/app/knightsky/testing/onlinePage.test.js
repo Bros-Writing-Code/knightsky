@@ -805,4 +805,132 @@ describe('online clocks (#65)', () => {
     expect(premoves.next).not.toHaveBeenCalled();
     expect(premoves.clear).toHaveBeenCalled();
   });
+
+  describe('online game QoL: sounds, game-over panel and Rematch (#179)', () => {
+    const fakeSounds = () => ({ play: vi.fn() });
+    const fakePanel = () => ({ show: vi.fn(), close: vi.fn() });
+    const ended = (overrides = {}) =>
+      view({
+        phase: 'ended',
+        canResign: false,
+        outcome: { result: 'win', termination: 'resignation' },
+        ...overrides,
+      });
+
+    it("plays a sound for each new move, mine or the opponent's, but not for moves made before", async () => {
+      const sounds = fakeSounds();
+      const page = await mounted({ sounds });
+      views.set('game-a', view({ pgn: '1. e4', phase: 'myTurn' }));
+      page.select('game-a');
+      expect(sounds.play).not.toHaveBeenCalled(); // opening a game plays nothing
+      views.set('game-a', view({ pgn: '1. e4 e5 2. Nf3', phase: 'myTurn' }));
+      options.onChange('game-a', 'moved');
+      expect(sounds.play).toHaveBeenCalledTimes(1);
+      expect(sounds.play).toHaveBeenLastCalledWith('move');
+      views.set('game-a', view({ pgn: '1. e4 e5 2. Nf3 d5 3. Nxe5', phase: 'myTurn' }));
+      options.onChange('game-a', 'moved');
+      expect(sounds.play).toHaveBeenLastCalledWith('capture');
+      views.set('game-b', view({ gameId: 'game-b', pgn: '1. d4 d5 2. c4' }));
+      page.select('game-b');
+      expect(sounds.play).toHaveBeenCalledTimes(2); // switching games plays nothing
+    });
+
+    it('opens the game-over panel when the shown game ends, with the result and the PGN', async () => {
+      const sounds = fakeSounds();
+      const gameOver = fakePanel();
+      const page = await mounted({ sounds, gameOver });
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      views.set('game-a', ended()); // the opponent resigned: no new move
+      options.onChange('game-a', 'updated');
+      expect(sounds.play).toHaveBeenLastCalledWith('end');
+      expect(gameOver.show).toHaveBeenCalledTimes(1);
+      const shown = gameOver.show.mock.calls[0][0];
+      expect(shown.result).toBe('You won');
+      expect(shown.reason).toBe('by resignation');
+      expect(shown.pgn).toContain('[Result "0-1"]'); // I play Black and won
+      expect(shown.pgn).toContain('1. e4');
+      options.onChange('game-a', 'updated');
+      expect(gameOver.show).toHaveBeenCalledTimes(1); // once per ending
+    });
+
+    it('words draws and multi-word endings', async () => {
+      const gameOver = fakePanel();
+      const page = await mounted({ gameOver });
+      views.set('game-a', view({ phase: 'myTurn' }));
+      page.select('game-a');
+      views.set(
+        'game-a',
+        ended({ outcome: { result: 'draw', termination: 'threefoldRepetition' } }),
+      );
+      options.onChange('game-a', 'updated');
+      const shown = gameOver.show.mock.calls[0][0];
+      expect(shown.result).toBe('Draw');
+      expect(shown.reason).toBe('by threefold repetition');
+      expect(shown.pgn).toContain('[Result "1/2-1/2"]');
+    });
+
+    it('does not open the panel for a game that had already ended when I opened it', async () => {
+      const gameOver = fakePanel();
+      const sounds = fakeSounds();
+      const page = await mounted({ gameOver, sounds });
+      views.set('game-a', ended());
+      page.select('game-a');
+      options.onChange('game-a', 'updated');
+      expect(gameOver.show).not.toHaveBeenCalled();
+      expect(sounds.play).not.toHaveBeenCalled();
+    });
+
+    it('closes the panel when I switch to another game', async () => {
+      const gameOver = fakePanel();
+      const page = await mounted({ gameOver });
+      views.set('game-a', view());
+      views.set('game-b', view({ gameId: 'game-b' }));
+      page.select('game-a');
+      page.select('game-b');
+      expect(gameOver.close).toHaveBeenCalled();
+    });
+
+    it('Rematch invites the same opponent with the colours swapped and the same clock', async () => {
+      const gameOver = fakePanel();
+      const timeControl = { initialMs: 300_000, incrementMs: 3_000 };
+      store.sendInvite = vi.fn(async () => {
+        views.set(
+          'game-new',
+          view({ gameId: 'game-new', myColor: 'white', phase: 'waiting', pgn: '' }),
+        );
+        return { ok: true, gameId: 'game-new', link: 'https://example.test/?invite=x' };
+      });
+      const page = await mounted({ gameOver });
+      views.set('game-a', view({ phase: 'theirTurn', timeControl }));
+      page.select('game-a');
+      views.set('game-a', ended({ timeControl }));
+      options.onChange('game-a', 'updated');
+      await gameOver.show.mock.calls[0][0].onRematch();
+      await vi.waitFor(() =>
+        expect(store.sendInvite).toHaveBeenCalledWith('did:plc:bob', 'white', timeControl),
+      );
+      await vi.waitFor(() => expect(location.searchParams.get('game')).toBe('game-new'));
+      expect(elements.get('online-message').textContent).toBe(
+        'Rematch invite sent. Use Copy invite link to send it to your opponent.',
+      );
+    });
+
+    it('says why when the rematch invite could not be sent', async () => {
+      const gameOver = fakePanel();
+      store.sendInvite = vi.fn(async () => ({ ok: false, error: 'Network down' }));
+      const page = await mounted({ gameOver });
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      views.set('game-a', ended());
+      options.onChange('game-a', 'updated');
+      gameOver.show.mock.calls[0][0].onRematch();
+      await vi.waitFor(() =>
+        expect(elements.get('online-message').textContent).toBe(
+          'Could not send the rematch: Network down.',
+        ),
+      );
+      expect(store.sendInvite).toHaveBeenCalledWith('did:plc:bob', 'white', undefined);
+    });
+  });
 });

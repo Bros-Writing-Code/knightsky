@@ -22,10 +22,6 @@ everything in this section.
   Custom Elo or New game.
 - **Profile page** while signed in.
 
-## Needs a decision
-
-- **Timeouts and a background tab:** a 1+0 game running out, and the clock after 30 seconds in
-  another tab. Waiting for real takes too long; Playwright's `page.clock` could fake the time.
 
 ## Left to hand-testing
 

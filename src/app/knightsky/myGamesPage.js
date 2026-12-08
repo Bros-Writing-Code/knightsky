@@ -4,7 +4,6 @@ import { openChallengeModal } from './challengeModal.js';
 import { connectChallenges } from './challengeServices.js';
 import { mountMyGames } from './myGames.js';
 import { gameCards } from './myGamesData.js';
-import { loadProfileAvatar } from './profileAvatar.js';
 
 const root = /** @type {HTMLElement} */ (document.getElementById('my-games'));
 const note = /** @type {HTMLElement} */ (document.getElementById('games-status'));
@@ -13,11 +12,30 @@ const opponents = new Map();
 const requested = new Set();
 /** @type {Awaited<ReturnType<typeof connectChallenges>> | undefined} */
 let services;
-let stopView = () => {};
+/** @type {ReturnType<typeof mountMyGames> | undefined} */
+let view;
 let stopped = false;
 let previous = '';
+// The store has no initial-listing completion signal. Give empty results a short grace period.
+const INITIAL_LOADING_MS = 3000;
+let loading = true;
+let loadingTimer = 0;
+let connectionError = false;
 
-/** Refreshes only when the card data changes; old timers and resize observers are removed. */
+/** Ends the initial loading state without disturbing an existing game view. */
+function finishLoading() {
+  loading = false;
+  window.clearTimeout(loadingTimer);
+  note.classList.remove('is-loading');
+  root.removeAttribute('aria-busy');
+  if (!connectionError && services) {
+    note.textContent = services.signedIn
+      ? 'Games appear here as they are found.'
+      : 'Sign in to see your online games.';
+  }
+}
+
+/** Refreshes only when the card data changes; the mounted view retains its selection. */
 function refresh() {
   if (!services || stopped) {
     return;
@@ -25,16 +43,25 @@ function refresh() {
   const account = services;
   const games = account.listGames();
   const cards = gameCards(games, opponents);
+  if (loading) {
+    if (cards.live.length === 0 && cards.correspondence.length === 0) {
+      return;
+    }
+    finishLoading();
+  }
   const key = JSON.stringify(cards);
   if (key !== previous) {
     previous = key;
-    stopView();
-    stopView = mountMyGames(root, {
-      ...cards,
-      clock: account.clock,
-      maxCorrespondencePages: Infinity,
-      onChallenge: () => openChallengeModal(account),
-    });
+    if (view) {
+      view.update(cards);
+    } else {
+      view = mountMyGames(root, {
+        ...cards,
+        clock: account.clock,
+        maxCorrespondencePages: Infinity,
+        onChallenge: () => openChallengeModal(account),
+      });
+    }
   }
   for (const game of games) {
     const did = game.opponentDid;
@@ -55,8 +82,9 @@ function refresh() {
 /** Stops the watcher and view when leaving the page or losing the session. */
 function stop() {
   stopped = true;
+  window.clearTimeout(loadingTimer);
   services?.stop();
-  stopView();
+  view?.stop();
 }
 
 window.addEventListener('pagehide', stop);
@@ -72,8 +100,22 @@ connectChallenges('../', {
     window.location.replace(import.meta.env.BASE_URL);
   },
   onChange: refresh,
+  onReconnect: () => {
+    if (!stopped) {
+      connectionError = false;
+      if (loading) {
+        note.classList.add('is-loading');
+        note.textContent = 'Loading your games…';
+      } else {
+        note.textContent = 'Games appear here as they are found.';
+      }
+      refresh();
+    }
+  },
   onError: (message) => {
     if (!stopped) {
+      connectionError = true;
+      note.classList.remove('is-loading');
       note.textContent = `Could not update games: ${message}`;
     }
   },
@@ -85,16 +127,22 @@ connectChallenges('../', {
     }
     services = account;
 
-    if (account.signedIn) {
-      void loadProfileAvatar();
+    if (!account.signedIn) {
+      finishLoading();
+    } else {
+      loadingTimer = window.setTimeout(() => {
+        if (!stopped) {
+          finishLoading();
+          refresh();
+        }
+      }, INITIAL_LOADING_MS);
     }
-    note.textContent = account.signedIn
-      ? 'Games appear here as they are found.'
-      : 'Sign in to see your online games.';
     refresh();
   })
   .catch(() => {
     if (!stopped) {
+      connectionError = true;
+      finishLoading();
       note.textContent = 'Could not connect to your games. Reload to try again.';
     }
   });

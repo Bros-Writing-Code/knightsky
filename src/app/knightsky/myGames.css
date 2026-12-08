@@ -607,3 +607,33 @@ h3 {
     white-space: nowrap;
   }
 }
+
+/* Initial game retrieval: the status text remains readable without animation. */
+.preview-note.is-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.preview-note.is-loading::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: games-loading-spin 0.8s linear infinite;
+}
+
+@keyframes games-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-note.is-loading::before {
+    animation: none;
+  }
+}

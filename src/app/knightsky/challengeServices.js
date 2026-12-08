@@ -25,13 +25,13 @@ async function lookUp(actor) {
  * can't be restored), the modal shows a sign-in link instead of the form.
  *
  * @param {string} loginHref where the sign-in link goes
- * @param {{ onSignedOut?: () => void, onChange?: () => void, onError?: (message: string) => void }} [options] `onSignedOut` runs when nobody is signed in, or
+ * @param {{ onSignedOut?: () => void, onChange?: () => void, onError?: (message: string) => void, onReconnect?: () => void }} [options] `onSignedOut` runs when nobody is signed in, or
  *   when this session is deleted later. It does not run when restoring the session fails.
  * @returns {Promise<ChallengeServices & { listGames: () => import('../online/onlineGames.js').OnlineGame[], clock: (id: string) => import('../../atproto/clock.js').ClockState | null, stop: () => void }> }
  */
 export async function connectChallenges(
   loginHref,
-  { onSignedOut, onChange = () => {}, onError = () => {} } = {},
+  { onSignedOut, onChange = () => {}, onError = () => {}, onReconnect = () => {} } = {},
 ) {
   /** @type {Awaited<ReturnType<typeof initAuth>>} */
   let session;
@@ -72,6 +72,7 @@ export async function connectChallenges(
     myDid,
     writer: createRecordWriter(session),
     onChange,
+    onReconnect,
     onError: (gameId, error) => {
       console.warn('Online games:', gameId, error);
       onError(error.message);

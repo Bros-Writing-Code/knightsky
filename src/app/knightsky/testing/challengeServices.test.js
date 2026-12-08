@@ -82,3 +82,11 @@ it('exposes the shared game list and clock and forwards updates', async () => {
   createOnlineGames.mock.calls[0][0].onChange();
   expect(onChange).toHaveBeenCalledTimes(1);
 });
+
+it('forwards reconnection notifications to the page', async () => {
+  initAuth.mockResolvedValue({ sub: ALICE });
+  const onReconnect = vi.fn();
+  await connectChallenges('../', { onReconnect });
+  createOnlineGames.mock.calls[0][0].onReconnect();
+  expect(onReconnect).toHaveBeenCalledTimes(1);
+});

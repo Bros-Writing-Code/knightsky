@@ -25,11 +25,13 @@ async function lookUp(actor) {
  * can't be restored), the modal shows a sign-in link instead of the form.
  *
  * @param {string} loginHref where the sign-in link goes
- * @param {{ onSignedOut?: () => void }} [options] `onSignedOut` runs when nobody is signed in, or
- *   when this session is deleted later. It does not run when restoring the session fails.
+ * @param {{ onSignedIn?: (did: string) => void, onSignedOut?: () => void }} [options]
+ *   `onSignedIn` runs with the player's DID once the session is restored. `onSignedOut` runs when
+ *   nobody is signed in, or when this session is deleted later. Neither runs when restoring the
+ *   session fails.
  * @returns {Promise<ChallengeServices>}
  */
-export async function connectChallenges(loginHref, { onSignedOut } = {}) {
+export async function connectChallenges(loginHref, { onSignedIn, onSignedOut } = {}) {
   /** @type {Awaited<ReturnType<typeof initAuth>>} */
   let session;
   // initAuth can delete a session itself and then throw. No session is set yet at that point, so
@@ -57,6 +59,7 @@ export async function connectChallenges(loginHref, { onSignedOut } = {}) {
     };
   }
   const myDid = session.sub;
+  onSignedIn?.(myDid);
   // Loaded on sign-in only, so the Jetstream and lexicon code stays out of the first load.
   const [{ createOnlineGames }, { createRecordWriter }] = await Promise.all([
     import('../online/onlineGames.js'),

@@ -85,7 +85,7 @@ The writers are done: `createInvite`, `cancelInvite`, `acceptInvite`, `updateGam
 - **Draws (#116):** `online.offerDraw()` and `online.acceptDraw()`; `get(gameId).drawOffered` says when to show "Accept draw". The Play screen's online games (`src/app/knightsky/onlinePage.js`) use one button for both: Offer draw, Draw offered while mine stands (the opponent's next move ends it), and Accept draw when theirs stands.
 - **Game end (#118):** when the opponent's record ends the game, the store writes the end to my record too.
 - **Resign (#117):** `online.resign()`; `get(gameId).canResign` says when to enable Resign.
-- **Clocks (#64, #65):** `online.clock(gameId)` gives `{ white, black, running, flagged }` (null when untimed), from `clockState()` in `src/atproto/clock.js` (ADR 0016). `move()` writes my clock with each move, and an opponent move whose clock doesn't add up is rejected with `badClock`. Ending a game on time is #178.
+- **Clocks (#64, #65):** `online.clock(gameId)` gives `{ white, black, running, flagged }` (null when untimed), from `clockState()` in `src/atproto/clock.js` (ADR 0016). `move()` writes my clock with each move, and an opponent move whose clock doesn't add up is rejected with `badClock`. When a side runs out of time, `claimTimeout(gameId)` ends the game on time (#178): the Play page calls it for every timed game in play once `clock()` reports `flagged`. It writes `termination: 'timeout'` as a win if the opponent ran out, or a loss if I did. `respondToOpponent()` checks an opponent's win on time against the clocks and rejects a false or too-early claim (or any timeout in an untimed game) with `badClock`.
 - **Game lists:** read `online.list()` / `online.get()` and `onChange`.
 
 ## Testing

@@ -14,7 +14,7 @@ const RESULTS = { win: 'You won', loss: 'You lost', draw: 'Draw' };
  *
  * @param {import('../online/onlineGames.js').OnlineGame} view
  * @param {import('../../atproto/clock.js').ClockState | null} [clock] from the store's clock();
- *   once a side has run out of time nobody can move (#65). Ending the game on time is #178.
+ *   once a side has run out of time nobody can move (#65) until the game ends on time (#178).
  */
 export function onlineGameView(view, clock = null) {
   const game = loadGame(view.pgn);

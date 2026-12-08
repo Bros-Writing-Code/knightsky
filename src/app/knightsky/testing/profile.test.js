@@ -126,6 +126,13 @@ it('shows the account and loads the friend leaderboard once, not on every refres
   expect(mountLeaderboard.mock.calls).toEqual([[ALICE]]);
 });
 
+it('uses the handle for the top-right logo and the display name for the large avatar', async () => {
+  getProfile.mockResolvedValue({ handle: 'ali.test', displayName: 'Mohammadi' });
+  await openSignedIn();
+  await vi.waitFor(() => expect(elements['nav-avatar'].textContent).toBe('A'));
+  expect(elements.avatar.textContent).toBe('M');
+});
+
 it('returns to sign in after signing out', async () => {
   await openSignedIn();
   await elements.logout.onclick();

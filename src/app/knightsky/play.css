@@ -1,0 +1,278 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
+  background: #0f0b1a;
+  color: #eeeaf7;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  font: inherit;
+}
+.site-header {
+  border-bottom: 1px solid #1f1830;
+}
+.navigation {
+  max-width: 1280px;
+  margin: auto;
+  padding: 14px 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.navigation a:not(.brand) {
+  padding: 10px 14px;
+  border-radius: 8px;
+  color: #c6beda;
+  font-size: 15px;
+}
+.navigation .nav-active {
+  background: #201833;
+  color: #eeeaf7 !important;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+.brand svg {
+  color: #a98bff;
+}
+.play-layout {
+  max-width: 1280px;
+  margin: auto;
+  padding: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 32px;
+}
+.board-section {
+  flex: 0 1 640px;
+  min-width: 0;
+  width: 100%;
+}
+#board {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #2c2242;
+}
+.board-status {
+  color: #a89dc0;
+  font-size: 14px;
+}
+.game-panel {
+  flex: 1 1 340px;
+  max-width: 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.player-card,
+.moves-card,
+.bot-setup,
+.online-games {
+  background: #181227;
+  border: 1px solid #2c2242;
+  border-radius: 14px;
+}
+.online-games {
+  padding: 16px 18px;
+}
+.online-games h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.online-games p {
+  color: #c6beda;
+  font-size: 14px;
+}
+#online-connection:empty {
+  margin: 0;
+}
+.online-games a {
+  color: #d8ccff;
+  text-decoration: underline;
+}
+.online-games ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.online-games button {
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  color: #eeeaf7;
+  background: #201833;
+  border: 1px solid #6e6285;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.online-games button[aria-current='true'] {
+  border-color: #b9a2ff;
+}
+.bot-setup {
+  padding: 16px 18px;
+  display: grid;
+  gap: 8px;
+}
+.bot-setup[hidden],
+.actions button[hidden] {
+  display: none;
+}
+.bot-setup h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.bot-setup select,
+.bot-setup button {
+  font: inherit;
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid #6e6285;
+  background: #201833;
+  color: #eeeaf7;
+}
+.bot-setup button {
+  cursor: pointer;
+  background: #54409a;
+}
+.move-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 1fr;
+  padding: 6px 18px;
+}
+.move-row:last-child {
+  background: #201833;
+}
+.player-card {
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.player-card-self {
+  background: #201833;
+  border-color: #54409a;
+}
+.avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #6b4e9e;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-weight: 600;
+}
+.avatar-self {
+  background: #4b3a8a;
+}
+.player-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.player-info span,
+.player-status,
+.moves-heading span {
+  color: #a89dc0;
+  font-size: 13px;
+}
+.moves-card {
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+}
+.moves-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #1f1830;
+}
+.moves-heading h1 {
+  margin: 0;
+  font-size: 15px;
+}
+#move-list {
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+  overflow-y: auto;
+  max-height: 320px;
+  font-family: monospace;
+}
+/* The opening name (#147), between the heading and the moves. */
+.moves-opening {
+  margin: 0;
+  padding: 10px 18px;
+  border-bottom: 1px solid #1f1830;
+  color: #a89dc0;
+  font-size: 13px;
+}
+.moves-empty {
+  margin: 16px 18px;
+  color: #a89dc0;
+  font-size: 14px;
+}
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.actions button {
+  min-height: 44px;
+  padding: 6px;
+  border: 1px solid #6e6285;
+  border-radius: 10px;
+  background: transparent;
+  color: #eeeaf7;
+  cursor: pointer;
+}
+.actions .resign {
+  border-color: #b04e63;
+  color: #ff9aa8;
+}
+.actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 2px solid #d8ccff;
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .navigation {
+    padding: 14px 16px;
+  }
+  .play-layout {
+    padding: 20px 16px;
+    gap: 20px;
+  }
+  .game-panel {
+    flex-basis: 100%;
+    max-width: 640px;
+  }
+}

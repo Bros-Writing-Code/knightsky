@@ -37,7 +37,11 @@ Write errors are CodedErrors: `NetworkError`, `RateLimited`, `HttpError`, `Inval
 
 ### Testing Invites by Hand
 
-There is no invite or accept screen yet (#68, #115), so this uses the browser console and two Bluesky accounts. It writes real public records and deletes them at the end.
+Invitation links (`/?game=...`) now open the invitation page (#115), which shows the inviter's name and handle, game terms, and sign-in or acceptance controls.
+
+To test the page, follow steps 1–3 below, then open the generated link in the recipient's window. Sign in if needed and click **Accept and play** instead of running the console acceptance in step 4. Confirm that acceptance succeeds and that reopening and accepting again reuses the existing record.
+
+The numbered steps below test the record API directly using the browser console and two Bluesky accounts. They write real public records and delete them at the end.
 
 1. Run `npm run dev` and open `http://127.0.0.1:5173/` (not `localhost`) in a normal window and in a private window. Sign in as account A in one and account B in the other. The consent screen should list only `app.knightsky.game` and `app.knightsky.reject`.
 2. In each console, set `base` to `/@fs/` followed by the absolute path of this folder, e.g. `/@fs/C:/code/knightsky/src/atproto/` or `/@fs/Users/you/knightsky/src/atproto/`. Vite serves files outside the app folder that way.
@@ -58,7 +62,7 @@ There is no invite or accept screen yet (#68, #115), so this uses the browser co
    invite.link;
    ```
 
-4. In window B (the accepter), accept it. Paste the link from step 3 into the code rather than opening it; nothing reads `?game=` yet:
+4. In window B (the accepter), test `acceptInvite` directly in the console. Paste the link from step 3 into `parseInviteLink` below:
 
    ```js
    const base = '/@fs/PATH/TO/REPO/src/atproto/';
@@ -296,7 +300,17 @@ The module checks records against the lexicons but knows nothing about chess, so
 
 See the [spec](../../docs/specs/multi-game-listener.md) for the design and its trade-offs.
 
-When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecord` to `respondToOpponent()` in [respond.js](./respond.js) (#116, #118). It checks their record with the engine and returns one decision: `move` (show it; `end` is set if it ended the game, `drawOffered` if they offered a draw with it), `drawOffered`, `end` (write `fields` with `updateGame()`), `reject` (call `reject(opponentRecord, reason, message)`) or `none`. It writes nothing itself.
+When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecord` to `respondToOpponent()` in [respond.js](./respond.js) (#116, #118). It checks their record with the engine and returns one decision: `move` (show it; `end` is set if it ended the game, `drawOffered` if they offered a draw with it), `drawOffered`, `end` (write `fields` with `updateGame()`), `reject` (call `reject(opponentRecord, reason, message)`) or `none` (nothing new, including a record still one move behind mine while they haven't replied). It writes nothing itself.
+
+## Online Clock
+
+[clock.js](./clock.js) works out timed games' clocks from the `clock` in both game records, which hold only each player's latest move (#64). White's clock starts with White's first move; after that, the player to move's clock runs from the opponent's `movedAt`. Checks allow `CLOCK_TOLERANCE_MS` (2000 ms) for device clocks and network delay. See [ADR 0016](../../docs/adr/0016-online-clock-from-latest-move.md).
+
+| Function | What it does | Issue |
+| --- | --- | --- |
+| `clockState(myValue, theirValue, now)` | `{ white, black, running, flagged }`: milliseconds left, whose clock is ticking, and who has run out of time. `null` for an untimed game. Ignores `status`, so it can check a timeout claim. | #64, #178 |
+| `nextClock(myValue, theirValue, now)` | The `clock` to pass to `postMove()`: my time left plus the increment, with `movedAt` set to `now`. | #64 |
+| `clockError(before, after, myValue, now)` | Why the clock in the opponent's new move doesn't add up, or `null`. A non-null result is a reason to reject with `badClock`. | #64 |
 
 ## Friend Leaderboard
 
@@ -307,7 +321,9 @@ When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecor
 | `getFriendLeaderboard(myDid, options?)` | Returns `{ players, unreachable }`. Each player has `did`, `handle` (not for me), `displayName?`, `isMe`, `rating`, `wins`, `losses`, `draws`, `games` and `provisional` (under 5 games). Ranked by rating, then games, then DID. `unreachable` lists players whose repo couldn't be read. | #70 |
 | `findMutuals(did, options?)` in [mutuals.js](./mutuals.js) | Mutuals from Bluesky's public AppView: up to `limit` (default 50), reading at most `maxPages` pages (default 10) of each list. | #70 |
 
-A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). Only games between two players on the list count, so a second account that isn't my mutual can't be used to farm Elo. It's a "friend Elo", not a global rating. Each repo read is capped at 200 records.
+A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). Only games between two players on the list count, so a second account that isn't my mutual can't be used to farm Elo. It's a "friend Elo", not a global rating. Each repo read is capped at 200 records. Only mutuals with at least one Knightsky game record are listed (I always am), so the board doesn't show every Bluesky mutual.
+
+The home page shows it with `mountLeaderboard(did)` in [leaderboard.js](../app/knightsky/leaderboard.js) (#74): one row per player with rank, name, Elo (with a "?" while provisional) and W-L-D, my own row highlighted. It shows a message instead of the table when none of my mutuals have played or loading fails, and a note when some friends' repos couldn't be read.
 
 ## Game Watcher Tests
 

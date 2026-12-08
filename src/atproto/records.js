@@ -11,6 +11,7 @@
  * updateGame and reject (#73) built.
  */
 import { GameStatetoFEN, START_FEN, replayPGN } from '../engine/index.js';
+import { opposite } from '../shared/colors.js';
 import { lexicons } from './lexicons.js';
 import { DID, GAME, REJECT, asCodedError, callXrpc, codedError, parseAtUri } from './pds.js';
 
@@ -484,7 +485,7 @@ async function acceptOnce(session, invitation) {
   const challenger = checkInvitation(session.sub, invitation);
   const { color, clock } = invitation.value;
   const value = {
-    ...newGame({ opponent: challenger, color: color === 'white' ? 'black' : 'white', clock }),
+    ...newGame({ opponent: challenger, color: opposite(color), clock }),
     challenge: { uri: invitation.uri, cid: invitation.cid },
   };
   try {

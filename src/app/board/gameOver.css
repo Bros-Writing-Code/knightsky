@@ -1,0 +1,36 @@
+.game-over {
+  min-width: min(80vw, 300px);
+  padding: 20px 24px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.97);
+  color: #1a1a1a; /* its own text colour, so it reads on a dark page too (#210) */
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  text-align: center;
+  font-family: sans-serif;
+}
+
+.game-over::backdrop {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.game-over h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+}
+
+.game-over p {
+  margin: 0 0 16px;
+  color: #555555;
+}
+
+.game-over-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.game-over-actions button {
+  padding: 6px 12px;
+  font-size: 14px;
+}

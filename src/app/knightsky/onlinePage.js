@@ -1,0 +1,356 @@
+import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
+import { createRecordWriter } from '../../atproto/records.js';
+import { createOnlineGames } from '../online/onlineGames.js';
+import { renderMoveList } from './moveList.js';
+import { onlineGameView } from './onlineGameView.js';
+
+const el = (id) => document.getElementById(id);
+
+class OnlinePage {
+  constructor({ ground, dialog, premoves }) {
+    this.ground = ground;
+    this.dialog = dialog;
+    /** The page's premove queue (#139): my pieces stay movable on the opponent's turn. */
+    this.premoves = premoves;
+    this.selectedId = new URLSearchParams(location.search).get('game') || '';
+    this.positionKey = '';
+    this.lifecycle = 0;
+    this.names = new Map();
+    /** The queued premove taken to send after this render, with the position it is for. */
+    this.scheduled = null;
+  }
+
+  nameOf(did) {
+    if (!this.names.has(did)) {
+      this.names.set(did, did);
+      getProfile(did)
+        .then((profile) => {
+          this.names.set(
+            did,
+            profile.displayName
+              ? `${profile.displayName} (@${profile.handle})`
+              : `@${profile.handle}`,
+          );
+          if (this.store) {
+            this.renderList();
+            this.renderPlayers(this.store.get(this.selectedId));
+          }
+        })
+        .catch(() => {});
+    }
+    return this.names.get(did);
+  }
+
+  renderPlayers(view) {
+    if (!view) {
+      return;
+    }
+    el('opponent-name').textContent = this.nameOf(view.opponentDid);
+    el('opponent-detail').textContent = view.myColor === 'white' ? 'Black' : 'White';
+    el('player-name').textContent = 'You';
+    el('player-detail').textContent = view.myColor === 'white' ? 'White' : 'Black';
+    el('opponent-status').textContent = '';
+    el('player-status').textContent = '';
+  }
+
+  renderList() {
+    const list = el('online-games-list');
+    const focused = document.activeElement?.dataset?.gameId;
+    const games = this.store?.list() ?? [];
+    list.replaceChildren();
+    for (const view of games) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.gameId = view.gameId;
+      const phase =
+        view.phase === 'myTurn'
+          ? 'Your move'
+          : view.phase === 'theirTurn'
+            ? 'Their move'
+            : view.phase;
+      button.textContent = `${this.nameOf(view.opponentDid)} · ${phase}`;
+      if (view.gameId === this.selectedId) {
+        button.setAttribute('aria-current', 'true');
+      }
+      button.addEventListener('click', () => this.select(view.gameId));
+      const item = document.createElement('li');
+      item.append(button);
+      list.append(item);
+    }
+    if (focused) {
+      list.querySelector(`[data-game-id="${CSS.escape(focused)}"]`)?.focus();
+    }
+    if (games.length) {
+      el('online-message').textContent = '';
+    }
+  }
+
+  renderGame(view) {
+    const key = JSON.stringify([view.gameId, view.pgn, view.phase]);
+    if (key !== this.positionKey && this.dialog.open) {
+      this.dialog.close();
+    }
+    this.positionKey = key;
+    try {
+      const display = onlineGameView(view);
+      this.currentGame = display.game;
+      // A premove already taken for this position stays the one shown and sent, so a second
+      // render before it is sent doesn't take the next one too (#139).
+      const scheduled = this.scheduled?.key === key ? this.scheduled.next : null;
+      const next = scheduled ?? this.takePremove(view);
+      this.ground.set({
+        // With queued premoves (#139) made on it, so they don't slide back and forth.
+        fen: this.premoves
+          ? this.premoves.fen(this.currentGame.fen(), next ? [next] : [])
+          : this.currentGame.fen(),
+        turnColor: this.currentGame.turn(),
+        check: this.currentGame.status().inCheck,
+        lastMove: this.currentGame.lastMove(),
+        movable: { color: this.movableColor(view, display), dests: this.currentGame.legalMoves() },
+      });
+      this.premoves?.drawArrows();
+      if (next && !scheduled) {
+        // After this render finishes, so the move isn't played in the middle of it; only if the
+        // same game is still shown in the same position (not if I switched games meanwhile).
+        const taken = { next, key };
+        this.scheduled = taken;
+        setTimeout(() => {
+          if (this.scheduled !== taken) {
+            return; // dropped meanwhile (another game, or the queue was cleared)
+          }
+          this.scheduled = null;
+          if (view.gameId === this.selectedId && key === this.positionKey) {
+            void this.move(next.from, next.to, next.promotion);
+          }
+        }, 0);
+      }
+      el('game-status').textContent = display.status;
+      renderMoveList(el('move-list'), el('moves-empty'), view.pgn);
+      this.renderPlayers(view);
+    } catch {
+      this.currentGame = undefined;
+      this.ground.set({ movable: { color: undefined, dests: new Map() } });
+      el('game-status').textContent = 'Could not load this game position.';
+    }
+  }
+
+  /** My color on my turn; on theirs too when premoves are on, so I can queue them. */
+  movableColor(view, display) {
+    const theirTurn = this.premoves && view.phase === 'theirTurn';
+    return display.movableColor ?? (theirTurn ? view.myColor : undefined);
+  }
+
+  /**
+   * Premoves (#139): once the opponent's move lands, the first queued move is taken to play if
+   * it's still legal (through move(), like any online move). On their turn, and while a move
+   * is being sent, the queue waits. It is dropped when the game can't be played on (not started,
+   * ended), or my last move failed to send or was rejected by the opponent, as the rest was built
+   * on it.
+   */
+  takePremove(view) {
+    if (!this.premoves || view.phase === 'theirTurn' || view.phase === 'sending') {
+      return null;
+    }
+    if (view.phase !== 'myTurn' || view.error || view.rejection) {
+      this.premoves.clear();
+      this.scheduled = null;
+      return null;
+    }
+    return this.premoves.next(this.currentGame);
+  }
+
+  /** Draws the selected game again, e.g. after its queued premoves are dropped. */
+  redraw() {
+    const view = this.store?.get(this.selectedId);
+    if (view) {
+      this.renderGame(view);
+    }
+  }
+
+  select(id) {
+    const view = this.store?.get(id);
+    if (!view) {
+      return;
+    }
+    this.selectedId = id;
+    const url = new URL(location.href);
+    url.searchParams.set('game', id);
+    history.replaceState(history.state, '', url);
+    this.positionKey = '';
+    if (this.dialog.open) {
+      this.dialog.close();
+    }
+    this.ground.cancelMove();
+    this.premoves?.clear(); // premoves belong to the game they were made in
+    this.scheduled = null;
+    this.ground.set({ orientation: view.myColor });
+    this.renderGame(view);
+    this.renderList();
+  }
+
+  onChange(id) {
+    const view = this.store?.get(id);
+    if (id === this.selectedId && view) {
+      if (!this.currentGame) {
+        this.ground.set({ orientation: view.myColor });
+      }
+      this.renderGame(view);
+    }
+    this.renderList();
+  }
+
+  /**
+   * @param {string} from
+   * @param {string} to
+   * @param {string} [premovePromotion] - Set for a premove, which promotes without asking.
+   */
+  async move(from, to, premovePromotion = '') {
+    const view = this.store?.get(this.selectedId);
+    if (!view || !this.currentGame || view.phase !== 'myTurn') {
+      if (view) {
+        this.renderGame(view);
+      }
+      return;
+    }
+    const key = this.positionKey;
+    const id = this.selectedId;
+    let promotion = premovePromotion;
+    if (!promotion && this.currentGame.isPromotion(from, to)) {
+      this.dialog.returnValue = '';
+      promotion = await new Promise((resolve) => {
+        this.dialog.addEventListener('close', () => resolve(this.dialog.returnValue), {
+          once: true,
+        });
+        this.dialog.showModal();
+      });
+      if (
+        !promotion ||
+        key !== this.positionKey ||
+        id !== this.selectedId ||
+        this.store?.get(id)?.phase !== 'myTurn'
+      ) {
+        const latest = this.store?.get(this.selectedId);
+        if (latest) {
+          this.renderGame(latest);
+        }
+        return;
+      }
+    }
+    const source = this.store;
+    const result = await source.move(id, from + to + promotion);
+    if (source !== this.store || id !== this.selectedId) {
+      return;
+    }
+    const latest = this.store.get(id);
+    if (latest) {
+      this.renderGame(latest);
+    }
+    if (!result.ok && !latest?.error) {
+      el('game-status').textContent = result.error;
+    }
+  }
+
+  stop() {
+    this.lifecycle += 1;
+    this.store?.stop();
+    this.store = undefined;
+    this.session = undefined;
+    this.currentGame = undefined;
+    this.positionKey = '';
+    if (this.dialog.open) {
+      this.dialog.close();
+    }
+    this.ground.set({
+      fen: 'start',
+      check: false,
+      lastMove: undefined,
+      movable: { color: undefined, dests: new Map() },
+    });
+    renderMoveList(el('move-list'), el('moves-empty'), '');
+    el('opponent-name').textContent = 'Opponent';
+    el('opponent-detail').textContent = 'Waiting for a game';
+    el('player-detail').textContent = 'Waiting for a game';
+  }
+
+  onError(id, error) {
+    if (id === null && error.code === 'NetworkError') {
+      el('online-connection').textContent = 'Connection lost. Reconnecting…';
+      return;
+    }
+    const message =
+      error.code === 'NetworkError'
+        ? 'Connection lost. Reconnecting…'
+        : `Could not update online games: ${error.message}`;
+    if (id === this.selectedId) {
+      el('game-status').textContent = message;
+    } else {
+      el('online-message').textContent = message;
+    }
+  }
+
+  async start() {
+    const generation = ++this.lifecycle;
+    try {
+      const restored = await initAuth();
+      if (generation !== this.lifecycle) {
+        return;
+      }
+      if (!restored) {
+        el('online-message').textContent = 'Sign in to see your online games.';
+        el('online-sign-in').hidden = false;
+        el('game-status').textContent = 'Sign in to play online.';
+        return;
+      }
+      this.session = restored;
+      this.store = createOnlineGames({
+        myDid: restored.sub,
+        writer: createRecordWriter(restored),
+        onChange: (id) => this.onChange(id),
+        onError: (id, error) => this.onError(id, error),
+        onReconnect: () => {
+          el('online-connection').textContent = '';
+        },
+      });
+      el('online-message').textContent = 'Your games will appear here as they are found.';
+      el('game-status').textContent = this.selectedId
+        ? 'Waiting for the selected game…'
+        : 'Choose an online game to play.';
+      this.renderList();
+    } catch {
+      if (generation !== this.lifecycle) {
+        return;
+      }
+      el('online-message').textContent =
+        'Could not load your session. Please try signing in again.';
+      el('online-sign-in').hidden = false;
+      el('game-status').textContent = 'Online games are unavailable.';
+    }
+  }
+
+  sessionDeleted(sub) {
+    if (this.session?.sub !== sub) {
+      return;
+    }
+    this.stop();
+    el('online-games-list').replaceChildren();
+    el('online-connection').textContent = '';
+    el('online-message').textContent = 'Your session ended. Please sign in again.';
+    el('online-sign-in').hidden = false;
+    el('game-status').textContent = 'Sign in to play online.';
+  }
+}
+
+/** Connect the online store to the Play screen. */
+export function mountOnlinePage(options) {
+  const page = new OnlinePage(options);
+  el('online-games-section').hidden = false;
+  el('game-format').textContent = 'Correspondence · no time limit';
+  onSessionDeleted((sub) => page.sessionDeleted(sub));
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) {
+      page.stop();
+    }
+  });
+  void page.start();
+  return page;
+}

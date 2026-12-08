@@ -70,7 +70,10 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./src/app/index.html', import.meta.url)),
         home: fileURLToPath(new URL('./src/app/home.html', import.meta.url)),
+        play: fileURLToPath(new URL('./src/app/play.html', import.meta.url)),
+        myGames: fileURLToPath(new URL('./src/app/knightsky/my-games.html', import.meta.url)),
         demo: fileURLToPath(new URL('./src/app/chessground-demo/index.html', import.meta.url)),
+        profile: fileURLToPath(new URL('./src/app/knightsky/profile.html', import.meta.url)),
       },
     },
     // Fixed output folder, so the deploy job never cares which app is built.

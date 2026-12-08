@@ -12,7 +12,7 @@ that leave the dev server are refused, or answered by the test.
 | `signed-out.spec.js` | The sign-in form, and pages that send signed-out visitors to sign in |
 | `invite.spec.js` | Opening an invitation link while signed out |
 | `my-games.spec.js` | My games while signed in: the profile picture, the live and correspondence lists, and loading problems |
-| `profile.spec.js` | The Profile page's pictures while signed in |
+| `profile.spec.js` | The Profile page while signed in: the pictures, the finished games and their counts, downloads, Refresh, the player's data, and Sign out |
 | `board.js` | Helpers for reading and moving pieces on the board |
 | `signedIn.js` | The faked signed-in account (see below) |
 
@@ -21,9 +21,10 @@ that leave the dev server are refused, or answered by the test.
 A real sign-in sends the browser to the player's server to type a password, so the signed-in
 tests use `signedIn.js` instead. It swaps in a stand-in for `src/atproto/auth.js` whose
 `initAuth()` returns a session for a made-up account, and it answers every request that session
-makes: the account lookup, a fake server holding the game records each test chooses, and the
-Bluesky profiles. The live-update connection (Jetstream) opens but sends nothing. The rest of the
-app runs as it does for a real player.
+makes: the account lookup, a fake server holding the game records each test chooses, and the Bluesky
+profiles. The live-update connection (Jetstream) opens but sends nothing. Signing out is remembered 
+for the tab, so the next page finds nobody signed in. The rest of the app runs as it does for a real 
+player.
 
 The fake server only answers reads, so it can't test anything that writes a record. It works only
 with the dev server, which serves `auth.js` as a file of its own.
@@ -42,8 +43,6 @@ with the dev server, which serves `auth.js` as a file of its own.
 
 ### Can be done with the current setup
 
-- **The rest of the Profile page:** the game counts, the recent-games table, Refresh, Download,
-  and Sign out.
 - **Live clocks on My games** in timed games.
 
 ### Needs the fake clock

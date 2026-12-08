@@ -897,6 +897,29 @@ describe('createOnlineGames', () => {
       });
     });
 
+    it("#178: rejects a timeout claim that backdates their last move's clock", async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 10000;
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(10), 172000) });
+      change('opponentUpdated', myInvite(), reply);
+      // Their move was at 10 s, so my 182 s run out at 194 s with the tolerance. Moving their
+      // movedAt back to 0 s would make that 184 s, so a claim at 185 s would pass.
+      time.now = START + 185000;
+      const backdated = bobRecord('bob-2', {
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'timeout',
+        result: 'win',
+        clock: timed(at(0), 172000),
+      });
+      change('opponentUpdated', myInvite(), backdated);
+
+      expect(writer.reject).toHaveBeenCalledWith(backdated, 'badClock', expect.any(String));
+      expect(writer.updateGame).not.toHaveBeenCalled();
+      expect(games.get(MY_URI)).toMatchObject({ phase: 'myTurn', outcome: null });
+    });
+
     it('stops the clocks at the last move once the game has ended', async () => {
       const { games, time } = timedGame();
       time.now = START + 5000;

@@ -559,7 +559,7 @@ function referee({ myDid, writer, onError, now }, entry, record) {
   const badClock =
     newMove && entry.opponent
       ? clockError(entry.opponent.value, value, entry.mine.value, now())
-      : null;
+      : changedClockInClaim(entry, value, response);
   const refusal =
     response.type === 'reject'
       ? { reason: response.reason, message: response.message }
@@ -584,6 +584,29 @@ function referee({ myDid, writer, onError, now }, entry, record) {
   }
   entry.theirs = { pgn: response.pgn, state: response.state };
   return 'moved';
+}
+
+/**
+ * #178: a timeout claim that adds no move to their record I last accepted must keep that record's
+ * clock. Otherwise a backdated `movedAt` would make my clock look run out (clockState() starts it
+ * from their `movedAt`). A claim with a new move is checked by clockError() instead.
+ *
+ * @param {Entry} entry
+ * @param {Record<string, any>} value their new record's value
+ * @param {import('../../atproto/respond.js').Response} response
+ * @returns {string | null} why the claim's clock is refused, or null
+ */
+function changedClockInClaim(entry, value, response) {
+  const end =
+    response.type === 'end' ? response.fields : response.type === 'move' ? response.end : null;
+  const before = entry.opponent?.value;
+  if (end?.termination !== 'timeout' || !before || before.pgn !== value.pgn) {
+    return null;
+  }
+  const keys = ['initialMs', 'incrementMs', 'remainingMs', 'movedAt'];
+  return keys.every((key) => before.clock?.[key] === value.clock?.[key])
+    ? null
+    : 'Their timeout claim changed the clock of their last move';
 }
 
 /**

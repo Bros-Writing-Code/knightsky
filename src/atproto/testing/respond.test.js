@@ -293,6 +293,23 @@ describe('respondToOpponent: timeout claims (#178)', () => {
     });
   });
 
+  it('rejects a claim whose FEN does not match its moves (to fake whose turn it is)', () => {
+    // I played 2. Nf3 at 20 s, so it's their turn. Their claim keeps the moves but says White
+    // (me) is to move, which would run my clock from their 1... e5 at 10 s.
+    const mine = white('1. e4 e5 2. Nf3', { clock: clock(at(20), 50000) });
+    const fen = fenAfter('1. e4 e5 2. Nf3').replace(' b ', ' w ').replace(/ 2$/, ' 3');
+    const tampered = claim('win', { pgn: '1. e4 e5 2. Nf3', fen });
+    expect(respondToOpponent(mine, tampered, START + 70000)).toMatchObject({ reason: 'badFEN' });
+  });
+
+  it('rejects a claim whose last move is dated before mine', () => {
+    // Backdating their movedAt would start my clock early.
+    const late = white('1. e4', { clock: clock(at(100)) });
+    expect(
+      respondToOpponent(late, claim('win', { clock: clock(at(10), 50000) }), START + 175000),
+    ).toMatchObject({ reason: 'badClock' });
+  });
+
   it('accepts their own loss on time without checking the clock, like a resignation', () => {
     // They ran out on their turn and their record brings in my last move.
     const mine = white('1. e4 e5 2. Nf3', { clock: clock(at(20), 50000) });

@@ -9,7 +9,7 @@
  * timeout against the clocks (#178).
  */
 import { GameStatetoFEN, nextMove, replayPGN } from '../engine/index.js';
-import { clockState } from './clock.js';
+import { CLOCK_TOLERANCE_MS, clockState } from './clock.js';
 import { drawState, endFieldsFromOpponent, gameEndFields } from './records.js';
 
 /**
@@ -179,7 +179,8 @@ function noNewMove(mine, theirs, now) {
 /**
  * #178: checks their claim that the game ended on time. Conceding (`loss`) needs no check, like a
  * resignation. A win must match the clocks at `now`: my clock has run out, tolerance included
- * (clockState() ignores `status`, so it reads the ended record). A timeout in an untimed game, or
+ * (clockState() ignores `status`, so it reads the ended record). Its FEN must match its PGN, and
+ * its last move must come after mine. A timeout in an untimed game, or
  * a draw on time, is rejected.
  *
  * @param {Record<string, any>} mine
@@ -198,6 +199,18 @@ function timeoutEnd(mine, theirs, now) {
   }
   if (theirs.result !== 'win') {
     return reject('illegalMove', 'A timeout must be a win or a loss');
+  }
+  // clockState() trusts the claim's FEN (whose turn) and movedAt (when my clock started), so both
+  // are checked here. The caller also checks that a claim without a new move keeps the clock of
+  // their record it last accepted.
+  const replay = replayPGN(theirs.pgn ?? '');
+  if (!replay.ok || theirs.fen !== GameStatetoFEN(replay.value)) {
+    return reject('badFEN', 'The FEN does not match the game in their timeout claim');
+  }
+  const movedAt = Date.parse(theirs.clock?.movedAt ?? '');
+  const myMovedAt = mine.clock?.movedAt === undefined ? -Infinity : Date.parse(mine.clock.movedAt);
+  if (!Number.isFinite(movedAt) || movedAt < myMovedAt - CLOCK_TOLERANCE_MS) {
+    return reject('badClock', 'Their last move in the timeout claim is not after mine');
   }
   return clock.flagged === mine.color
     ? fields

@@ -132,15 +132,32 @@ hand-tested with the steps written in its description:
 
 The automated suite grew to 747 tests across 50 files.
 
+### The Play screen (#210)
+
+The QoL features were then brought into the new Play screen (#188) as one more stack of small
+PRs, merged in order: the demo's board with readable coordinates (#215), the QoL features against
+the computer (#216), multiple premoves against the computer and online (#218, #139), and undo,
+hint, time control, Custom Elo, the opening name and a two-click New game (#220). Congke's styling
+(#223) and the Play screen spec (#222) finish #210.
+
+Code review of the stack by Congke caught six more bugs, each fixed with a test that fails
+without its fix (the New game one was also checked by hand):
+
+| Bug | Fix |
+|---|---|
+| Confirming New game during a game opened the game-over panel over the settings | New game counts the game's end as already shown and goes straight to the settings (#216) |
+| An online premove was sent to whichever game was shown when its timer fired | Sent only if the same game is still shown in the same position (#218) |
+| Sending the first premove dropped the rest of the queue even when the write worked | The queue waits while a move is sent, and is dropped only if the write fails (#218) |
+| After the opponent rejected my move, a queued premove could be sent in its place | A rejection drops the queue, like a failed write (#218) |
+| A second redraw before a premove was sent took the next one too and dropped it | The premove already taken stays pending until it is sent (#218) |
+| A hint could still appear after the game ended on time | A hint is returned only while the game is going on (#220) |
+
 ## What is left
 
-- Bringing the QoL features into the new Play screen (#188, #210), in progress as a stack of
-  small PRs: the demo's board, the QoL features against the computer, online premoves (#139),
-  then the Play screen spec. Offer draw in online games (#116) has its own PR; Resign online is
-  #117.
-- Multiple premoves (#139): Chessground keeps only one premove, so the stack adds our own queue
-  (up to 10), drawn on the board and dropped from the first move that becomes illegal. Done
-  against the computer and online, waiting for review.
-- #179: the same features in online games.
+- Online premoves (#218): the unit tests cover them, but a check in a real online game with two
+  accounts is still to do (online draws, #214, were checked this way by James).
+- #179: the same features in online games; Resign online is #117.
 - #178 and #181: timeouts and time control in invites, after the online clock (#64) and
   invites (#68).
+- Invites: copying an open invite's link again (#224) and cancelling an invite that hasn't been
+  accepted (#225, backlog).

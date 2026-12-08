@@ -224,6 +224,14 @@ button {
   max-height: 320px;
   font-family: monospace;
 }
+/* The opening name (#147), between the heading and the moves. */
+.moves-opening {
+  margin: 0;
+  padding: 10px 18px;
+  border-bottom: 1px solid #1f1830;
+  color: #a89dc0;
+  font-size: 13px;
+}
 .moves-empty {
   margin: 16px 18px;
   color: #a89dc0;

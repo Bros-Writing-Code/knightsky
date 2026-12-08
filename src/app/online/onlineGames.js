@@ -109,59 +109,24 @@ export function createOnlineGames({
   let stopped = false;
 
   /** @type {Store} */
-  const store = { entries, myCids, dropped, writer, onChange, isStopped: () => stopped };
+  const store = {
+    entries,
+    myCids,
+    dropped,
+    writer,
+    onChange,
+    isStopped: () => stopped,
+    myDid,
+    now,
+    onError,
+  };
 
   const watcher = (watch ?? watchGames)({
     myDid,
-    onChange: handleChange,
-    onError: handleError,
+    onChange: (gameId, change) => handleChange(store, gameId, change),
+    onError: (gameId, error) => handleError(store, gameId, error),
     onReconnect,
   });
-
-  /**
-   * Every watchGames change carries the whole game, so both records are reconciled each time.
-   *
-   * @param {string} gameId
-   * @param {import('../../atproto/watchGames.js').Change} change
-   */
-  function handleChange(gameId, { game, rejection }) {
-    if (dropped.has(gameId)) {
-      return;
-    }
-    const entry = entries.get(gameId) ?? createEntry(game);
-    entries.set(gameId, entry);
-    if (!myCids.has(game.myRecord.cid)) {
-      myCids.add(game.myRecord.cid);
-      setMine(entry, game.myRecord);
-    }
-    const kind = game.opponentRecord
-      ? referee({ myDid, writer, onError: handleError, now }, entry, game.opponentRecord)
-      : 'updated';
-    if (rejection?.value.subject.cid === entry.mine.cid) {
-      entry.rejection = rejection;
-    }
-    onChange(gameId, kind);
-  }
-
-  /**
-   * Passes errors on, except that my deleted invite is dropped: cancelled in another tab, or here
-   * when the delete event arrives before the write's response (#225).
-   *
-   * @param {string | null} gameId
-   * @param {CodedError} error
-   */
-  function handleError(gameId, error) {
-    if (gameId !== null && dropped.has(gameId)) {
-      return;
-    }
-    const entry = gameId === null ? undefined : entries.get(gameId);
-    const deleted = error.code === 'RecordNotFound' && error.uri === gameId;
-    if (entry && deleted && (entry.cancelling || isOpenInvite(entry))) {
-      drop(store, entry.gameId);
-      return;
-    }
-    onError(gameId, error);
-  }
 
   return {
     /** @returns {OnlineGame[]} every game seen this session, including ended ones */
@@ -194,30 +159,7 @@ export function createOnlineGames({
      * @param {string} uci e.g. "e2e4" or "e7e8q"
      * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
      */
-    async move(gameId, uci) {
-      const entry = entries.get(gameId);
-      // While a resign is being written, a move would be based on the same `mine` and go stale.
-      if (entry?.resigning) {
-        return { ok: false, error: 'You are resigning this game' };
-      }
-      if (!entry || phase(entry) !== 'myTurn') {
-        return { ok: false, error: 'It is not your move' };
-      }
-      const at = now();
-      const theirValue = entry.opponent?.value ?? null;
-      if (clockState(entry.mine.value, theirValue, at)?.flagged === entry.mine.value.color) {
-        return { ok: false, error: 'You ran out of time' };
-      }
-      const next = appendMove(settled(entry).pgn, uci);
-      if (!next.ok) {
-        return next;
-      }
-      // #65: a timed move carries my time left plus the increment, stamped now.
-      const clock = nextClock(entry.mine.value, theirValue, at);
-      return writeMine(store, gameId, entry, next.value, () =>
-        writer.postMove(entry.mine, clock ? { ...next.value, clock } : next.value),
-      );
-    },
+    move: (gameId, uci) => playMove(store, gameId, uci),
 
     /**
      * Resigns a game that is in play (my turn or theirs): writes my record as ended by
@@ -230,32 +172,7 @@ export function createOnlineGames({
      * @param {string} gameId
      * @returns {Promise<{ ok: true } | { ok: false, error: string, code?: string }>}
      */
-    async resign(gameId) {
-      const entry = entries.get(gameId);
-      if (!entry || !canResign(entry)) {
-        return { ok: false, error: 'This game cannot be resigned now' };
-      }
-      entry.resigning = true;
-      onChange(gameId, 'updated'); // lets the UI disable Resign during the write
-      let result;
-      try {
-        const position = settled(entry);
-        const record = await writer.resign(entry.mine, position);
-        myCids.add(record.cid);
-        entry.mine = record;
-        entry.minePosition = position;
-        entry.rejection = null; // the new record replaces the rejected one (compare setMine)
-        result = /** @type {const} */ ({ ok: true });
-      } catch (error) {
-        const coded = asCodedError(error);
-        result = { ok: /** @type {const} */ (false), error: coded.message, code: coded.code };
-      }
-      entry.resigning = false;
-      if (!stopped) {
-        onChange(gameId, 'updated');
-      }
-      return result;
-    },
+    resign: (gameId) => resignGame(store, gameId),
 
     /**
      * #178: ends a timed game once a side has run out of time (clock() gives `flagged`, tolerance
@@ -340,8 +257,130 @@ async function sendInvite({ writer, watcher }, terms) {
  * What the module-level helpers below need from a store.
  *
  * @typedef {{ entries: Map<string, Entry>, myCids: Set<string>, dropped: Set<string>, writer: Writer,
- *   onChange: (gameId: string, kind: 'moved' | 'updated') => void, isStopped: () => boolean }} Store
+ *   onChange: (gameId: string, kind: 'moved' | 'updated') => void, isStopped: () => boolean,
+ *   myDid: string, now: () => number, onError: (gameId: string | null, error: CodedError) => void }} Store
+ *   `onError` is the caller's; handleError() decides what reaches it.
  */
+
+/**
+ * Every watchGames change carries the whole game, so both records are reconciled each time.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @param {import('../../atproto/watchGames.js').Change} change
+ */
+function handleChange(store, gameId, { game, rejection }) {
+  const { entries, myCids, dropped, myDid, writer, now, onChange } = store;
+  if (dropped.has(gameId)) {
+    return;
+  }
+  const entry = entries.get(gameId) ?? createEntry(game);
+  entries.set(gameId, entry);
+  if (!myCids.has(game.myRecord.cid)) {
+    myCids.add(game.myRecord.cid);
+    setMine(entry, game.myRecord);
+  }
+  const kind = game.opponentRecord
+    ? referee(
+        { myDid, writer, onError: (id, error) => handleError(store, id, error), now },
+        entry,
+        game.opponentRecord,
+      )
+    : 'updated';
+  if (rejection?.value.subject.cid === entry.mine.cid) {
+    entry.rejection = rejection;
+  }
+  onChange(gameId, kind);
+}
+
+/**
+ * Passes errors on, except that my deleted invite is dropped: cancelled in another tab, or here
+ * when the delete event arrives before the write's response (#225).
+ *
+ * @param {Store} store
+ * @param {string | null} gameId
+ * @param {CodedError} error
+ */
+function handleError(store, gameId, error) {
+  const { entries, dropped } = store;
+  if (gameId !== null && dropped.has(gameId)) {
+    return;
+  }
+  const entry = gameId === null ? undefined : entries.get(gameId);
+  const deleted = error.code === 'RecordNotFound' && error.uri === gameId;
+  if (entry && deleted && (entry.cancelling || isOpenInvite(entry))) {
+    drop(store, entry.gameId);
+    return;
+  }
+  store.onError(gameId, error);
+}
+
+/**
+ * Plays my move; see move() in createOnlineGames.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @param {string} uci
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
+async function playMove(store, gameId, uci) {
+  const entry = store.entries.get(gameId);
+  // While a resign is being written, a move would be based on the same `mine` and go stale.
+  if (entry?.resigning) {
+    return { ok: false, error: 'You are resigning this game' };
+  }
+  if (!entry || phase(entry) !== 'myTurn') {
+    return { ok: false, error: 'It is not your move' };
+  }
+  const at = store.now();
+  const theirValue = entry.opponent?.value ?? null;
+  if (clockState(entry.mine.value, theirValue, at)?.flagged === entry.mine.value.color) {
+    return { ok: false, error: 'You ran out of time' };
+  }
+  const next = appendMove(settled(entry).pgn, uci);
+  if (!next.ok) {
+    return next;
+  }
+  // #65: a timed move carries my time left plus the increment, stamped now.
+  const clock = nextClock(entry.mine.value, theirValue, at);
+  return writeMine(store, gameId, entry, next.value, () =>
+    store.writer.postMove(entry.mine, clock ? { ...next.value, clock } : next.value),
+  );
+}
+
+/**
+ * Resigns a game; see resign() in createOnlineGames.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @returns {Promise<{ ok: true } | { ok: false, error: string, code?: string }>}
+ */
+async function resignGame(store, gameId) {
+  const entry = store.entries.get(gameId);
+  if (!entry || !canResign(entry)) {
+    return { ok: false, error: 'This game cannot be resigned now' };
+  }
+  entry.resigning = true;
+  store.onChange(gameId, 'updated'); // lets the UI disable Resign during the write
+  let result;
+  try {
+    const position = settled(entry);
+    const record = await store.writer.resign(entry.mine, position);
+    store.myCids.add(record.cid);
+    entry.mine = record;
+    entry.minePosition = position;
+    entry.rejection = null; // the new record replaces the rejected one (compare setMine)
+    result = /** @type {const} */ ({ ok: true });
+  } catch (error) {
+    const coded = asCodedError(error);
+    result = { ok: /** @type {const} */ (false), error: coded.message, code: coded.code };
+  }
+  entry.resigning = false;
+  if (!store.isStopped()) {
+    store.onChange(gameId, 'updated');
+  }
+  return result;
+}
 
 /**
  * #225: deletes my open invite and drops the game; see cancelInvite() in createOnlineGames.

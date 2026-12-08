@@ -1,5 +1,6 @@
 // @ts-check
 // One account connection serves both the game cards and the challenge modal.
+import { loadAvatar } from './avatar.js';
 import { openChallengeModal } from './challengeModal.js';
 import { connectChallenges } from './challengeServices.js';
 import { mountMyGames } from './myGames.js';
@@ -94,6 +95,12 @@ window.addEventListener('pageshow', (event) => {
   }
 });
 connectChallenges('../', {
+  onSignedIn: (did) => {
+    const avatar = document.getElementById('nav-avatar');
+    if (avatar && !stopped) {
+      void loadAvatar(avatar, did);
+    }
+  },
   onSignedOut: () => {
     stop();
     root.replaceChildren();

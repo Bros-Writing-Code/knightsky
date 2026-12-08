@@ -139,7 +139,9 @@ function liveCard(game, index, total) {
       miniBoard(game, `Live position against ${game.opponent.name}`, 'large'),
       el('div', { class: 'live-info' }, [
         el('span', { class: 'meta' }, [`${game.control} · move ${game.moveNumber}`]),
-        opponentRow(game.opponent, `@${game.opponent.handle}`, [theirClock]),
+        opponentRow(game.opponent, game.opponent.handle ? `@${game.opponent.handle}` : '', [
+          theirClock,
+        ]),
         el('div', { class: `player-row you${game.yourTurn ? ' to-move' : ''}` }, [
           el('span', { class: 'avatar you-avatar', 'aria-hidden': 'true' }, ['Y']),
           el('div', { class: 'player-text' }, [

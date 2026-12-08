@@ -79,7 +79,7 @@ The `OnlineGame` view:
 The writers are done: `createInvite`, `acceptInvite`, `updateGame`, `reject`, `postMove`, `offerDraw`, `acceptDraw` and `resign` in `src/atproto/records.js` (see its [README](../../src/atproto/README.md#writing-records)). `respondToOpponent()` in `src/atproto/respond.js` is the only referee.
 
 - **Invites (#68, #115):** after `createInvite` or `acceptInvite`, call `online.add(uri)` with my new record's URI. The game appears with `phase: 'waiting'` until the opponent accepts.
-- **Draws (#116):** `online.offerDraw()` and `online.acceptDraw()`; `get(gameId).drawOffered` says when to show "Accept draw".
+- **Draws (#116):** `online.offerDraw()` and `online.acceptDraw()`; `get(gameId).drawOffered` says when to show "Accept draw". The Play screen's online games (`src/app/knightsky/onlinePage.js`) use one button for both: Offer draw, Draw offered while mine stands (the opponent's next move ends it), and Accept draw when theirs stands.
 - **Game end (#118):** when the opponent's record ends the game, the store writes the end to my record too.
 - **Resign (#117):** `online.resign()`; `get(gameId).canResign` says when to enable Resign.
 - **Clocks (#64, #65):** `online.clock(gameId)` gives `{ white, black, running, flagged }` (null when untimed), from `clockState()` in `src/atproto/clock.js` (ADR 0016). `move()` writes my clock with each move, and an opponent move whose clock doesn't add up is rejected with `badClock`. Ending a game on time is #178.

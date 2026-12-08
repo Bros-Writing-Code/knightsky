@@ -87,6 +87,8 @@ beforeEach(() => {
     get: (id) => views.get(id),
     move: vi.fn(),
     stop: vi.fn(),
+    offerDraw: vi.fn(async () => ({ ok: true })),
+    acceptDraw: vi.fn(async () => ({ ok: true })),
   };
   mocks.auth.mockResolvedValue({ sub: 'did:plc:alice' });
   mocks.profile.mockRejectedValue(new Error('offline'));
@@ -99,8 +101,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function mounted() {
-  const page = mountOnlinePage({ ground, dialog });
+async function mounted(extra = {}) {
+  const page = mountOnlinePage({ ground, dialog, ...extra });
   await vi.waitFor(() => expect(options).toBeDefined());
   return page;
 }
@@ -223,5 +225,255 @@ describe('online Play screen', () => {
       expect.objectContaining({ movable: expect.objectContaining({ color: undefined }) }),
     );
     expect(elements.get('online-sign-in').hidden).toBe(false);
+  });
+
+  describe('draw button (#116)', () => {
+    const drawButton = () => elements.get('offer-draw');
+    const click = async () => {
+      drawButton().dispatchEvent(new Event('click'));
+      await vi.waitFor(() =>
+        expect(
+          store.offerDraw.mock.calls.length + store.acceptDraw.mock.calls.length,
+        ).toBeGreaterThan(0),
+      );
+      await Promise.resolve();
+    };
+
+    it('offers a draw in a game that is going on, on my turn or theirs', async () => {
+      const page = await mounted();
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      expect(drawButton().textContent).toBe('Offer draw');
+      expect(drawButton().disabled).toBe(false);
+      await click();
+      expect(store.offerDraw).toHaveBeenCalledWith('game-a');
+      await vi.waitFor(() => expect(drawButton().textContent).toBe('Draw offered'));
+      expect(drawButton().disabled).toBe(true);
+    });
+
+    it("lets me offer again once the opponent's move ends my offer", async () => {
+      const page = await mounted();
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      await click();
+      await vi.waitFor(() => expect(drawButton().textContent).toBe('Draw offered'));
+      views.set('game-a', view({ pgn: '1. e4 e5 2. Nf3', phase: 'myTurn' }));
+      options.onChange('game-a', 'moved');
+      expect(drawButton().textContent).toBe('Offer draw');
+      expect(drawButton().disabled).toBe(false);
+    });
+
+    it("accepts the opponent's standing offer", async () => {
+      const page = await mounted();
+      views.set('game-a', view({ drawOffered: true }));
+      page.select('game-a');
+      expect(drawButton().textContent).toBe('Accept draw');
+      expect(elements.get('game-status').textContent).toContain('offers a draw');
+      await click();
+      expect(store.acceptDraw).toHaveBeenCalledWith('game-a');
+      expect(store.offerDraw).not.toHaveBeenCalled();
+    });
+
+    it('keeps the draw button of another game usable while an offer is being saved', async () => {
+      const page = await mounted();
+      /** @type {(result: { ok: boolean }) => void} */
+      let finish = () => {};
+      store.offerDraw.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      views.set('game-a', view({ gameId: 'game-a', phase: 'theirTurn' }));
+      views.set('game-b', view({ gameId: 'game-b', phase: 'myTurn' }));
+      page.select('game-a');
+      await click(); // A's offer is still saving
+      expect(drawButton().disabled).toBe(true);
+      page.select('game-b');
+      expect(drawButton().disabled).toBe(false);
+      finish({ ok: true });
+      await vi.waitFor(() => expect(store.offerDraw).toHaveBeenCalledTimes(1));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(drawButton().textContent).toBe('Offer draw');
+      expect(drawButton().disabled).toBe(false); // still usable after A's offer settles
+    });
+
+    it("says how the opponent's offer ends, on my turn and on theirs", async () => {
+      const page = await mounted();
+      views.set('game-a', view({ drawOffered: true, phase: 'myTurn' }));
+      page.select('game-a');
+      expect(elements.get('game-status').textContent).toContain('Accept it, or move to decline.');
+      views.set('game-a', view({ drawOffered: true, phase: 'theirTurn' }));
+      options.onChange('game-a', 'updated');
+      const status = elements.get('game-status').textContent;
+      expect(status).toContain('You can accept it until they move.');
+      expect(status).not.toContain('move to decline');
+      expect(drawButton().textContent).toBe('Accept draw');
+      expect(drawButton().disabled).toBe(false);
+    });
+
+    it('is disabled before the game starts and after it ends', async () => {
+      const page = await mounted();
+      views.set('game-a', view({ phase: 'waiting' }));
+      page.select('game-a');
+      expect(drawButton().disabled).toBe(true);
+      views.set(
+        'game-a',
+        view({ phase: 'ended', outcome: { result: 'draw', termination: 'agreement' } }),
+      );
+      options.onChange('game-a', 'updated');
+      expect(drawButton().disabled).toBe(true);
+    });
+
+    it('shows why an offer failed and lets me try again', async () => {
+      const page = await mounted();
+      views.set('game-a', view());
+      page.select('game-a');
+      store.offerDraw.mockResolvedValueOnce({ ok: false, error: 'Still saving the last change' });
+      await click();
+      await vi.waitFor(() =>
+        expect(elements.get('game-status').textContent).toBe(
+          'Could not offer a draw: Still saving the last change.',
+        ),
+      );
+      expect(drawButton().textContent).toBe('Offer draw');
+      expect(drawButton().disabled).toBe(false);
+    });
+  });
+
+  describe('premoves (#139)', () => {
+    const fakeQueue = (next = null) => ({
+      fen: vi.fn((fen) => fen),
+      drawArrows: vi.fn(),
+      clear: vi.fn(),
+      next: vi.fn(() => next),
+      size: 0,
+    });
+
+    it("keeps my pieces movable and the queue drawn on the opponent's turn", async () => {
+      const premoves = fakeQueue();
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      expect(ground.set).toHaveBeenLastCalledWith(
+        expect.objectContaining({ movable: expect.objectContaining({ color: 'black' }) }),
+      );
+      expect(premoves.drawArrows).toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled(); // it waits for their move
+    });
+
+    it("plays the first queued premove once the opponent's move lands", async () => {
+      const premoves = fakeQueue({ from: 'e7', to: 'e5', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      store.move.mockResolvedValue({ ok: true });
+      views.set('game-a', view({ pgn: '1. e4', phase: 'myTurn' }));
+      options.onChange('game-a', 'moved');
+      await vi.waitFor(() => expect(store.move).toHaveBeenCalledWith('game-a', 'e7e5'));
+    });
+
+    it('promotes a queued premove without asking', async () => {
+      const premoves = fakeQueue({ from: 'b7', to: 'a8', promotion: 'q' });
+      const page = await mounted({ premoves });
+      views.set(
+        'game-a',
+        view({ myColor: 'white', pgn: '1. a4 h5 2. a5 h4 3. a6 h3 4. axb7 hxg2', phase: 'myTurn' }),
+      );
+      store.move.mockResolvedValue({ ok: true });
+      page.select('game-a');
+      await vi.waitFor(() => expect(store.move).toHaveBeenCalledWith('game-a', 'b7a8q'));
+      expect(dialog.open).not.toBe(true);
+    });
+
+    it('drops the queue when the game ends or I switch games', async () => {
+      const premoves = fakeQueue();
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      premoves.clear.mockClear();
+      views.set(
+        'game-a',
+        view({ phase: 'ended', outcome: { result: 'win', termination: 'resignation' } }),
+      );
+      options.onChange('game-a', 'updated');
+      expect(premoves.clear).toHaveBeenCalled();
+      premoves.clear.mockClear();
+      views.set('game-b', view({ gameId: 'game-b' }));
+      page.select('game-b');
+      expect(premoves.clear).toHaveBeenCalled();
+    });
+
+    it('does not play a queued premove in a game I switched to before it was sent', async () => {
+      const premoves = fakeQueue({ from: 'e7', to: 'e5', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'myTurn' }));
+      views.set('game-b', view({ gameId: 'game-b', phase: 'myTurn' }));
+      store.move.mockResolvedValue({ ok: true });
+      page.select('game-a'); // A's premove is taken and waits for this render to finish
+      premoves.next.mockReturnValue(null);
+      page.select('game-b');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(store.move).not.toHaveBeenCalled();
+    });
+
+    it('keeps the rest of the queue while my move is being sent', async () => {
+      const premoves = fakeQueue();
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'sending' }));
+      page.select('game-a');
+      premoves.clear.mockClear();
+      options.onChange('game-a', 'updated');
+      expect(premoves.clear).not.toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled();
+      expect(premoves.drawArrows).toHaveBeenCalled();
+    });
+
+    it('drops the queue when my move failed to send', async () => {
+      const premoves = fakeQueue({ from: 'e7', to: 'e5', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'sending' }));
+      page.select('game-a');
+      views.set(
+        'game-a',
+        view({ phase: 'myTurn', error: { code: 'NetworkError', message: 'Offline' } }),
+      );
+      options.onChange('game-a', 'updated');
+      expect(premoves.clear).toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled();
+    });
+
+    it('keeps the premove it took when the same position is drawn again before sending', async () => {
+      const premoves = fakeQueue({ from: 'g8', to: 'f6', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'myTurn' }));
+      store.move.mockImplementation(async () => {
+        views.set('game-a', view({ pgn: '1. e4 Nf6', phase: 'theirTurn' })); // as the store does
+        return { ok: true };
+      });
+      page.select('game-a'); // takes ...Nf6, to send after this render
+      options.onChange('game-a', 'updated'); // the same position drawn again before it is sent
+      expect(premoves.next).toHaveBeenCalledTimes(1); // ...Ng4 is not taken yet
+      await vi.waitFor(() => expect(store.move).toHaveBeenCalledWith('game-a', 'g8f6'));
+      expect(store.move).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the queue when the opponent rejects my last move', async () => {
+      const premoves = fakeQueue({ from: 'e7', to: 'e5', promotion: '' });
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      views.set('game-a', view({ phase: 'myTurn', rejection: { reason: 'illegal', message: '' } }));
+      options.onChange('game-a', 'updated');
+      expect(premoves.clear).toHaveBeenCalled();
+      expect(premoves.next).not.toHaveBeenCalled();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(store.move).not.toHaveBeenCalled();
+    });
+
+    it('is off unless the page passes a queue', async () => {
+      const page = await mounted();
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      expect(ground.set).toHaveBeenLastCalledWith(
+        expect.objectContaining({ movable: expect.objectContaining({ color: undefined }) }),
+      );
+    });
   });
 });

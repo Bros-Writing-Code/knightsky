@@ -1,9 +1,5 @@
 // @ts-check
 /// <reference types="vite/client" />
-import { Chessground } from '@lichess-org/chessground';
-import '@lichess-org/chessground/assets/chessground.base.css';
-import '@lichess-org/chessground/assets/chessground.brown.css';
-import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './style.css';
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
@@ -16,8 +12,8 @@ import {
   hintMessage,
   refusedMessage,
 } from '../board/announcer.js';
+import { createBoard } from '../board/board.js';
 import { createConfirmButton } from '../board/confirmButton.js';
-import { renderCoordinates } from '../board/coordinates.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
 import { alertKing } from '../board/kingAlert.js';
 import { capturedSummary, renderMaterial } from '../board/material.js';
@@ -141,9 +137,9 @@ let gameId = 0;
 /** Bumped by undo, so a bot reply that was still being worked out is dropped. */
 let botRequest = 0;
 
-const ground = Chessground(boardElement, {
+// The shared board (#210) draws the readable coordinates and redraws them when it turns.
+const ground = createBoard(boardElement, {
   orientation: 'white',
-  coordinates: false, // drawn bigger by renderCoordinates()
   events: { select: onSelect },
   movable: { free: false, events: { after: onMove } },
   premovable: { enabled: false },
@@ -512,7 +508,6 @@ function warnLowTime() {
  */
 function renderOrientation() {
   const bottom = ground.state.orientation;
-  renderCoordinates(boardElement, bottom);
   boardElement.before(byId(`${opposite(bottom)}-row`));
   boardElement.after(byId(`${bottom}-row`));
 }

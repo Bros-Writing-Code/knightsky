@@ -390,7 +390,9 @@ function liveSection(live, onChallenge) {
   const redrawClocks = () => redrawLiveClocks(slot, live[index]);
   function update() {
     const selected = live.findIndex((game) => game.id === shownId);
-    count.lastChild.nodeValue = live.length === 1 ? '1 game' : `${live.length} games`;
+    if (count.lastChild) {
+      count.lastChild.nodeValue = live.length === 1 ? '1 game' : `${live.length} games`;
+    }
     show(selected < 0 ? Math.min(index, Math.max(0, live.length - 1)) : selected);
   }
   update();
@@ -534,7 +536,7 @@ function correspondenceSection(games, maxPages) {
  *   onChallenge?: () => void,
  *   clock?: (id: string) => import('../../atproto/clock.js').ClockState | null,
  * }} data `onChallenge` runs when the player presses Challenge a player.
- * @returns {{ stop: () => void, update: (cards: Pick<typeof data, 'live' | 'correspondence'>) => void }} The view lifecycle.
+ * @returns {{ stop: () => void, update: (cards: { live: import('./myGamesModel.js').LiveGame[], correspondence: import('./myGamesModel.js').CorrespondenceGame[] }) => void }} The view lifecycle.
  */
 export function mountMyGames(root, data) {
   // Copies, because the clock timer counts these down.

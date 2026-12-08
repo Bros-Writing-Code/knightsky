@@ -40,6 +40,8 @@ Vite prints the local URL when the server is ready (normally `http://127.0.0.1:5
 - [Engine Public API](src/engine/README.md)
 - [AT Protocol Integration](src/atproto/README.md)
 - [Chessground Demo Specification](docs/specs/chessground-demo.md)
+- [Play Screen Specification](docs/specs/play-screen.md)
+- [Quality-of-life features: from playtesting to tested code](docs/qol-process.md)
 
 ## Team
 

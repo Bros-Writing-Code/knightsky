@@ -11,7 +11,7 @@ that leave the dev server are refused, or answered by the test.
 | `play-bot.spec.js` | The game against the computer on the Play screen |
 | `signed-out.spec.js` | The sign-in form, and pages that send signed-out visitors to sign in |
 | `invite.spec.js` | Opening an invitation link while signed out |
-| `my-games.spec.js` | My games while signed in: the profile picture, the live and correspondence lists, and loading problems |
+| `my-games.spec.js` | My games while signed in: the profile picture, the live and correspondence lists, live clocks, and loading problems |
 | `profile.spec.js` | The Profile page while signed in: the pictures, the finished games and their counts, downloads, Refresh, the player's data, and Sign out |
 | `board.js` | Helpers for reading and moving pieces on the board |
 | `signedIn.js` | The faked signed-in account (see below) |
@@ -40,10 +40,6 @@ with the dev server, which serves `auth.js` as a file of its own.
   [Play screen checklist](../docs/specs/play-screen.md)): the game list, moves reaching the
   opponent, premoves on the opponent's turn, Offer draw and Accept draw, Resign, ending a game on
   time (#178), and no Undo, Hint, Custom Elo or New game.
-
-### Can be done with the current setup
-
-- **Live clocks on My games** in timed games.
 
 ### Needs the fake clock
 

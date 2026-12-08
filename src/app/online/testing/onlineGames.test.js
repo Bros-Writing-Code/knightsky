@@ -817,6 +817,86 @@ describe('createOnlineGames', () => {
       expect(writer.postMove).toHaveBeenCalledTimes(1);
     });
 
+    it('#178: claims a win once the opponent runs out of time', async () => {
+      const { games, writer, time } = timedGame();
+      time.now = START + 5000;
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 187000; // Bob's 180 s ran from 5 s, plus the 2 s tolerance
+      expect(await games.claimTimeout(MY_URI)).toEqual({ ok: true });
+
+      expect(writer.updateGame).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          pgn: '1. e4',
+          status: 'ended',
+          termination: 'timeout',
+          result: 'win',
+        }),
+      );
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'ended',
+        outcome: { termination: 'timeout', result: 'win' },
+      });
+    });
+
+    it('#178: concedes on time with their last move when I run out', async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(0), 182000) });
+      change('opponentUpdated', myInvite(), reply);
+      time.now = START + 185000;
+      expect(await games.claimTimeout(MY_URI)).toEqual({ ok: true });
+
+      expect(writer.updateGame).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ pgn: '1. e4 e5', termination: 'timeout', result: 'loss' }),
+      );
+    });
+
+    it('#178: claims nothing before time runs out or in an untimed game', async () => {
+      const { games, writer, time } = timedGame();
+      time.now = START + 5000;
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 180000;
+      expect(await games.claimTimeout(MY_URI)).toMatchObject({ ok: false });
+      expect((await accepted().games.claimTimeout(MY_URI)).ok).toBe(false);
+      expect(writer.updateGame).not.toHaveBeenCalled();
+    });
+
+    it("#178: ends my game when the opponent's timeout claim is true", async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(0), 182000) });
+      change('opponentUpdated', myInvite(), reply);
+      const claim = (cid) =>
+        bobRecord(cid, {
+          pgn: '1. e4 e5',
+          status: 'ended',
+          termination: 'timeout',
+          result: 'win',
+          clock: timed(at(0), 182000),
+        });
+      time.now = START + 100000; // too early: rejected
+      change('opponentUpdated', myInvite(), claim('bob-2'));
+      expect(writer.reject).toHaveBeenCalledWith(claim('bob-2'), 'badClock', expect.any(String));
+
+      time.now = START + 185000;
+      change('opponentUpdated', myInvite(), claim('bob-3'));
+      expect(writer.updateGame).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          pgn: '1. e4 e5',
+          status: 'ended',
+          termination: 'timeout',
+          result: 'loss',
+        }),
+      );
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'ended',
+        outcome: { termination: 'timeout', result: 'loss' },
+      });
+    });
+
     it('stops the clocks at the last move once the game has ended', async () => {
       const { games, time } = timedGame();
       time.now = START + 5000;

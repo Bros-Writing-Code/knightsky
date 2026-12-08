@@ -230,13 +230,85 @@ describe('respondToOpponent (#116, #118)', () => {
     });
   });
 
-  it('leaves endings it cannot check, like a timeout, to the caller', () => {
-    const timeout = theirs('1. e4 e5', {
+  it('leaves endings it cannot check to the caller', () => {
+    const future = theirs('1. e4 e5', {
+      color: 'black',
+      status: 'ended',
+      termination: 'abandoned',
+      result: 'loss',
+    });
+    expect(respondToOpponent(white('1. e4 e5'), future)).toEqual({ type: 'none' });
+  });
+});
+
+describe('respondToOpponent: timeout claims (#178)', () => {
+  const START = Date.parse('2026-12-08T12:00:00.000Z');
+  const at = (seconds) => new Date(START + seconds * 1000).toISOString();
+  /** 1+0: 60 s each, no increment. */
+  const clock = (movedAt, remainingMs = 60000) => ({
+    initialMs: 60000,
+    incrementMs: 0,
+    remainingMs,
+    ...(movedAt && { movedAt }),
+  });
+  // I'm White: I played 1. e4 at 0 s, they replied 1... e5 at 10 s with 50 s left, so my clock
+  // runs from 10 s and my 60 s run out at 70 s (72 s with the tolerance).
+  const me = white('1. e4', { clock: clock(at(0)) });
+  const claim = (result, changes = {}) =>
+    theirs('1. e4 e5', {
       color: 'black',
       status: 'ended',
       termination: 'timeout',
-      result: 'loss',
+      result,
+      clock: clock(at(10), 50000),
+      ...changes,
     });
-    expect(respondToOpponent(white('1. e4 e5'), timeout)).toEqual({ type: 'none' });
+  const timeout = (result) => ({ status: 'ended', termination: 'timeout', result });
+
+  it('confirms a true claim that I ran out of time', () => {
+    expect(respondToOpponent(me, claim('win'), START + 73000)).toMatchObject({
+      type: 'move',
+      san: 'e5',
+      end: timeout('loss'),
+    });
+  });
+
+  it('rejects a false claim, or one inside the 2 s tolerance, with badClock', () => {
+    for (const seconds of [30, 71]) {
+      expect(respondToOpponent(me, claim('win'), START + seconds * 1000)).toMatchObject({
+        type: 'reject',
+        reason: 'badClock',
+      });
+    }
+  });
+
+  it('checks a claim with the same moves as mine (I offered a draw on my turn)', () => {
+    const offered = white('1. e4 e5', { status: 'drawOffered', clock: clock(at(0)) });
+    expect(respondToOpponent(offered, claim('win'), START + 73000)).toEqual({
+      type: 'end',
+      fields: timeout('loss'),
+    });
+    expect(respondToOpponent(offered, claim('win'), START + 30000)).toMatchObject({
+      reason: 'badClock',
+    });
+  });
+
+  it('accepts their own loss on time without checking the clock, like a resignation', () => {
+    // They ran out on their turn and their record brings in my last move.
+    const mine = white('1. e4 e5 2. Nf3', { clock: clock(at(20), 50000) });
+    const conceded = claim('loss', { pgn: '1. e4 e5 2. Nf3', fen: fenAfter('1. e4 e5 2. Nf3') });
+    expect(respondToOpponent(mine, conceded, START + 21000)).toEqual({
+      type: 'end',
+      fields: timeout('win'),
+    });
+  });
+
+  it('rejects a timeout in an untimed game, and a draw on time', () => {
+    expect(
+      respondToOpponent(white('1. e4'), claim('win', { clock: undefined }), START + 73000),
+    ).toMatchObject({ reason: 'badClock' });
+    expect(respondToOpponent(me, claim('draw'), START + 73000)).toMatchObject({
+      reason: 'illegalMove',
+    });
   });
 });

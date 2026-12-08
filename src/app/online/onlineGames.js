@@ -11,7 +11,7 @@ import { codedError, asCodedError } from '../../atproto/pds.js';
 import { drawState, endFieldsFromOpponent, gameEndFields } from '../../atproto/records.js';
 import { respondToOpponent } from '../../atproto/respond.js';
 import { watchGames } from '../../atproto/watchGames.js';
-import { appendMove, replayPGN } from '../../engine/index.js';
+import { appendMove, GameStatetoFEN, replayPGN } from '../../engine/index.js';
 
 /** The lexicon caps a reject message at 200 graphemes; engine errors quote untrusted SAN. */
 const MAX_MESSAGE_LENGTH = 200;
@@ -258,6 +258,18 @@ export function createOnlineGames({
     },
 
     /**
+     * #178: ends a timed game once a side has run out of time (clock() gives `flagged`, tolerance
+     * included). Writes my record as ended by timeout with the agreed position: a win if the
+     * opponent ran out, a loss if I did. The opponent's client checks a win against the clocks.
+     * Call it when clock() first reports `flagged`; it does nothing in an untimed game, before
+     * anyone runs out, or once the game has ended.
+     *
+     * @param {string} gameId
+     * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+     */
+    claimTimeout: (gameId) => claimTimeout(store, gameId, now()),
+
+    /**
      * Invites a player to a new game: writes the invitation to my repo, then watches it, so the
      * game appears with phase `waiting` until they accept. Used for any new game, rematches
      * included.
@@ -447,6 +459,35 @@ function drawAction(store, gameId, action) {
 }
 
 /**
+ * #178: writes the timeout; see claimTimeout() in createOnlineGames.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @param {number} at milliseconds since the epoch
+ * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
+ */
+function claimTimeout(store, gameId, at) {
+  const entry = store.entries.get(gameId);
+  if (!entry || !canResign(entry)) {
+    return Promise.resolve({ ok: false, error: 'The game is not going on' });
+  }
+  const mine = entry.mine.value;
+  const flagged = clockState(mine, entry.opponent?.value ?? null, at)?.flagged;
+  if (!flagged) {
+    return Promise.resolve({ ok: false, error: 'Nobody has run out of time' });
+  }
+  const position = settled(entry);
+  const end = {
+    pgn: position.pgn,
+    fen: GameStatetoFEN(position.state),
+    status: /** @type {const} */ ('ended'),
+    termination: 'timeout',
+    result: /** @type {GameResult} */ (flagged === mine.color ? 'loss' : 'win'),
+  };
+  return writeMine(store, gameId, entry, position, () => store.writer.updateGame(entry.mine, end));
+}
+
+/**
  * Referees a new opponent version once. A bad one gets a reject record and leaves the agreed
  * position alone; one that names another player is reported but not rejected, since it is not
  * part of this game.
@@ -469,7 +510,7 @@ function referee({ myDid, writer, onError, now }, entry, record) {
     return 'updated';
   }
   // respondToOpponent returns none for a record still one move behind mine (waiting for a reply).
-  const response = respondToOpponent(entry.mine, record);
+  const response = respondToOpponent(entry.mine, record, now());
   // #65: a new move's clock must add up (ADR 0016). Only a move is checked: a resign or draw
   // offer keeps the old movedAt. With no earlier accepted record (e.g. on page load) there is
   // nothing to check it against. respondToOpponent compares with my record, so a draw offer
@@ -507,8 +548,8 @@ function referee({ myDid, writer, onError, now }, entry, record) {
 }
 
 /**
- * #118: the opponent's record ended the game (their mating move, a resignation or an accepted
- * draw), so my record says so too. Both records then agree, and the game counts as confirmed.
+ * #118: the opponent's record ended the game (their mating move, a resignation, an accepted
+ * draw or a timeout), so my record says so too. Both records then agree, and the game counts as confirmed.
  *
  * @param {{ writer: Writer, onError: (gameId: string, error: CodedError) => void }} ctx
  * @param {Entry} entry
@@ -518,10 +559,17 @@ function writeEnd({ writer, onError }, entry, response) {
   if (entry.mine.value.status === 'ended') {
     return;
   }
+  // A timeout after their move (#178) isn't on the board, so postMove() would not write it.
   const write =
     response.type === 'end'
       ? writer.updateGame(entry.mine, response.fields)
-      : writer.postMove(entry.mine, { pgn: response.pgn, state: response.state });
+      : response.end?.termination === 'timeout'
+        ? writer.updateGame(entry.mine, {
+            pgn: response.pgn,
+            fen: GameStatetoFEN(response.state),
+            ...response.end,
+          })
+        : writer.postMove(entry.mine, { pgn: response.pgn, state: response.state });
   write.catch((error) => onError(entry.gameId, asCodedError(error)));
 }
 

@@ -149,10 +149,12 @@ describe('online Play screen', () => {
 
   it('keeps the connection warning through a profile redraw and clears it on reconnect', async () => {
     let resolveProfile;
-    mocks.profile.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveProfile = resolve;
-      }),
+    const bobProfile = new Promise((resolve) => {
+      resolveProfile = resolve;
+    });
+    // My own profile is looked up first (#179), so answer by DID.
+    mocks.profile.mockImplementation((did) =>
+      did === 'did:plc:bob' ? bobProfile : Promise.reject(new Error('offline')),
     );
     await mounted();
     views.set('game-a', view());
@@ -911,13 +913,12 @@ describe('online clocks (#65)', () => {
     it('Rematch invites the same opponent with the colours swapped and the same clock', async () => {
       const gameOver = fakePanel();
       const timeControl = { initialMs: 300_000, incrementMs: 3_000 };
-      store.sendInvite = vi.fn(async () => {
-        views.set(
-          'game-new',
-          view({ gameId: 'game-new', myColor: 'white', phase: 'waiting', pgn: '' }),
-        );
-        return { ok: true, gameId: 'game-new', link: 'https://example.test/?invite=x' };
-      });
+      // The new invite usually reaches the store only after sendInvite() returns.
+      store.sendInvite = vi.fn(async () => ({
+        ok: true,
+        gameId: 'game-new',
+        link: 'https://example.test/?invite=x',
+      }));
       const page = await mounted({ gameOver });
       views.set('game-a', view({ phase: 'theirTurn', timeControl }));
       page.select('game-a');
@@ -931,6 +932,28 @@ describe('online clocks (#65)', () => {
       expect(elements.get('online-message').textContent).toBe(
         'Rematch invite sent. Use Copy invite link to send it to your opponent.',
       );
+      expect(gameOver.close).toHaveBeenCalled();
+
+      ground.set.mockClear();
+      views.set(
+        'game-new',
+        view({ gameId: 'game-new', myColor: 'white', phase: 'waiting', pgn: '' }),
+      );
+      options.onChange('game-new', 'updated');
+      expect(ground.set).toHaveBeenCalledWith({ orientation: 'white' });
+    });
+
+    it('looks up my name when the page starts, so Copy PGN has it the first time', async () => {
+      mocks.profile.mockResolvedValue({ handle: 'alice.test', displayName: 'Alice' });
+      const gameOver = fakePanel();
+      const page = await mounted({ gameOver });
+      expect(mocks.profile).toHaveBeenCalledWith('did:plc:alice');
+      await vi.waitFor(() => expect(page.nameOf('did:plc:alice')).toBe('Alice (@alice.test)'));
+      views.set('game-a', view({ phase: 'theirTurn' }));
+      page.select('game-a');
+      views.set('game-a', ended());
+      options.onChange('game-a', 'updated');
+      expect(gameOver.show.mock.calls[0][0].pgn).toContain('Alice (@alice.test)');
     });
 
     it('says why when the rematch invite could not be sent', async () => {

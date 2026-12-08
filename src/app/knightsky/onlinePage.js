@@ -386,7 +386,7 @@ class OnlinePage {
       this.showListNotice(`Could not send the rematch: ${result.error}.`);
       return;
     }
-    this.select(result.gameId);
+    this.open(result.gameId);
     this.showListNotice('Rematch invite sent. Use Copy invite link to send it to your opponent.');
   }
 
@@ -526,6 +526,26 @@ class OnlinePage {
     this.scheduled = null;
     this.ground.set({ orientation: view.myColor });
     this.renderGame(view);
+    this.renderList();
+  }
+
+  /**
+   * #179: opens a game the store may not have yet, like a rematch invite just sent: onChange()
+   * shows it when it arrives, as for a game in the URL after a reload.
+   */
+  open(id) {
+    if (this.store?.get(id)) {
+      this.select(id);
+      return;
+    }
+    this.resignConfirm.reset();
+    this.gameOver?.close();
+    this.deselect();
+    this.selectedId = id;
+    const url = new URL(location.href);
+    url.searchParams.set('game', id);
+    history.replaceState(history.state, '', url);
+    el('game-status').textContent = 'Waiting for the selected game…';
     this.renderList();
   }
 
@@ -677,6 +697,7 @@ class OnlinePage {
         return;
       }
       this.session = restored;
+      this.nameOf(restored.sub); // so my name, not my DID, is ready for Copy PGN (#179)
       this.store = createOnlineGames({
         myDid: restored.sub,
         writer: createRecordWriter(restored),

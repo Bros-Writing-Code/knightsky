@@ -575,6 +575,12 @@ describe('createOnlineGames', () => {
     it('is null for an untimed game', () => {
       const { games } = accepted();
       expect(games.clock(MY_URI)).toBeNull();
+      expect(games.get(MY_URI).timeControl).toBeNull();
+    });
+
+    it("gives the game's time control from my record", () => {
+      const { games } = timedGame();
+      expect(games.get(MY_URI).timeControl).toEqual({ initialMs: 180000, incrementMs: 2000 });
     });
 
     it("writes my time with each move and runs the opponent's clock after it", async () => {

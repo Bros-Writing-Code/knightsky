@@ -44,8 +44,10 @@ const START = /** @type {Position} */ ({
  *   rejection: { reason: string, message?: string } | null,
  *   refused: RejectReason | null,
  *   error: CodedError | null,
+ *   timeControl: { initialMs: number, incrementMs: number } | null,
  * }} OnlineGame What the UI shows. `rejection` is the opponent's rejection of my current move;
- *   `refused` is my rejection of their latest record; `error` is a failed write of my move.
+ *   `refused` is my rejection of their latest record; `error` is a failed write of my move;
+ *   `timeControl` is null for an untimed game (#65).
  * @typedef {{
  *   gameId: string,
  *   opponentDid: string,
@@ -543,6 +545,15 @@ function canResign(entry) {
   return (current === 'myTurn' || current === 'theirTurn') && !entry.resigning;
 }
 
+/**
+ * The time control of my record's clock, which decides whether the game is timed (ADR 0016).
+ *
+ * @param {import('../../atproto/records.js').Clock | undefined} clock
+ */
+function timeControlOf(clock) {
+  return clock ? { initialMs: clock.initialMs, incrementMs: clock.incrementMs } : null;
+}
+
 /** @param {Entry} entry @returns {OnlineGame} */
 function view(entry) {
   const position = entry.pending ?? settled(entry);
@@ -561,5 +572,6 @@ function view(entry) {
     rejection: rejection ? { reason: rejection.reason, message: rejection.message } : null,
     refused: entry.refused,
     error: entry.error,
+    timeControl: timeControlOf(entry.mine.value.clock),
   };
 }

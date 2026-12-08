@@ -2,7 +2,7 @@ import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { createRecordWriter } from '../../atproto/records.js';
 import { createOnlineGames } from '../online/onlineGames.js';
 import { renderMoveList } from './moveList.js';
-import { onlineGameView } from './onlineGameView.js';
+import { clockText, onlineGameView, timeControlText } from './onlineGameView.js';
 
 const el = (id) => document.getElementById(id);
 
@@ -22,6 +22,10 @@ class OnlinePage {
     this.drawingId = '';
     /** The queued premove taken to send after this render, with the position it is for. */
     this.scheduled = null;
+    /** Who had run out of time at the last render, so a tick redraws the game once (#65). */
+    this.flagged = null;
+    /** The 100 ms timer that ticks the clocks, set by mountOnlinePage() and cleared by stop(). */
+    this.timer = undefined;
   }
 
   nameOf(did) {
@@ -53,8 +57,29 @@ class OnlinePage {
     el('opponent-detail').textContent = view.myColor === 'white' ? 'Black' : 'White';
     el('player-name').textContent = 'You';
     el('player-detail').textContent = view.myColor === 'white' ? 'White' : 'Black';
-    el('opponent-status').textContent = '';
-    el('player-status').textContent = '';
+    this.renderClocks(view);
+  }
+
+  /** #65: both clocks from the game records (ADR 0016); blank in an untimed game. */
+  renderClocks(view) {
+    const times = this.store?.clock(view.gameId) ?? null;
+    const theirColor = view.myColor === 'white' ? 'black' : 'white';
+    el('opponent-status').textContent = times ? clockText(times[theirColor]) : '';
+    el('player-status').textContent = times ? clockText(times[view.myColor]) : '';
+    el('game-format').textContent = timeControlText(view.timeControl);
+    return times;
+  }
+
+  /** Called every 100 ms: ticks the clocks, and redraws the game once a side runs out. */
+  tick() {
+    const view = this.store?.get(this.selectedId);
+    if (!view) {
+      return;
+    }
+    const flagged = this.renderClocks(view)?.flagged ?? null;
+    if (flagged !== this.flagged) {
+      this.renderGame(view);
+    }
   }
 
   renderList() {
@@ -96,12 +121,13 @@ class OnlinePage {
     }
     this.positionKey = key;
     try {
-      const display = onlineGameView(view);
+      const display = onlineGameView(view, this.store?.clock(view.gameId));
+      this.flagged = display.flagged;
       this.currentGame = display.game;
       // A premove already taken for this position stays the one shown and sent, so a second
       // render before it is sent doesn't take the next one too (#139).
       const scheduled = this.scheduled?.key === key ? this.scheduled.next : null;
-      const next = scheduled ?? this.takePremove(view);
+      const next = scheduled ?? this.takePremove(view, display);
       this.ground.set({
         // With queued premoves (#139) made on it, so they don't slide back and forth.
         fen: this.premoves
@@ -186,7 +212,7 @@ class OnlinePage {
 
   /** My color on my turn; on theirs too when premoves are on, so I can queue them. */
   movableColor(view, display) {
-    const theirTurn = this.premoves && view.phase === 'theirTurn';
+    const theirTurn = this.premoves && view.phase === 'theirTurn' && !display.flagged;
     return display.movableColor ?? (theirTurn ? view.myColor : undefined);
   }
 
@@ -194,14 +220,14 @@ class OnlinePage {
    * Premoves (#139): once the opponent's move lands, the first queued move is taken to play if
    * it's still legal (through move(), like any online move). On their turn, and while a move
    * is being sent, the queue waits. It is dropped when the game can't be played on (not started,
-   * ended), or my last move failed to send or was rejected by the opponent, as the rest was built
+   * ended, or a clock has run out, #65), or my last move failed to send or was rejected by the opponent, as the rest was built
    * on it.
    */
-  takePremove(view) {
+  takePremove(view, display) {
     if (!this.premoves || view.phase === 'theirTurn' || view.phase === 'sending') {
       return null;
     }
-    if (view.phase !== 'myTurn' || view.error || view.rejection) {
+    if (view.phase !== 'myTurn' || view.error || view.rejection || display.flagged) {
       this.premoves.clear();
       this.scheduled = null;
       return null;
@@ -301,6 +327,7 @@ class OnlinePage {
   }
 
   stop() {
+    clearInterval(this.timer);
     this.lifecycle += 1;
     this.store?.stop();
     this.store = undefined;
@@ -323,6 +350,9 @@ class OnlinePage {
     el('opponent-name').textContent = 'Opponent';
     el('opponent-detail').textContent = 'Waiting for a game';
     el('player-detail').textContent = 'Waiting for a game';
+    el('opponent-status').textContent = '';
+    el('player-status').textContent = '';
+    this.flagged = null;
   }
 
   onError(id, error) {
@@ -406,5 +436,6 @@ export function mountOnlinePage(options) {
     }
   });
   void page.start();
+  page.timer = setInterval(() => page.tick(), 100); // the clocks of a timed game (#65)
   return page;
 }

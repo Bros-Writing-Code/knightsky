@@ -58,6 +58,7 @@ const view = (overrides = {}) => ({
   refused: null,
   error: null,
   drawOffered: false,
+  timeControl: null,
   ...overrides,
 });
 
@@ -87,6 +88,7 @@ beforeEach(() => {
     get: (id) => views.get(id),
     move: vi.fn(),
     stop: vi.fn(),
+    clock: vi.fn(() => null),
     offerDraw: vi.fn(async () => ({ ok: true })),
     acceptDraw: vi.fn(async () => ({ ok: true })),
   };
@@ -99,10 +101,17 @@ beforeEach(() => {
   ground = { set: vi.fn(), cancelMove: vi.fn() };
   dialog = new Element();
 });
-afterEach(() => vi.unstubAllGlobals());
+/** Every page mounted by a test, stopped afterwards so its clock timer ends with the test. */
+let pages = [];
+afterEach(() => {
+  pages.forEach((page) => page.stop());
+  pages = [];
+  vi.unstubAllGlobals();
+});
 
 async function mounted(extra = {}) {
   const page = mountOnlinePage({ ground, dialog, ...extra });
+  pages.push(page);
   await vi.waitFor(() => expect(options).toBeDefined());
   return page;
 }
@@ -475,5 +484,70 @@ describe('online Play screen', () => {
         expect.objectContaining({ movable: expect.objectContaining({ color: undefined }) }),
       );
     });
+  });
+});
+
+describe('online clocks (#65)', () => {
+  const timed = view({ timeControl: { initialMs: 180000, incrementMs: 2000 } });
+  const times = (overrides = {}) => ({
+    white: 170000,
+    black: 61500,
+    running: 'black',
+    flagged: null,
+    ...overrides,
+  });
+
+  it('shows both clocks and the time control, and leaves them blank when untimed', async () => {
+    const page = await mounted();
+    views.set('game-a', view());
+    page.select('game-a');
+    expect(elements.get('player-status').textContent).toBe('');
+    expect(elements.get('game-format').textContent).toBe('Correspondence · no time limit');
+
+    store.clock.mockReturnValue(times());
+    views.set('game-a', timed);
+    page.select('game-a');
+    expect(elements.get('player-status').textContent).toBe('1:02'); // I am Black
+    expect(elements.get('opponent-status').textContent).toBe('2:50');
+    expect(elements.get('game-format').textContent).toBe('Online · 3+2');
+  });
+
+  it('ticks the clocks, and stops my moves once my time has run out', async () => {
+    const page = await mounted();
+    store.clock.mockReturnValue(times());
+    views.set('game-a', timed);
+    page.select('game-a');
+    expect(ground.set).toHaveBeenLastCalledWith(
+      expect.objectContaining({ movable: expect.objectContaining({ color: 'black' }) }),
+    );
+
+    store.clock.mockReturnValue(times({ black: 0, flagged: 'black' }));
+    page.tick();
+    expect(elements.get('player-status').textContent).toBe('0:00');
+    expect(elements.get('game-status').textContent).toBe('You ran out of time.');
+    expect(ground.set).toHaveBeenLastCalledWith(
+      expect.objectContaining({ movable: expect.objectContaining({ color: undefined }) }),
+    );
+    ground.set.mockClear();
+    page.tick(); // still out of time: no second redraw
+    expect(ground.set).not.toHaveBeenCalled();
+  });
+
+  it("says when the opponent's time has run out", async () => {
+    const page = await mounted();
+    store.clock.mockReturnValue(times({ white: 0, running: 'white', flagged: 'white' }));
+    views.set('game-a', { ...timed, phase: 'theirTurn' });
+    page.select('game-a');
+    expect(elements.get('game-status').textContent).toBe('Your opponent ran out of time.');
+  });
+
+  it('drops queued premoves once my time has run out', async () => {
+    const premoves = { clear: vi.fn(), next: vi.fn(), fen: (fen) => fen, drawArrows: vi.fn() };
+    const page = await mounted({ premoves });
+    store.clock.mockReturnValue(times({ black: 0, flagged: 'black' }));
+    views.set('game-a', timed);
+    page.select('game-a');
+    expect(premoves.next).not.toHaveBeenCalled();
+    expect(premoves.clear).toHaveBeenCalled();
   });
 });

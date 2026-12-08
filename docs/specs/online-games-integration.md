@@ -27,7 +27,7 @@ Background: [ADR 0001](../adr/0001-move-record-format.md) (record format), [ADR 
 
 ## Rules that hold everywhere
 
-1. **Every write resolves the new record, `{ uri, cid, value }`**, where `value` is exactly what was written (including `$type`). The store keeps it as my latest record and passes it to the next write. Never return only `{ uri, cid }`.
+1. **Every write except `cancelInvite` (a delete) resolves the new record, `{ uri, cid, value }`**, where `value` is exactly what was written (including `$type`). The store keeps it as my latest record and passes it to the next write. Never return only `{ uri, cid }`.
 2. **Don't treat the listener's `myRecord` as the latest.** It lags my own writes until Jetstream echoes them. Use the store.
 3. **Every write fails with a CodedError** made with `codedError` from `src/atproto/pds.js`:
    - `NetworkError`;
@@ -52,11 +52,12 @@ await online.move(gameId, 'e2e4'); // { ok: true } | { ok: false, error: string 
 await online.resign(gameId); // { ok: true } | { ok: false, error: string, code?: string }
 await online.offerDraw(gameId);    // same result; while the game is going on
 await online.acceptDraw(gameId);   // same result; while the opponent's offer stands
+await online.cancelInvite(gameId); // same result; while canCancel
 online.add(myRecordUri);     // after createInvite / acceptInvite
 online.stop();               // on sign-out
 ```
 
-`onChange(gameId, kind)`: `kind` is `'moved'` when the opponent made a move that passed the referee, otherwise `'updated'`. Read the new state with `get(gameId)`.
+`onChange(gameId, kind)`: `kind` is `'moved'` when the opponent made a move that passed the referee, otherwise `'updated'`. Read the new state with `get(gameId)`; it is `undefined` once my invite was cancelled, here or in another tab.
 
 `onError(gameId | null, error)`: `null` means the stream as a whole, for example `NetworkError`.
 
@@ -70,19 +71,21 @@ The `OnlineGame` view:
 | `outcome` | `{ termination, result }` from my side when ended, else `null` |
 | `drawOffered` | The opponent's draw offer stands (`drawState` is `theyOffered`); moving declines it. |
 | `canResign` | My turn or theirs, and no resign being written. |
+| `canCancel` | My own invite, not accepted yet, and no cancel being written. |
 | `rejection` | `{ reason, message? }`: the opponent rejected my current move. The board has already rolled back. |
 | `refused` | The reject reason I sent about the opponent's latest record, if any |
 | `error` | CodedError of my last failed move write |
 
 ## Building on the store
 
-The writers are done: `createInvite`, `acceptInvite`, `updateGame`, `reject`, `postMove`, `offerDraw`, `acceptDraw` and `resign` in `src/atproto/records.js` (see its [README](../../src/atproto/README.md#writing-records)). `respondToOpponent()` in `src/atproto/respond.js` is the only referee.
+The writers are done: `createInvite`, `cancelInvite`, `acceptInvite`, `updateGame`, `reject`, `postMove`, `offerDraw`, `acceptDraw` and `resign` in `src/atproto/records.js` (see its [README](../../src/atproto/README.md#writing-records)). `respondToOpponent()` in `src/atproto/respond.js` is the only referee.
 
 - **Invites (#68, #115):** after `createInvite` or `acceptInvite`, call `online.add(uri)` with my new record's URI. The game appears with `phase: 'waiting'` until the opponent accepts.
+- **Cancelling an invite (#225):** `online.cancelInvite()` deletes my record and drops the game; `get(gameId).canCancel` says when to show the button. The writer first reads the opponent's repo and fails with `AlreadyAccepted` if they have accepted.
 - **Draws (#116):** `online.offerDraw()` and `online.acceptDraw()`; `get(gameId).drawOffered` says when to show "Accept draw". The Play screen's online games (`src/app/knightsky/onlinePage.js`) use one button for both: Offer draw, Draw offered while mine stands (the opponent's next move ends it), and Accept draw when theirs stands.
 - **Game end (#118):** when the opponent's record ends the game, the store writes the end to my record too.
 - **Resign (#117):** `online.resign()`; `get(gameId).canResign` says when to enable Resign.
-- **Clocks (#64, #65):** `online.clock(gameId)` gives `{ white, black, running, flagged }` (null when untimed), from `clockState()` in `src/atproto/clock.js` (ADR 0016). `move()` writes my clock with each move, and an opponent move whose clock doesn't add up is rejected with `badClock`. Ending a game on time is #178.
+- **Clocks (#64, #65):** `online.clock(gameId)` gives `{ white, black, running, flagged }` (null when untimed), from `clockState()` in `src/atproto/clock.js` (ADR 0016). `move()` writes my clock with each move, and an opponent move whose clock doesn't add up is rejected with `badClock`. When a side runs out of time, `claimTimeout(gameId)` ends the game on time (#178): the Play page calls it for every timed game in play once `clock()` reports `flagged`. It writes `termination: 'timeout'` as a win if the opponent ran out, or a loss if I did. `respondToOpponent()` checks an opponent's win on time against the clocks and rejects a false or too-early claim (or any timeout in an untimed game) with `badClock`.
 - **Game lists:** read `online.list()` / `online.get()` and `onChange`.
 
 ## Testing
@@ -94,4 +97,7 @@ The writers are done: `createInvite`, `acceptInvite`, `updateGame`, `reject`, `p
 ## Known limitations
 
 - A page reload can send a second reject for the same bad version.
+- If the opponent accepts an invite between the check and the delete of `cancelInvite`, they keep a game with no opponent record.
+- If the opponent's server can't be reached, cancelling an invite fails with the reason and can be tried again.
+- If the inviter's server can't be reached when Accept is clicked, the invite page can't tell that the invite was cancelled and accepts it anyway. Otherwise a game already accepted couldn't be opened.
 - Until #181, the invite UI has no time control, so online games are untimed unless the invite is written with a `clock`.

@@ -767,7 +767,9 @@ function onOnlineChange(id, kind) {
     }
     onlineNotice.textContent = `${nameOf(view.opponentDid)} moved${showing ? '' : ' in another game'}.`;
   }
-  if (showing) {
+  if (showing && !view) {
+    startNewGame(); // the invite on the board was cancelled in another tab (#225)
+  } else if (showing) {
     renderOnlineGame();
   }
   renderOnlineList();

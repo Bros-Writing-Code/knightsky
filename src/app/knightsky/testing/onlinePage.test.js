@@ -27,6 +27,14 @@ class Element extends EventTarget {
     this.dataset = {};
     this.hidden = false;
     this.textContent = '';
+    const classes = new Set();
+    this.classList = {
+      add: (name) => classes.add(name),
+      remove: (name) => classes.delete(name),
+    };
+  }
+  focus() {
+    document.activeElement = this;
   }
   append(element) {
     this.children.push(element);
@@ -94,6 +102,7 @@ beforeEach(() => {
     move: vi.fn(),
     stop: vi.fn(),
     clock: vi.fn(() => null),
+    claimTimeout: vi.fn(async () => ({ ok: true })),
     offerDraw: vi.fn(async () => ({ ok: true })),
     acceptDraw: vi.fn(async () => ({ ok: true })),
   };
@@ -624,6 +633,114 @@ describe('online Play screen', () => {
       );
     });
   });
+
+  describe('cancel an open invite (#225)', () => {
+    const inviteId = 'at://did:plc:alice/app.knightsky.game/3kinvite';
+    const invite = (overrides = {}) =>
+      view({ gameId: inviteId, phase: 'waiting', pgn: '', canCancel: true, ...overrides });
+    const message = () => elements.get('online-message').textContent;
+    const cancelButton = (item = elements.get('online-games-list').children[0]) =>
+      item?.children.find((child) => child.dataset.cancelId);
+    const click = () => cancelButton().dispatchEvent(new Event('click'));
+    /** What the store does when an invite is cancelled. */
+    const drop = () => {
+      views.delete(inviteId);
+      options.onChange(inviteId, 'updated');
+    };
+
+    async function withInvite(extra) {
+      const page = await mounted(extra);
+      views.set(inviteId, invite());
+      options.onChange(inviteId, 'updated');
+      return page;
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal('CSS', { escape: (text) => text });
+      store.cancelInvite = vi.fn(async () => {
+        drop();
+        return { ok: true };
+      });
+    });
+
+    it('cancels on the second click, and the game leaves the list', async () => {
+      const announcer = { say: vi.fn() };
+      await withInvite({ announcer });
+      expect(cancelButton().textContent).toBe('Cancel invite');
+      click();
+      expect(cancelButton().textContent).toBe('Confirm cancel?');
+      expect(cancelButton()['aria-label']).toBeUndefined(); // it would hide the confirm label
+      expect(announcer.say).toHaveBeenCalledWith(expect.stringContaining('Press again'));
+      expect(store.cancelInvite).not.toHaveBeenCalled();
+      click();
+      expect(store.cancelInvite).toHaveBeenCalledWith(inviteId);
+      expect(message()).toBe('Cancelling the invite…');
+      await vi.waitFor(() => expect(message()).toBe('Invite cancelled.'));
+      expect(elements.get('online-games-list').children).toEqual([]);
+    });
+
+    it('keeps the first click and the focus through a redraw', async () => {
+      await withInvite();
+      const button = cancelButton();
+      button.focus();
+      click();
+      document.activeElement = button;
+      const focus = vi.spyOn(button, 'focus');
+      options.onChange(inviteId, 'updated');
+      expect(cancelButton().textContent).toBe('Confirm cancel?');
+      expect(focus).toHaveBeenCalled();
+      click();
+      expect(store.cancelInvite).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no button while it cannot be cancelled, and forgets the first click', async () => {
+      await withInvite();
+      click();
+      views.set(inviteId, invite({ canCancel: false }));
+      options.onChange(inviteId, 'updated');
+      expect(cancelButton()).toBeUndefined();
+      views.set(inviteId, invite());
+      options.onChange(inviteId, 'updated');
+      expect(cancelButton().textContent).toBe('Cancel invite');
+    });
+
+    it('says why a cancel failed and keeps the invite', async () => {
+      await withInvite();
+      store.cancelInvite.mockResolvedValueOnce({ ok: false, error: 'offline' });
+      click();
+      click();
+      await vi.waitFor(() => expect(message()).toBe('Could not cancel the invite: offline.'));
+      expect(cancelButton().textContent).toBe('Cancel invite');
+    });
+
+    it('resets the page when the selected invite is dropped, here or in another tab', async () => {
+      const page = await withInvite();
+      page.select(inviteId);
+      expect(location.searchParams.get('game')).toBe(inviteId);
+      drop();
+      expect(location.searchParams.has('game')).toBe(false);
+      expect(elements.get('game-status').textContent).toBe('Choose an online game to play.');
+      expect(elements.get('opponent-name').textContent).toBe('Opponent');
+      expect(ground.set).toHaveBeenLastCalledWith(expect.objectContaining({ fen: 'start' }));
+    });
+
+    it('keeps the selected game when another invite is dropped', async () => {
+      const page = await withInvite();
+      views.set('game-a', view());
+      page.select('game-a');
+      drop();
+      expect(location.searchParams.get('game')).toBe('game-a');
+      expect(elements.get('game-status').textContent).toBe('Your move.');
+    });
+
+    it('keeps waiting for the game in the URL while other games change', async () => {
+      vi.stubGlobal('location', new URL('https://example.test/play.html?game=game-a'));
+      await withInvite();
+      drop();
+      expect(location.searchParams.get('game')).toBe('game-a');
+      expect(elements.get('game-status').textContent).toBe('Waiting for the selected game…');
+    });
+  });
 });
 
 describe('online clocks (#65)', () => {
@@ -670,6 +787,22 @@ describe('online clocks (#65)', () => {
     ground.set.mockClear();
     page.tick(); // still out of time: no second redraw
     expect(ground.set).not.toHaveBeenCalled();
+  });
+
+  it('#178: claims the timeout of every timed game in play once, shown or not', async () => {
+    const page = await mounted();
+    views.set('game-a', timed);
+    views.set('game-b', { ...timed, gameId: 'game-b', phase: 'ended' });
+    views.set('game-c', { ...view(), gameId: 'game-c' });
+    page.select('game-a');
+    page.tick();
+    expect(store.claimTimeout).not.toHaveBeenCalled();
+
+    store.clock.mockReturnValue(times({ black: 0, flagged: 'black' }));
+    page.tick();
+    page.tick();
+    expect(store.claimTimeout).toHaveBeenCalledTimes(1);
+    expect(store.claimTimeout).toHaveBeenCalledWith('game-a');
   });
 
   it("says when the opponent's time has run out", async () => {

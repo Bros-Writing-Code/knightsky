@@ -27,6 +27,7 @@ function setup({ now } = {}) {
   });
   let writes = 0;
   const writer = {
+    cancelInvite: vi.fn(async () => {}),
     postMove: vi.fn(async (myRecord, { pgn, state, clock }) => ({
       uri: myRecord.uri,
       cid: `mine-${++writes}`,
@@ -551,6 +552,157 @@ describe('createOnlineGames', () => {
     });
   });
 
+  describe('cancelInvite (#225)', () => {
+    const deleted = (recordUri) =>
+      Object.assign(new Error('deleted'), { code: 'RecordNotFound', uri: recordUri });
+    const failure = Object.assign(new Error('offline'), { code: 'NetworkError' });
+
+    /** My open invite, and how often the UI was told about a game that is gone. */
+    function invited() {
+      const ctx = setup();
+      ctx.change('added', myInvite(), null);
+      let drops = 0;
+      ctx.onChange.mockImplementation((id) => {
+        drops += ctx.games.get(id) ? 0 : 1;
+      });
+      return { ...ctx, drops: () => drops };
+    }
+
+    /** Starts a cancel whose write settles when the test says so. */
+    function cancelling() {
+      const ctx = invited();
+      let settle;
+      ctx.writer.cancelInvite.mockImplementationOnce(
+        () => new Promise((resolve, reject) => (settle = { resolve, reject })),
+      );
+      return { ...ctx, result: ctx.games.cancelInvite(MY_URI), settle };
+    }
+
+    it('allows it only for my own invite that nobody accepted', () => {
+      const { games, change } = setup();
+      change('added', myInvite(), null);
+      expect(games.get(MY_URI).canCancel).toBe(true);
+      change('opponentUpdated', myInvite(), bobRecord('bob-0'));
+      expect(games.get(MY_URI).canCancel).toBe(false);
+    });
+
+    it('does not allow it for an invite I accepted, whose record is not read yet', async () => {
+      const { games, report, writer } = setup();
+      const myRecord = myInvite('mine-0', { challenge: { uri: BOB_URI, cid: 'bob-0' } });
+      const game = { gameId: BOB_URI, opponentDid: BOB, myRecord, opponentRecord: null };
+      report.onChange(BOB_URI, { type: 'added', game });
+      expect(games.get(BOB_URI)).toMatchObject({ phase: 'waiting', canCancel: false });
+      await expect(games.cancelInvite(BOB_URI)).resolves.toMatchObject({ ok: false });
+      expect(writer.cancelInvite).not.toHaveBeenCalled();
+    });
+
+    it('does not allow it once the game ended, or when I refused an accepted game', () => {
+      const ended = setup();
+      const end = { status: 'ended', termination: 'resignation', result: 'loss' };
+      ended.change('added', myInvite('mine-0', end), null);
+      expect(ended.games.get(MY_URI).canCancel).toBe(false);
+
+      const refused = setup();
+      refused.change('opponentUpdated', myInvite(), bobRecord('bob-0', { pgn: '1. e4 e5' }));
+      expect(refused.games.get(MY_URI)).toMatchObject({ phase: 'waiting', canCancel: false });
+    });
+
+    it('deletes my record and drops the game', async () => {
+      const { games, writer, drops } = invited();
+      await expect(games.cancelInvite(MY_URI)).resolves.toEqual({ ok: true });
+      expect(writer.cancelInvite).toHaveBeenCalledWith(expect.objectContaining({ cid: 'mine-0' }));
+      expect(games.list()).toEqual([]);
+      expect(drops()).toBe(1);
+    });
+
+    it('keeps the invite when the delete fails, and allows another try', async () => {
+      const { games, writer } = invited();
+      writer.cancelInvite.mockRejectedValueOnce(failure);
+      await expect(games.cancelInvite(MY_URI)).resolves.toEqual({
+        ok: false,
+        error: 'offline',
+        code: 'NetworkError',
+      });
+      expect(games.get(MY_URI)).toMatchObject({ phase: 'waiting', canCancel: true });
+      await expect(games.cancelInvite(MY_URI)).resolves.toEqual({ ok: true });
+    });
+
+    it('starts no second cancel while one is being saved', async () => {
+      const { games, writer, result, settle } = cancelling();
+      expect(games.get(MY_URI).canCancel).toBe(false);
+      await expect(games.cancelInvite(MY_URI)).resolves.toMatchObject({ ok: false });
+      expect(writer.cancelInvite).toHaveBeenCalledTimes(1);
+      settle.resolve();
+      await result;
+    });
+
+    it('keeps an acceptance that arrives during a cancel that fails', async () => {
+      const { games, change, result, settle } = cancelling();
+      change('opponentUpdated', myInvite(), bobRecord('bob-0'));
+      settle.reject(Object.assign(new Error('accepted'), { code: 'AlreadyAccepted' }));
+      await expect(result).resolves.toMatchObject({ ok: false, code: 'AlreadyAccepted' });
+      expect(games.get(MY_URI)).toMatchObject({ phase: 'myTurn', canCancel: false });
+    });
+
+    it.each([
+      ['succeeds', (settle) => settle.resolve()],
+      ['loses its response', (settle) => settle.reject(failure)],
+    ])('drops the game once when the delete event comes first and the write %s', async (_, end) => {
+      const { games, report, onError, drops, result, settle } = cancelling();
+      report.onError(MY_URI, deleted(MY_URI));
+      expect(games.get(MY_URI)).toBeUndefined();
+      end(settle);
+      await expect(result).resolves.toEqual({ ok: true });
+      expect(drops()).toBe(1);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('also drops it when an acceptance and then the delete event arrive first', async () => {
+      const { games, change, report, onError, result, settle } = cancelling();
+      change('opponentUpdated', myInvite(), bobRecord('bob-0'));
+      report.onError(MY_URI, deleted(MY_URI));
+      settle.resolve();
+      await expect(result).resolves.toEqual({ ok: true });
+      expect(games.list()).toEqual([]);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('ignores late changes and errors of a cancelled game', async () => {
+      const { games, change, report, onChange, onError } = invited();
+      await games.cancelInvite(MY_URI);
+      onChange.mockClear();
+      change('opponentUpdated', myInvite(), bobRecord('bob-0'));
+      report.onError(MY_URI, deleted(MY_URI));
+      report.onError(MY_URI, failure);
+      expect(games.list()).toEqual([]);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('drops an invite cancelled in another tab, without an error', () => {
+      const { games, report, onError, drops } = invited();
+      report.onError(MY_URI, deleted(MY_URI));
+      expect(games.list()).toEqual([]);
+      expect(drops()).toBe(1);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('keeps a started game, and one I accepted, when the invitation is deleted', () => {
+      const started = accepted();
+      started.report.onError(MY_URI, deleted(MY_URI));
+      expect(started.games.get(MY_URI).phase).toBe('myTurn');
+      expect(started.onError).toHaveBeenCalledTimes(1);
+
+      const { games, report, onError } = setup();
+      const myRecord = myInvite('mine-0', { challenge: { uri: BOB_URI, cid: 'bob-0' } });
+      const game = { gameId: BOB_URI, opponentDid: BOB, myRecord, opponentRecord: null };
+      report.onChange(BOB_URI, { type: 'added', game });
+      report.onError(BOB_URI, deleted(BOB_URI));
+      expect(games.get(BOB_URI)).toBeDefined();
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('clock (#65)', () => {
     const START = Date.parse('2026-12-07T12:00:00.000Z');
     const at = (seconds) => new Date(START + seconds * 1000).toISOString();
@@ -663,6 +815,109 @@ describe('createOnlineGames', () => {
       expect(games.clock(MY_URI)).toMatchObject({ white: 0, running: 'white', flagged: 'white' });
       expect(await games.move(MY_URI, 'g1f3')).toEqual({ ok: false, error: 'You ran out of time' });
       expect(writer.postMove).toHaveBeenCalledTimes(1);
+    });
+
+    it('#178: claims a win once the opponent runs out of time', async () => {
+      const { games, writer, time } = timedGame();
+      time.now = START + 5000;
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 187000; // Bob's 180 s ran from 5 s, plus the 2 s tolerance
+      expect(await games.claimTimeout(MY_URI)).toEqual({ ok: true });
+
+      expect(writer.updateGame).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          pgn: '1. e4',
+          status: 'ended',
+          termination: 'timeout',
+          result: 'win',
+        }),
+      );
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'ended',
+        outcome: { termination: 'timeout', result: 'win' },
+      });
+    });
+
+    it('#178: concedes on time with their last move when I run out', async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(0), 182000) });
+      change('opponentUpdated', myInvite(), reply);
+      time.now = START + 185000;
+      expect(await games.claimTimeout(MY_URI)).toEqual({ ok: true });
+
+      expect(writer.updateGame).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ pgn: '1. e4 e5', termination: 'timeout', result: 'loss' }),
+      );
+    });
+
+    it('#178: claims nothing before time runs out or in an untimed game', async () => {
+      const { games, writer, time } = timedGame();
+      time.now = START + 5000;
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 180000;
+      expect(await games.claimTimeout(MY_URI)).toMatchObject({ ok: false });
+      expect((await accepted().games.claimTimeout(MY_URI)).ok).toBe(false);
+      expect(writer.updateGame).not.toHaveBeenCalled();
+    });
+
+    it("#178: ends my game when the opponent's timeout claim is true", async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(0), 182000) });
+      change('opponentUpdated', myInvite(), reply);
+      const claim = (cid) =>
+        bobRecord(cid, {
+          pgn: '1. e4 e5',
+          status: 'ended',
+          termination: 'timeout',
+          result: 'win',
+          clock: timed(at(0), 182000),
+        });
+      time.now = START + 100000; // too early: rejected
+      change('opponentUpdated', myInvite(), claim('bob-2'));
+      expect(writer.reject).toHaveBeenCalledWith(claim('bob-2'), 'badClock', expect.any(String));
+
+      time.now = START + 185000;
+      change('opponentUpdated', myInvite(), claim('bob-3'));
+      expect(writer.updateGame).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          pgn: '1. e4 e5',
+          status: 'ended',
+          termination: 'timeout',
+          result: 'loss',
+        }),
+      );
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'ended',
+        outcome: { termination: 'timeout', result: 'loss' },
+      });
+    });
+
+    it("#178: rejects a timeout claim that backdates their last move's clock", async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      time.now = START + 10000;
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(10), 172000) });
+      change('opponentUpdated', myInvite(), reply);
+      // Their move was at 10 s, so my 182 s run out at 194 s with the tolerance. Moving their
+      // movedAt back to 0 s would make that 184 s, so a claim at 185 s would pass.
+      time.now = START + 185000;
+      const backdated = bobRecord('bob-2', {
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'timeout',
+        result: 'win',
+        clock: timed(at(0), 172000),
+      });
+      change('opponentUpdated', myInvite(), backdated);
+
+      expect(writer.reject).toHaveBeenCalledWith(backdated, 'badClock', expect.any(String));
+      expect(writer.updateGame).not.toHaveBeenCalled();
+      expect(games.get(MY_URI)).toMatchObject({ phase: 'myTurn', outcome: null });
     });
 
     it('stops the clocks at the last move once the game has ended', async () => {

@@ -1,17 +1,25 @@
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { createRecordWriter, inviteLink } from '../../atproto/records.js';
+import { createConfirmButton } from '../board/confirmButton.js';
 import { createOnlineGames } from '../online/onlineGames.js';
 import { renderMoveList } from './moveList.js';
 import { clockText, onlineGameView, timeControlText } from './onlineGameView.js';
 
 const el = (id) => document.getElementById(id);
+/** What the page says while no game is selected. */
+const CHOOSE_GAME = 'Choose an online game to play.';
+const NO_TIME_LIMIT = 'Correspondence · no time limit';
 
 class OnlinePage {
-  constructor({ ground, dialog, premoves, resignConfirm }) {
+  constructor({ ground, dialog, premoves, resignConfirm, announcer }) {
     this.ground = ground;
     this.dialog = dialog;
     /** The two-click Resign button (#154); its armed state is reset when the game changes. */
     this.resignConfirm = resignConfirm ?? { reset() {} };
+    /** Reads the armed Cancel invite button out (#225), as for Resign (#196). */
+    this.announcer = announcer ?? { say() {} };
+    /** The Cancel invite button of each invite that can be cancelled, by game ID (#225). */
+    this.cancelButtons = new Map();
     /** The game whose resignation is being saved (#117), so its Resign button waits. */
     this.resigningId = '';
     /** The open invite whose link was just copied (#224), and what the list says about it. */
@@ -31,6 +39,8 @@ class OnlinePage {
     this.scheduled = null;
     /** Who had run out of time at the last render, so a tick redraws the game once (#65). */
     this.flagged = null;
+    /** Games whose timeout this tab has claimed, so a failed write is not retried every tick. */
+    this.timeoutClaims = new Set();
     /** The 100 ms timer that ticks the clocks, set by mountOnlinePage() and cleared by stop(). */
     this.timer = undefined;
   }
@@ -79,6 +89,7 @@ class OnlinePage {
 
   /** Called every 100 ms: ticks the clocks, and redraws the game once a side runs out. */
   tick() {
+    this.claimTimeouts();
     const view = this.store?.get(this.selectedId);
     if (!view) {
       return;
@@ -89,11 +100,28 @@ class OnlinePage {
     }
   }
 
+  /**
+   * #178: ends every timed game in which a side has run out of time, not only the one shown, so
+   * the result reaches both records (and My games) without opening the game.
+   */
+  claimTimeouts() {
+    for (const game of this.store?.list() ?? []) {
+      const inPlay = game.phase === 'myTurn' || game.phase === 'theirTurn';
+      if (!game.timeControl || !inPlay || this.timeoutClaims.has(game.gameId)) {
+        continue;
+      }
+      if (this.store.clock(game.gameId)?.flagged) {
+        this.timeoutClaims.add(game.gameId);
+        this.store.claimTimeout(game.gameId);
+      }
+    }
+  }
+
   renderList() {
     const list = el('online-games-list');
-    const focused = document.activeElement?.dataset?.gameId;
-    const focusedCopy = document.activeElement?.dataset?.copyId;
+    const focused = document.activeElement?.dataset ?? {};
     const games = this.store?.list() ?? [];
+    const cancelButtons = new Map();
     list.replaceChildren();
     for (const view of games) {
       const button = document.createElement('button');
@@ -117,16 +145,33 @@ class OnlinePage {
       if (view.phase === 'waiting') {
         item.append(this.copyInviteButton(view));
       }
+      if (view.canCancel) {
+        // The same element across redraws, so a redraw doesn't undo the first click.
+        const cancel = this.cancelButtons.get(view.gameId) ?? this.cancelInviteButton(view.gameId);
+        // A title, not an aria-label: that would hide the confirm label from screen readers.
+        cancel.title = `Invite to ${this.nameOf(view.opponentDid)}`;
+        cancelButtons.set(view.gameId, cancel);
+        item.append(cancel);
+      }
       list.append(item);
     }
-    if (focused) {
-      list.querySelector(`[data-game-id="${CSS.escape(focused)}"]`)?.focus();
-    }
-    if (focusedCopy) {
-      list.querySelector(`[data-copy-id="${CSS.escape(focusedCopy)}"]`)?.focus();
-    }
+    this.cancelButtons = cancelButtons; // forgets the buttons of invites that can't be cancelled
+    this.restoreFocus(list, focused);
     if (games.length) {
       el('online-message').textContent = this.listNotice;
+    }
+  }
+
+  /** Focuses the redrawn button that stands for the one focused before, given its dataset. */
+  restoreFocus(list, { gameId, copyId, cancelId }) {
+    const find = (name, id) => list.querySelector(`[data-${name}-id="${CSS.escape(id)}"]`);
+    if (copyId) {
+      find('copy', copyId)?.focus();
+    } else if (gameId || cancelId) {
+      // While a cancel (#225) is being saved its button is gone, so the game itself gets the focus;
+      // once the game is dropped, the first one in the list does.
+      const same = this.cancelButtons.get(cancelId) ?? find('game', gameId ?? cancelId);
+      (same ?? list.querySelector('button'))?.focus();
     }
   }
 
@@ -166,6 +211,41 @@ class OnlinePage {
     } catch {
       this.showListNotice(`Copy this invite link: ${link}`);
     }
+  }
+
+  /** #225: a two-click button that cancels an invite nobody accepted yet. */
+  cancelInviteButton(gameId) {
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'cancel-invite';
+    cancel.dataset.cancelId = gameId;
+    createConfirmButton(cancel, {
+      label: 'Cancel invite',
+      confirmLabel: 'Confirm cancel?',
+      onArm: () => this.announcer.say('Confirm cancel? Press again to cancel the invite.'),
+      onConfirm: () => void this.cancelInvite(gameId),
+    });
+    return cancel;
+  }
+
+  /** Cancels an invite (#225). onChange() takes the game off the page; this only says how it went. */
+  async cancelInvite(gameId) {
+    const source = this.store;
+    if (!source) {
+      return;
+    }
+    // The timer of a link copied a moment ago would otherwise clear these messages.
+    const notify = (text) => {
+      clearTimeout(this.copiedTimer);
+      this.copiedId = '';
+      this.showListNotice(text);
+    };
+    notify('Cancelling the invite…');
+    const result = await source.cancelInvite(gameId);
+    if (source !== this.store) {
+      return; // signed out meanwhile
+    }
+    notify(result.ok ? 'Invite cancelled.' : `Could not cancel the invite: ${result.error}.`);
   }
 
   /** A message under "Your online games" (a status region, so screen readers hear it). */
@@ -369,6 +449,11 @@ class OnlinePage {
 
   onChange(id) {
     const view = this.store?.get(id);
+    // The store only reports games it has, so no view means this one was just dropped (#225), not
+    // that the game in the URL is still loading.
+    if (id === this.selectedId && !view) {
+      this.deselect();
+    }
     if (id === this.selectedId && view) {
       if (!this.currentGame) {
         this.ground.set({ orientation: view.myColor });
@@ -376,6 +461,20 @@ class OnlinePage {
       this.renderGame(view);
     }
     this.renderList();
+  }
+
+  /** Back to no game selected, when the selected invite was cancelled here or in another tab. */
+  deselect() {
+    this.selectedId = '';
+    const url = new URL(location.href);
+    url.searchParams.delete('game');
+    history.replaceState(history.state, '', url);
+    this.ground.cancelMove();
+    this.premoves?.clear();
+    this.scheduled = null;
+    this.resetGame();
+    el('game-format').textContent = NO_TIME_LIMIT;
+    el('game-status').textContent = CHOOSE_GAME;
   }
 
   /**
@@ -436,6 +535,14 @@ class OnlinePage {
     this.store?.stop();
     this.store = undefined;
     this.session = undefined;
+    this.offeredAt = '';
+    this.drawingId = '';
+    this.resigningId = '';
+    this.resetGame();
+  }
+
+  /** Empties the board, the move list, the player cards and the game's buttons. */
+  resetGame() {
     this.currentGame = undefined;
     this.positionKey = '';
     if (this.dialog.open) {
@@ -448,10 +555,7 @@ class OnlinePage {
       movable: { color: undefined, dests: new Map() },
     });
     renderMoveList(el('move-list'), el('moves-empty'), '');
-    this.offeredAt = '';
-    this.drawingId = '';
     this.renderDraw(undefined);
-    this.resigningId = '';
     this.renderResign(undefined);
     el('opponent-name').textContent = 'Opponent';
     el('opponent-detail').textContent = 'Waiting for a game';
@@ -503,7 +607,7 @@ class OnlinePage {
       el('online-message').textContent = 'Your games will appear here as they are found.';
       el('game-status').textContent = this.selectedId
         ? 'Waiting for the selected game…'
-        : 'Choose an online game to play.';
+        : CHOOSE_GAME;
       this.renderList();
     } catch {
       if (generation !== this.lifecycle) {
@@ -533,7 +637,7 @@ class OnlinePage {
 export function mountOnlinePage(options) {
   const page = new OnlinePage(options);
   el('online-games-section').hidden = false;
-  el('game-format').textContent = 'Correspondence · no time limit';
+  el('game-format').textContent = NO_TIME_LIMIT;
   onSessionDeleted((sub) => page.sessionDeleted(sub));
   el('offer-draw').addEventListener('click', () => void page.draw());
   window.addEventListener('pagehide', (event) => {

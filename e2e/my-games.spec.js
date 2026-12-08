@@ -323,3 +323,124 @@ test.describe('My games: problems loading', () => {
     await expect(lists(page).status).toContainText('Could not update games', LOADED);
   });
 });
+
+/** The fake time the clock tests run at. */
+const NOW = Date.parse('2026-12-08T12:00:00Z');
+/** The position after 1. e4. */
+const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+
+/**
+ * A game record after its owner played 1. e4 `secondsAgo` seconds before NOW. White's clock only
+ * starts with White's first move, so it still has 5 minutes, plus the 3-second increment.
+ *
+ * @param {StoredRecord} record
+ * @param {number} secondsAgo
+ * @returns {StoredRecord}
+ */
+function playedE4(record, secondsAgo) {
+  return {
+    ...record,
+    value: {
+      ...record.value,
+      pgn: '1. e4',
+      fen: AFTER_E4,
+      clock: {
+        ...FIVE_PLUS_THREE,
+        remainingMs: 303_000,
+        movedAt: new Date(NOW - secondsAgo * 1000).toISOString(),
+      },
+    },
+  };
+}
+
+/**
+ * Signs in with `records`, fakes the browser's clock at NOW, and opens My games.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {StoredRecord[]} records
+ */
+async function openWithClock(page, records) {
+  await page.clock.install({ time: NOW });
+  await signInAsPlayer(page, { records });
+  await answerProfiles(page, { [BOB]: { handle: 'bob.bsky.social', displayName: 'Bob Example' } });
+  await page.goto(MY_GAMES);
+}
+
+/**
+ * The live card against Bob and its two clocks.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+function liveClocks(page) {
+  const card = page.getByRole('article', { name: 'Live game 1 of 1 against Bob Example' });
+  return {
+    card,
+    yours: card.locator('[data-clock="yours"]'),
+    theirs: card.locator('[data-clock="theirs"]'),
+  };
+}
+
+// These tests fake the browser's clock with page.clock, so the records can say exactly when each
+// move was made and the clocks show exact times. Time still flows until a test skips ahead.
+test.describe('My games: live clocks (fake clock)', () => {
+  test("after my move, the opponent's clock runs and mine waits", async ({ page }) => {
+    // Steps: open My games 30 seconds after I played 1. e4 as White in a 5 min + 3 sec game
+    // against Bob, who hasn't replied; then let 10 more seconds pass.
+    // Expect: my clock shows 5:03 (5 minutes plus the increment) and stays there; Bob's shows 4:30
+    // and is the one running, then 4:20 ten seconds later.
+    const invite = invitation('3lbcdefgaaaaa', { opponent: BOB, color: 'white', timed: true });
+    await openWithClock(page, [playedE4(invite, 30), acceptance(invite, '3lbcdefgccccc')]);
+
+    const { card, yours, theirs } = liveClocks(page);
+    await expect(card).toContainText('Waiting for their move');
+    await expect(yours).toHaveText('5:03');
+    await expect(theirs).toHaveText('4:30');
+    await expect(theirs).toHaveClass(/running/);
+    await expect(yours).not.toHaveClass(/running/);
+
+    await page.clock.fastForward('00:10');
+
+    await expect(theirs).toHaveText('4:20');
+    await expect(yours).toHaveText('5:03');
+  });
+
+  test("after the opponent's move, my clock runs and theirs waits", async ({ page }) => {
+    // Steps: open My games 20 seconds after Bob, playing White, answered my invite with 1. e4 in
+    // a 5 min + 3 sec game where I play Black; then let 10 more seconds pass.
+    // Expect: the card says "Your move"; my clock shows 4:40 and is the one running, then 4:30
+    // ten seconds later; Bob's shows 5:03 and stays there.
+    const invite = invitation('3lbcdefgaaaaa', { opponent: BOB, color: 'black', timed: true });
+    await openWithClock(page, [invite, playedE4(acceptance(invite, '3lbcdefgccccc'), 20)]);
+
+    const { card, yours, theirs } = liveClocks(page);
+    await expect(card).toContainText('Your move');
+    await expect(yours).toHaveText('4:40');
+    await expect(theirs).toHaveText('5:03');
+    await expect(yours).toHaveClass(/running/);
+    await expect(theirs).not.toHaveClass(/running/);
+
+    await page.clock.fastForward('00:10');
+
+    await expect(yours).toHaveText('4:30');
+    await expect(theirs).toHaveText('5:03');
+  });
+
+  test('before anyone moves, neither clock runs', async ({ page }) => {
+    // Steps: open My games with an accepted 5 min + 3 sec game where I play White and nobody has
+    // moved, then let a minute pass.
+    // Expect: both clocks show 5:00 and still do a minute later, since White's clock only starts
+    // with White's first move.
+    const invite = invitation('3lbcdefgaaaaa', { opponent: BOB, color: 'white', timed: true });
+    await openWithClock(page, [invite, acceptance(invite, '3lbcdefgccccc')]);
+
+    const { card, yours, theirs } = liveClocks(page);
+    await expect(card).toContainText('Your move');
+    await expect(yours).toHaveText('5:00');
+    await expect(theirs).toHaveText('5:00');
+
+    await page.clock.fastForward('01:00');
+
+    await expect(yours).toHaveText('5:00');
+    await expect(theirs).toHaveText('5:00');
+  });
+});

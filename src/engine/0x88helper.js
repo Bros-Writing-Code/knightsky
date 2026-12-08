@@ -81,6 +81,27 @@ export function fromSquare(sq) {
 }
 
 /**
+ * True if `sq` is a Square object from types.js with whole-number row and col in 0-7.
+ * Check this before fromSquare(): it doesn't reject coordinates outside 0-7, which could
+ * map to another valid square.
+ * @param {any} sq
+ * @returns {boolean}
+ * @example isValidSquare({ row: 4, col: 4 }) // true
+ * @example isValidSquare({ row: 8, col: 0 }) // false
+ */
+export function isValidSquare(sq) {
+  return Boolean(
+    sq &&
+    Number.isInteger(sq.row) &&
+    Number.isInteger(sq.col) &&
+    sq.row >= 0 &&
+    sq.row <= 7 &&
+    sq.col >= 0 &&
+    sq.col <= 7,
+  );
+}
+
+/**
  * Index → Square object from types.js.
  * @param {number} i
  * @returns {Square}

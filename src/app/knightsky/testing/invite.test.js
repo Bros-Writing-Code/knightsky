@@ -373,7 +373,7 @@ it('reports a missing invitation without offering a network retry', async () => 
   await mountInvite();
 
   expect(elements['invite-error-panel'].hidden).toBe(false);
-  expect(elements['invite-error'].textContent).toContain('could not be found');
+  expect(elements['invite-error'].textContent).toBe('This invitation no longer exists.');
   expect(elements['invite-retry'].hidden).toBe(true);
   expect(elements['invite-content'].hidden).toBe(true);
   expect(getProfile).not.toHaveBeenCalled();
@@ -966,6 +966,7 @@ it('writes only on an explicit click, blocks duplicate actions, and opens the ga
   expect(elements['invite-play'].hidden).toBe(true);
   expectedAcceptanceCalls = 1;
   const accepting = elements['invite-accept'].click();
+  await vi.waitFor(() => expect(acceptInvite).toHaveBeenCalled()); // after the re-read (#225)
 
   expect(createRecordWriter).toHaveBeenCalledWith(BOB_SESSION);
   expect(acceptInvite).toHaveBeenCalledWith(invitation);
@@ -1125,6 +1126,7 @@ it.each(['success', 'failure'])(
     stored.set(PENDING_KEY, GAME_URI);
     expectedAcceptanceCalls = 1;
     const accepting = elements['invite-accept'].click();
+    await vi.waitFor(() => expect(acceptInvite).toHaveBeenCalled()); // after the re-read (#225)
 
     deleteSession(BOB);
 
@@ -1162,6 +1164,7 @@ it.each(['success', 'failure'])(
     stored.set(PENDING_KEY, GAME_URI);
     expectedAcceptanceCalls = 1;
     const accepting = elements['invite-accept'].click();
+    await vi.waitFor(() => expect(acceptInvite).toHaveBeenCalled()); // after the re-read (#225)
     const backEvent = { button: 0, preventDefault: vi.fn() };
 
     elements['invite-back'].click(backEvent);
@@ -1225,3 +1228,47 @@ it.each(['while accepting', 'after success'])(
     expect(elements['invite-play'].hidden).toBe(false);
   },
 );
+
+it('accepts nothing if the invitation was cancelled after the page loaded (#225)', async () => {
+  initAuth.mockResolvedValue(BOB_SESSION);
+  await mountInvite();
+  getRecord.mockRejectedValue(codedError('RecordNotFound', 'The record was deleted'));
+
+  await elements['invite-accept'].click();
+
+  expect(elements['invite-error-panel'].hidden).toBe(false);
+  expect(elements['invite-error'].textContent).toBe('This invitation no longer exists.');
+  expect(elements['invite-retry'].hidden).toBe(true);
+  expect(elements['invite-content'].hidden).toBe(true);
+  expect(elements['invite-accept'].disabled).toBe(true);
+  expect(window.location.replace).not.toHaveBeenCalled();
+});
+
+it('still opens the game when the inviter’s server cannot be reached on Accept (#225)', async () => {
+  initAuth.mockResolvedValue(BOB_SESSION);
+  await mountInvite();
+  getRecord.mockRejectedValue(codedError('NetworkError', 'Offline'));
+  expectedAcceptanceCalls = 1;
+
+  await elements['invite-accept'].click();
+
+  expect(acceptInvite).toHaveBeenCalledWith(record());
+  expect(window.location.replace).toHaveBeenCalledWith(PLAY_URL);
+});
+
+it.each([
+  ['Back is clicked', () => elements['invite-back'].click({ button: 0, preventDefault: vi.fn() })],
+  ['the session ends', () => deleteSession(BOB)],
+])('writes nothing if %s while the invitation is read again (#225)', async (_name, leave) => {
+  const reading = deferred();
+  initAuth.mockResolvedValue(BOB_SESSION);
+  await mountInvite();
+  getRecord.mockReturnValue(reading.promise);
+  const accepting = elements['invite-accept'].click();
+
+  leave();
+  reading.resolve(record());
+  await accepting;
+
+  expect(window.location.replace).not.toHaveBeenCalled();
+});

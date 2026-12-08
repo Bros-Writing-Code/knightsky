@@ -29,7 +29,8 @@ const START = /** @type {Position} */ ({
  * @typedef {import('../../atproto/records.js').RejectReason} RejectReason
  * @typedef {{ pgn: string, state: GameState }} Position
  * @typedef {Pick<ReturnType<typeof import('../../atproto/records.js').createRecordWriter>,
- *   'createInvite' | 'postMove' | 'updateGame' | 'offerDraw' | 'acceptDraw' | 'reject' | 'resign'>} Writer
+ *   'createInvite' | 'cancelInvite' | 'postMove' | 'updateGame' | 'offerDraw' | 'acceptDraw' |
+ *   'reject' | 'resign'>} Writer
  * @typedef {'waiting' | 'myTurn' | 'theirTurn' | 'sending' | 'ended'} Phase
  *   waiting: the invitation is not accepted yet; sending: my move or draw change is being written.
  * @typedef {{
@@ -41,6 +42,7 @@ const START = /** @type {Position} */ ({
  *   outcome: { termination: string, result: GameResult } | null,
  *   drawOffered: boolean,
  *   canResign: boolean,
+ *   canCancel: boolean,
  *   rejection: { reason: string, message?: string } | null,
  *   refused: RejectReason | null,
  *   error: CodedError | null,
@@ -61,6 +63,7 @@ const START = /** @type {Position} */ ({
  *   judged: Set<string>,
  *   error: CodedError | null,
  *   resigning: boolean,
+ *   cancelling: boolean,
  * }} Entry `mine` is my latest record, including writes the stream has not echoed yet;
  *   `opponent`/`theirs` the latest opponent record that passed the referee; `judged` the CIDs of
  *   opponent versions refereed this session, so each bad version gets one reject record.
@@ -70,7 +73,8 @@ const START = /** @type {Position} */ ({
  * Watches every ongoing game of `myDid` and keeps each one's agreed position.
  *
  * - onChange(gameId, kind): a game changed. `kind` is `moved` when the opponent made a move that
- *   passed the referee, otherwise `updated`. Read the game with get().
+ *   passed the referee, otherwise `updated`. Read the game with get(); it is undefined once my
+ *   invite was cancelled, here or in another tab (#225).
  * - onError(gameId | null, error): watchGames errors, a failed reject write, or an opponent record
  *   that names another player. Watching continues.
  *
@@ -100,11 +104,19 @@ export function createOnlineGames({
    * just wrote, or echo my own write; only an unseen CID is news (a write from another tab).
    */
   const myCids = new Set();
+  /** Cancelled invites (#225). watchGames keeps reporting them, which must not bring them back. */
+  const dropped = new Set();
   let stopped = false;
 
-  const watcher = (watch ?? watchGames)({ myDid, onChange: handleChange, onError, onReconnect });
   /** @type {Store} */
-  const store = { entries, myCids, writer, onChange, isStopped: () => stopped };
+  const store = { entries, myCids, dropped, writer, onChange, isStopped: () => stopped };
+
+  const watcher = (watch ?? watchGames)({
+    myDid,
+    onChange: handleChange,
+    onError: handleError,
+    onReconnect,
+  });
 
   /**
    * Every watchGames change carries the whole game, so both records are reconciled each time.
@@ -113,6 +125,9 @@ export function createOnlineGames({
    * @param {import('../../atproto/watchGames.js').Change} change
    */
   function handleChange(gameId, { game, rejection }) {
+    if (dropped.has(gameId)) {
+      return;
+    }
     const entry = entries.get(gameId) ?? createEntry(game);
     entries.set(gameId, entry);
     if (!myCids.has(game.myRecord.cid)) {
@@ -120,12 +135,32 @@ export function createOnlineGames({
       setMine(entry, game.myRecord);
     }
     const kind = game.opponentRecord
-      ? referee({ myDid, writer, onError, now }, entry, game.opponentRecord)
+      ? referee({ myDid, writer, onError: handleError, now }, entry, game.opponentRecord)
       : 'updated';
     if (rejection?.value.subject.cid === entry.mine.cid) {
       entry.rejection = rejection;
     }
     onChange(gameId, kind);
+  }
+
+  /**
+   * Passes errors on, except that my deleted invite is dropped: cancelled in another tab, or here
+   * when the delete event arrives before the write's response (#225).
+   *
+   * @param {string | null} gameId
+   * @param {CodedError} error
+   */
+  function handleError(gameId, error) {
+    if (gameId !== null && dropped.has(gameId)) {
+      return;
+    }
+    const entry = gameId === null ? undefined : entries.get(gameId);
+    const deleted = error.code === 'RecordNotFound' && error.uri === gameId;
+    if (entry && deleted && (entry.cancelling || isOpenInvite(entry))) {
+      drop(store, entry.gameId);
+      return;
+    }
+    onError(gameId, error);
   }
 
   return {
@@ -237,6 +272,15 @@ export function createOnlineGames({
       sendInvite({ writer, watcher }, { opponent: opponentDid, color, clock }),
 
     /**
+     * #225: cancels my invite that nobody accepted yet: deletes my record and drops the game. On
+     * failure the invite stays, with any acceptance that arrived meanwhile.
+     *
+     * @param {string} gameId
+     * @returns {Promise<{ ok: true } | { ok: false, error: string, code?: string }>}
+     */
+    cancelInvite: (gameId) => cancelInvite(store, gameId),
+
+    /**
      * #116: offers a draw in a game that is going on. The opponent accepts, or declines by moving.
      *
      * @param {string} gameId
@@ -283,9 +327,57 @@ async function sendInvite({ writer, watcher }, terms) {
 /**
  * What the module-level helpers below need from a store.
  *
- * @typedef {{ entries: Map<string, Entry>, myCids: Set<string>, writer: Writer,
+ * @typedef {{ entries: Map<string, Entry>, myCids: Set<string>, dropped: Set<string>, writer: Writer,
  *   onChange: (gameId: string, kind: 'moved' | 'updated') => void, isStopped: () => boolean }} Store
  */
+
+/**
+ * #225: deletes my open invite and drops the game; see cancelInvite() in createOnlineGames.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ * @returns {Promise<{ ok: true } | { ok: false, error: string, code?: string }>}
+ */
+async function cancelInvite(store, gameId) {
+  const entry = store.entries.get(gameId);
+  if (!entry || !canCancel(entry)) {
+    return { ok: false, error: 'This invite cannot be cancelled now' };
+  }
+  entry.cancelling = true;
+  store.onChange(gameId, 'updated'); // lets the UI take the button away during the write
+  try {
+    await store.writer.cancelInvite(entry.mine);
+  } catch (error) {
+    entry.cancelling = false;
+    // If the stream already reported the delete, only the write's response was lost.
+    if (!store.dropped.has(gameId)) {
+      if (!store.isStopped()) {
+        store.onChange(gameId, 'updated');
+      }
+      const coded = asCodedError(error);
+      return { ok: false, error: coded.message, code: coded.code };
+    }
+  }
+  drop(store, gameId);
+  return { ok: true };
+}
+
+/**
+ * Removes a cancelled invite (#225), once.
+ *
+ * @param {Store} store
+ * @param {string} gameId
+ */
+function drop(store, gameId) {
+  if (store.dropped.has(gameId)) {
+    return;
+  }
+  store.dropped.add(gameId);
+  store.entries.delete(gameId);
+  if (!store.isStopped()) {
+    store.onChange(gameId, 'updated');
+  }
+}
 
 /**
  * Writes to my record while showing `position` as pending. Until the write finishes the game is
@@ -471,6 +563,7 @@ function createEntry({ gameId, opponentDid, myRecord }) {
     judged: new Set(),
     error: null,
     resigning: false,
+    cancelling: false,
   };
 }
 
@@ -549,6 +642,30 @@ function canResign(entry) {
 }
 
 /**
+ * My invitation, not accepted yet (#225). `waiting` alone isn't enough: it also covers an invite I
+ * accepted whose record isn't read yet, and an opponent record I refused.
+ *
+ * @param {Entry} entry
+ */
+function isOpenInvite(entry) {
+  return (
+    phase(entry) === 'waiting' &&
+    entry.mine.uri === entry.gameId &&
+    entry.mine.value.pgn === '' &&
+    !entry.refused
+  );
+}
+
+/**
+ * Cancelling needs my open invite and no cancel being written.
+ *
+ * @param {Entry} entry
+ */
+function canCancel(entry) {
+  return isOpenInvite(entry) && !entry.cancelling;
+}
+
+/**
  * The time control of my record's clock, which decides whether the game is timed (ADR 0016).
  *
  * @param {import('../../atproto/records.js').Clock | undefined} clock
@@ -572,6 +689,7 @@ function view(entry) {
       entry.opponent !== null &&
       drawState(entry.mine.value, entry.opponent.value) === 'theyOffered',
     canResign: canResign(entry),
+    canCancel: canCancel(entry),
     rejection: rejection ? { reason: rejection.reason, message: rejection.message } : null,
     refused: entry.refused,
     error: entry.error,

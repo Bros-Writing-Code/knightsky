@@ -15,7 +15,7 @@ const element = (id) => /** @type {HTMLElement} */ (document.getElementById(id))
 /** @type {Record<string, string>} */
 const LOAD_ERRORS = {
   InvalidRecord: 'This link does not contain a usable invitation.',
-  RecordNotFound: 'This invitation could not be found. It may have been removed.',
+  RecordNotFound: 'This invitation no longer exists.',
   NetworkError:
     'Could not reach the inviting player’s server. Check your connection and try again.',
   PdsResolutionFailed: 'Could not find the inviting player’s server. Please try again.',
@@ -288,6 +288,16 @@ async function acceptInvitation(context) {
   context.action = 'accept';
   renderAuth(context);
   try {
+    if (await isDeleted(context)) {
+      if (!context.left) {
+        context.invitation = null;
+        showError(LOAD_ERRORS.RecordNotFound, false);
+      }
+      return;
+    }
+    if (context.left || context.session?.sub !== session.sub) {
+      return; // left or signed out during the check, so nothing is written
+    }
     const acceptance = await createRecordWriter(session).acceptInvite(invitation);
     if (!context.left && context.session?.sub === session.sub) {
       // Keep our saved record separate from context.uri, the shared invitation/game ID.
@@ -308,6 +318,22 @@ async function acceptInvitation(context) {
   } finally {
     context.action = 'idle';
     renderAuth(context);
+  }
+}
+
+/**
+ * #225: whether the invitation was cancelled since this page loaded it. Only a missing record
+ * counts: if the inviter's server can't be reached, a game I already accepted can still be opened.
+ * @param {InviteContext} context
+ */
+async function isDeleted({ reader, uri }) {
+  try {
+    if (reader && uri) {
+      await reader.getRecord(uri);
+    }
+    return false;
+  } catch (error) {
+    return asCodedError(error).code === 'RecordNotFound';
   }
 }
 

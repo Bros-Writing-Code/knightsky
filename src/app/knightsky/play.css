@@ -381,14 +381,24 @@ button {
     max-width: 640px;
   }
 }
-/* #224: an open invite's "Copy invite link" sits under its game in the list. */
+/* An open invite's "Copy invite link" (#224) and "Cancel invite" (#225) sit under its game. */
 .online-games li {
   display: grid;
+  grid-template-columns: auto 1fr;
   gap: 6px;
 }
-.online-games button.copy-invite {
+.online-games li > :first-child {
+  grid-column: 1 / -1;
+}
+.online-games button.copy-invite,
+.online-games button.cancel-invite {
   justify-self: start;
   width: auto;
   padding: 6px 10px;
   font-size: 13px;
+}
+.online-games button.confirming {
+  background: #c62828;
+  border-color: #c62828;
+  color: #fff;
 }

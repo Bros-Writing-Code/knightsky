@@ -423,5 +423,5 @@ if (isBot) {
   setInterval(() => controller.tick(), 100);
 } else {
   ground.set({ premovable: { enabled: true } });
-  onlinePage = mountOnlinePage({ ground, dialog, premoves, resignConfirm });
+  onlinePage = mountOnlinePage({ ground, dialog, premoves, resignConfirm, announcer });
 }

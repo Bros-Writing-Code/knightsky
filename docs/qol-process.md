@@ -159,5 +159,3 @@ without its fix (the New game one was also checked by hand):
 - #179: the same features in online games; Resign online is #117.
 - #178 and #181: timeouts and time control in invites, after the online clock (#64) and
   invites (#68).
-- Invites: copying an open invite's link again (#224) and cancelling an invite that hasn't been
-  accepted (#225, backlog).

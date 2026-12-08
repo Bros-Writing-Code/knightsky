@@ -1,7 +1,10 @@
 import { Lexicons, ValidationError } from '@atproto/lexicon';
 import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TIME_CONTROLS } from '../../app/chessground-demo/timeControl.js';
+import { challengeTerms, defaultForm } from '../../app/knightsky/challengeModel.js';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
+import { clockState, nextClock } from '../clock.js';
 import gameLexicon from '../lexicons/app/knightsky/game.json';
 import strongRefLexicon from '../lexicons/com/atproto/repo/strongRef.json';
 import {
@@ -520,6 +523,22 @@ describe('createInvite', () => {
     expect(parseInviteLink(written.link)).toBe(NEW_URI);
   });
 
+  it.each(TIME_CONTROLS)('saves the selected $id invite terms (#181)', async (control) => {
+    const { writer, sent } = writerAnswering();
+    const terms = challengeTerms({ ...defaultForm(), color: 'white', timeControl: control.id });
+    const written = await writer.createInvite({ opponent: BOB, ...terms });
+    if (control.id === 'none') {
+      expect(sent().record).not.toHaveProperty('clock');
+    } else {
+      expect(sent().record.clock).toEqual({
+        initialMs: control.initialSeconds * 1000,
+        incrementMs: control.incrementSeconds * 1000,
+        remainingMs: control.initialSeconds * 1000,
+      });
+    }
+    expect(written.value).toEqual(sent().record);
+  });
+
   it('starts a timed game with the full initial time', async () => {
     const { writer } = writerAnswering();
     const clock = { initialMs: 300000, incrementMs: 2000 };
@@ -714,6 +733,44 @@ describe('acceptInvite', () => {
       await writer.acceptInvite(invitation({}, { uri: uri(BOB, GAME, inviteKey) }));
       expect(sent().rkey).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
       expect(sent().rkey > inviteKey).toBe(true);
+    },
+  );
+
+  it.each(TIME_CONTROLS)(
+    'accepts $id with the same initial time and increment (#181)',
+    async (control) => {
+      const { writer } = pds();
+      const terms = challengeTerms({ ...defaultForm(), color: 'white', timeControl: control.id });
+      const clock = terms.clock && { ...terms.clock, remainingMs: terms.clock.initialMs };
+      const invite = invitation(clock ? { clock } : {});
+      const { value } = await writer.acceptInvite(invite);
+      const now = Date.parse('2026-12-08T12:00:00Z');
+      if (control.id === 'none') {
+        expect(value).not.toHaveProperty('clock');
+        expect(clockState(value, invite.value, now + 86400000)).toBeNull();
+        expect(nextClock(value, invite.value, now)).toBeUndefined();
+      } else {
+        expect(value.clock).toEqual(clock);
+        const { initialMs, incrementMs } = clock;
+        expect(clockState(value, invite.value, now)).toEqual({
+          white: initialMs,
+          black: initialMs,
+          running: null,
+          flagged: null,
+        });
+        // White's first move starts play; Black spends five seconds before replying.
+        const whiteMove = {
+          ...invite.value,
+          fen: AFTER_E4,
+          clock: nextClock(invite.value, value, now),
+        };
+        expect(whiteMove.clock.remainingMs).toBe(initialMs + incrementMs);
+        const blackMove = nextClock(value, whiteMove, now + 5000);
+        expect(blackMove.remainingMs).toBe(initialMs - 5000 + incrementMs);
+        expect(clockState(value, whiteMove, now + 5000)).toEqual(
+          clockState(whiteMove, value, now + 5000),
+        );
+      }
     },
   );
 

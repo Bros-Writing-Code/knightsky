@@ -115,7 +115,18 @@ function liveCard(game, index, total) {
   const yourClock = el('span', { class: 'clock', 'data-clock': 'yours' }, [
     formatClock(game.yourClockMs),
   ]);
-  (game.yourTurn ? yourClock : theirClock).classList.add('running');
+  if (!game.phaseLabel && game.yourClockMs !== null && game.theirClockMs !== null) {
+    const running =
+      game.running === undefined
+        ? game.yourTurn
+          ? game.yourColor
+          : game.yourColor === 'white'
+            ? 'black'
+            : 'white'
+        : game.running;
+    yourClock.classList.toggle('running', running === game.yourColor);
+    theirClock.classList.toggle('running', running !== null && running !== game.yourColor);
+  }
 
   return el(
     'article',
@@ -128,13 +139,15 @@ function liveCard(game, index, total) {
       miniBoard(game, `Live position against ${game.opponent.name}`, 'large'),
       el('div', { class: 'live-info' }, [
         el('span', { class: 'meta' }, [`${game.control} · move ${game.moveNumber}`]),
-        opponentRow(game.opponent, `@${game.opponent.handle}`, [theirClock]),
+        opponentRow(game.opponent, game.opponent.handle ? `@${game.opponent.handle}` : '', [
+          theirClock,
+        ]),
         el('div', { class: `player-row you${game.yourTurn ? ' to-move' : ''}` }, [
           el('span', { class: 'avatar you-avatar', 'aria-hidden': 'true' }, ['Y']),
           el('div', { class: 'player-text' }, [
             el('strong', {}, ['You']),
             el('span', {}, [
-              game.yourTurn ? 'Your move · clock running' : 'Waiting for their move',
+              game.phaseLabel ?? (game.yourTurn ? 'Your move' : 'Waiting for their move'),
             ]),
           ]),
           yourClock,
@@ -147,14 +160,14 @@ function liveCard(game, index, total) {
 
 /** @param {import('./myGamesModel.js').CorrespondenceGame} game */
 function correspondenceCard(game) {
-  const urgent = game.msLeft < URGENT_MS;
+  const urgent = game.msLeft !== null && game.msLeft < URGENT_MS;
   return el('li', {}, [
     el('a', { class: `corr-card${urgent ? ' urgent' : ''}`, href: game.href }, [
       miniBoard(game, `Current position against ${game.opponent.name}`, 'small'),
       opponentRow(game.opponent, game.lastMoveText),
       el('div', { class: 'corr-status' }, [
         el('span', { class: `badge${game.yourTurn ? ' mine' : ''}` }, [
-          game.yourTurn ? 'Your move' : 'Their move',
+          game.phaseLabel ?? (game.yourTurn ? 'Your move' : 'Their move'),
         ]),
         el('span', { class: 'time-left' }, [timeLeftLabel(game.msLeft)]),
       ]),
@@ -237,32 +250,44 @@ function liveDots(live, current, pick) {
   });
 }
 
-/**
- * The Live now section: one live game at a time, with arrows and dots when there are more.
- * @param {import('./myGamesModel.js').LiveGame[]} live
- * @param {(() => void) | undefined} onChallenge
- * @returns {{ section: HTMLElement, redrawClocks: () => void }}
- */
-function liveSection(live, onChallenge) {
-  let index = 0;
-  const slot = el('div', { class: 'live-slot', 'aria-live': 'polite' });
-  const dots = el('div', { class: 'dots' });
-  const position = el('span', { class: 'pos' });
-  const prev = arrowButton('Previous', 'live game');
-  const next = arrowButton('Next', 'live game');
-  const controls = el('div', { class: 'carousel-controls' }, [prev, dots, next, position]);
-  controls.hidden = live.length < 2;
-
-  /** @param {number} target */
-  function show(target) {
-    index = wrapIndex(target, live.length);
-    slot.replaceChildren(liveCard(live[index], index, live.length));
-    dots.replaceChildren(...liveDots(live, index, show));
-    position.textContent = `${index + 1} of ${live.length}`;
+/** Updates a rendered card without replacing its focused link. */
+function updateCard(current, next) {
+  if (!current || current.nodeName !== next.nodeName) {
+    return next;
   }
-  prev.addEventListener('click', () => show(index - 1));
-  next.addEventListener('click', () => show(index + 1));
+  if (current.nodeType === Node.TEXT_NODE) {
+    if (current.nodeValue !== next.nodeValue) {
+      current.nodeValue = next.nodeValue;
+    }
+    return current;
+  }
+  for (const attr of Array.from(current.attributes)) {
+    if (!next.hasAttribute(attr.name)) {
+      current.removeAttribute(attr.name);
+    }
+  }
+  for (const attr of Array.from(next.attributes)) {
+    if (current.getAttribute(attr.name) !== attr.value) {
+      current.setAttribute(attr.name, attr.value);
+    }
+  }
+  while (current.childNodes.length > next.childNodes.length) {
+    current.lastChild.remove();
+  }
+  Array.from(next.childNodes).forEach((child, i) => {
+    const old = current.childNodes[i];
+    const updated = updateCard(old, child);
+    if (!old) {
+      current.append(updated);
+    } else if (old !== updated) {
+      old.replaceWith(updated);
+    }
+  });
+  return current;
+}
 
+/** Builds the static live layout once; game updates only touch its contents. */
+function liveLayout(slot, controls, count, onChallenge) {
   const carousel = el(
     'div',
     {
@@ -273,35 +298,195 @@ function liveSection(live, onChallenge) {
     },
     [slot, controls],
   );
-  if (live.length) {
-    show(0);
-  }
 
   const section = el('section', { 'aria-labelledby': 'live-title' }, [
-    el('div', { class: 'section-head' }, [
-      el('h1', { id: 'live-title' }, ['Live now']),
-      el('span', { class: 'live-count' }, [
-        el('span', { class: 'pulse', 'aria-hidden': 'true' }),
-        live.length === 1 ? '1 game' : `${live.length} games`,
-      ]),
-    ]),
-    el('div', { class: 'live-row' }, [
-      live.length ? carousel : emptyLive(),
-      startCard(onChallenge),
-    ]),
+    el('div', { class: 'section-head' }, [el('h1', { id: 'live-title' }, ['Live now']), count]),
+    el('div', { class: 'live-row' }, [carousel, startCard(onChallenge)]),
   ]);
 
-  // Only the clock text changes, so focus on the controls stays put.
-  function redrawClocks() {
-    const shown = live[index];
-    const yours = slot.querySelector('[data-clock="yours"]');
-    const theirs = slot.querySelector('[data-clock="theirs"]');
-    if (shown && yours && theirs) {
-      yours.textContent = formatClock(shown.yourClockMs);
-      theirs.textContent = formatClock(shown.theirClockMs);
+  return section;
+}
+
+/** Updates clock text and running indicators without replacing controls. */
+function redrawLiveClocks(slot, shown) {
+  const yours = slot.querySelector('[data-clock="yours"]');
+  const theirs = slot.querySelector('[data-clock="theirs"]');
+  if (shown && yours && theirs) {
+    yours.textContent = formatClock(shown.yourClockMs);
+    theirs.textContent = formatClock(shown.theirClockMs);
+    if (shown.running !== undefined) {
+      yours.classList.toggle('running', !shown.phaseLabel && shown.running === shown.yourColor);
+      theirs.classList.toggle(
+        'running',
+        !shown.phaseLabel && shown.running !== null && shown.running !== shown.yourColor,
+      );
     }
   }
-  return { section, redrawClocks };
+}
+
+/** Rebuilds dots only when game IDs change, retaining focus on surviving dots. */
+function updateLiveDots(dots, live, index, dotIds, show) {
+  const ids = live.map((game) => game.id);
+  if (JSON.stringify(ids) !== JSON.stringify(dotIds)) {
+    const focused = dotIds[Array.from(dots.children).indexOf(document.activeElement)];
+    dots.replaceChildren(...liveDots(live, index, show));
+    if (focused && ids.includes(focused)) {
+      dots.children[ids.indexOf(focused)].focus();
+    }
+  }
+  Array.from(dots.children).forEach((dot, i) => {
+    dot.setAttribute('aria-label', `Show game against ${live[i].opponent.name}`);
+    if (i === index) {
+      dot.setAttribute('aria-current', 'true');
+    } else {
+      dot.removeAttribute('aria-current');
+    }
+  });
+  return ids;
+}
+
+/**
+ * The Live now section: one live game at a time, with arrows and dots when there are more.
+ * @param {import('./myGamesModel.js').LiveGame[]} live
+ * @param {(() => void) | undefined} onChallenge
+ * @returns {{ section: HTMLElement, redrawClocks: () => void, update: (loading?: boolean) => void }}
+ */
+function liveSection(live, onChallenge, loading = false) {
+  let index = 0;
+  let shownId;
+  let dotIds = [];
+  const slot = el('div', { class: 'live-slot', 'aria-live': 'polite' });
+  const dots = el('div', { class: 'dots' });
+  const position = el('span', { class: 'pos' });
+  const prev = arrowButton('Previous', 'live game');
+  const next = arrowButton('Next', 'live game');
+  const controls = el('div', { class: 'carousel-controls' }, [prev, dots, next, position]);
+  controls.hidden = live.length < 2;
+
+  /** @param {number} target */
+  function show(target) {
+    controls.hidden = live.length < 2;
+    if (!live.length) {
+      slot.replaceChildren(
+        loading
+          ? el('p', { class: 'muted is-loading', role: 'status' }, ['Loading live games…'])
+          : emptyLive(),
+      );
+      dots.replaceChildren();
+      dotIds = [];
+      shownId = undefined;
+      return;
+    }
+    index = wrapIndex(target, live.length);
+    const card = liveCard(live[index], index, live.length);
+    if (shownId === live[index].id && slot.firstChild) {
+      updateCard(slot.firstChild, card);
+    } else {
+      slot.replaceChildren(card);
+    }
+    shownId = live[index].id;
+    dotIds = updateLiveDots(dots, live, index, dotIds, show);
+    position.textContent = `${index + 1} of ${live.length}`;
+  }
+  prev.addEventListener('click', () => show(index - 1));
+  next.addEventListener('click', () => show(index + 1));
+
+  const count = el('span', { class: 'live-count' }, [
+    el('span', { class: 'pulse', 'aria-hidden': 'true' }),
+    '',
+  ]);
+  const section = liveLayout(slot, controls, count, onChallenge);
+
+  const redrawClocks = () => redrawLiveClocks(slot, live[index]);
+  function update(isLoading = false) {
+    loading = isLoading;
+    const selected = live.findIndex((game) => game.id === shownId);
+    if (count.lastChild) {
+      count.lastChild.nodeValue = loading
+        ? 'Loading…'
+        : live.length === 1
+          ? '1 game'
+          : `${live.length} games`;
+    }
+    show(selected < 0 ? Math.min(index, Math.max(0, live.length - 1)) : selected);
+  }
+  update(loading);
+  return { section, redrawClocks, update };
+}
+
+/** Reconciles visible cards by game ID and restores focus after reordering. */
+function updateCorrespondenceCards(list, visible) {
+  const focused = document.activeElement?.closest('[data-game-id]');
+  const focusedId = focused && list.contains(focused) ? focused.getAttribute('data-game-id') : null;
+  const existing = new Map(
+    Array.from(list.children, (card) => [card.getAttribute('data-game-id'), card]),
+  );
+  visible.forEach((game, i) => {
+    const nextCard = correspondenceCard(game);
+    nextCard.setAttribute('data-game-id', game.id);
+    const card = updateCard(existing.get(game.id), nextCard);
+    if (list.children[i] !== card) {
+      list.insertBefore(card, list.children[i] ?? null);
+    }
+  });
+  while (list.children.length > visible.length) {
+    list.lastElementChild.remove();
+  }
+  if (focusedId && !list.contains(document.activeElement)) {
+    Array.from(list.children)
+      .find((card) => card.getAttribute('data-game-id') === focusedId)
+      ?.querySelector('a')
+      ?.focus();
+  }
+}
+
+/** Reads the CSS card sizing rules for the current row width. */
+function correspondenceFit(list, entry) {
+  const style = getComputedStyle(list);
+  return cardsThatFit(
+    entry.contentRect.width,
+    parseFloat(style.getPropertyValue('--corr-min-card')),
+    parseFloat(style.columnGap),
+    CORRESPONDENCE_PER_PAGE,
+  );
+}
+
+/** Builds the static correspondence layout. */
+function correspondenceLayout(list, empty, controls, count) {
+  return el('section', { 'aria-labelledby': 'corr-title' }, [
+    el('div', { class: 'section-head' }, [
+      el('h2', { id: 'corr-title' }, ['Correspondence']),
+      count,
+    ]),
+    list,
+    empty,
+    controls,
+  ]);
+}
+
+/** Follows a card only when it has keyboard focus; otherwise keep the page number. */
+function correspondenceAnchor(list) {
+  const focused = document.activeElement?.closest('[data-game-id]');
+  return focused && list.contains(focused) ? focused.getAttribute('data-game-id') : null;
+}
+
+/**
+ * Updates the correspondence list's count, visibility and loading state.
+ * @param {HTMLElement} list
+ * @param {HTMLElement} empty
+ * @param {HTMLElement} count
+ * @param {number} total Number of correspondence games.
+ * @param {boolean} isLoading
+ */
+function updateCorrespondenceStatus(list, empty, count, total, isLoading) {
+  count.textContent = isLoading
+    ? 'Loading…'
+    : `${total} ${total === 1 ? 'game' : 'games'} · your move first`;
+
+  list.style.display = total ? '' : 'none';
+  empty.hidden = !!total;
+  empty.textContent = isLoading ? 'Loading correspondence games…' : 'No correspondence games yet.';
+  empty.classList.toggle('is-loading', isLoading);
 }
 
 /**
@@ -309,11 +494,11 @@ function liveSection(live, onChallenge) {
  * The row holds as many cards as fit, so narrow screens page through fewer at once.
  * @param {import('./myGamesModel.js').CorrespondenceGame[]} games
  * @param {number} maxPages Caps reachable games at maxPages full desktop pages, on every screen.
- * @returns {{ section: HTMLElement, stop: () => void }}
+ * @returns {{ section: HTMLElement, stop: () => void, update: (games: import('./myGamesModel.js').CorrespondenceGame[], loading?: boolean) => void }}
  */
-function correspondenceSection(games, maxPages) {
-  const sorted = sortCorrespondence(games);
-  const reachable = Math.min(sorted.length, maxPages * CORRESPONDENCE_PER_PAGE);
+function correspondenceSection(games, maxPages, loading = false) {
+  let sorted = sortCorrespondence(games);
+  let reachable = Math.min(sorted.length, maxPages * CORRESPONDENCE_PER_PAGE);
   let perPage = CORRESPONDENCE_PER_PAGE;
   let page = 0;
   const list = el('ul', { class: 'corr-list', 'aria-label': 'Correspondence games' });
@@ -328,8 +513,8 @@ function correspondenceSection(games, maxPages) {
     page = wrapIndex(target, pages);
     const start = page * perPage;
     const end = Math.min(reachable, start + perPage);
-    list.replaceChildren(...sorted.slice(start, end).map(correspondenceCard));
-    position.textContent = rangeLabel(page, perPage, reachable);
+    updateCorrespondenceCards(list, sorted.slice(start, end));
+    position.textContent = reachable ? rangeLabel(page, perPage, reachable) : '';
     controls.hidden = pages < 2;
   }
   prev.addEventListener('click', () => show(page - 1));
@@ -337,13 +522,10 @@ function correspondenceSection(games, maxPages) {
 
   // Card sizes live in the CSS (--corr-min-card, gap); this only counts how many fit.
   const resize = new ResizeObserver(([entry]) => {
-    const style = getComputedStyle(list);
-    const fit = cardsThatFit(
-      entry.contentRect.width,
-      parseFloat(style.getPropertyValue('--corr-min-card')),
-      parseFloat(style.columnGap),
-      CORRESPONDENCE_PER_PAGE,
-    );
+    if (!sorted.length || entry.contentRect.width === 0) {
+      return;
+    }
+    const fit = correspondenceFit(list, entry);
     if (fit !== perPage) {
       // Stay on the page that holds the first card shown, so a resize does not jump back.
       const first = page * perPage;
@@ -352,22 +534,27 @@ function correspondenceSection(games, maxPages) {
       show(Math.floor(first / perPage));
     }
   });
-  if (sorted.length) {
-    resize.observe(list);
-  }
-  show(0);
+  resize.observe(list);
+  const count = el('span', { class: 'muted' });
+  const empty = el('p', { class: 'muted' }, ['No correspondence games yet.']);
+  const section = correspondenceLayout(list, empty, controls, count);
 
-  const section = el('section', { 'aria-labelledby': 'corr-title' }, [
-    el('div', { class: 'section-head' }, [
-      el('h2', { id: 'corr-title' }, ['Correspondence']),
-      el('span', { class: 'muted' }, [
-        `${sorted.length} ${sorted.length === 1 ? 'game' : 'games'} · your move first`,
-      ]),
-    ]),
-    sorted.length ? list : el('p', { class: 'muted' }, ['No correspondence games yet.']),
-    controls,
-  ]);
-  return { section, stop: () => resize.disconnect() };
+  function update(nextGames, isLoading = false) {
+    const anchor = correspondenceAnchor(list);
+    sorted = sortCorrespondence(nextGames);
+    reachable = Math.min(sorted.length, maxPages * CORRESPONDENCE_PER_PAGE);
+    const selected = sorted.slice(0, reachable).findIndex((game) => game.id === anchor);
+    updateCorrespondenceStatus(list, empty, count, sorted.length, isLoading);
+
+    // Preserve the page number unless a focused card moves to another page.
+    show(
+      selected < 0
+        ? Math.min(page, pageCount(reachable, perPage) - 1)
+        : Math.floor(selected / perPage),
+    );
+  }
+  update(games, loading);
+  return { section, stop: () => resize.disconnect(), update };
 }
 
 /**
@@ -376,24 +563,48 @@ function correspondenceSection(games, maxPages) {
  * @param {{
  *   live: import('./myGamesModel.js').LiveGame[],
  *   correspondence: import('./myGamesModel.js').CorrespondenceGame[],
+ *   loading?: boolean,
  *   maxCorrespondencePages?: number,
  *   onChallenge?: () => void,
+ *   clock?: (id: string) => import('../../atproto/clock.js').ClockState | null,
  * }} data `onChallenge` runs when the player presses Challenge a player.
- * @returns {() => void} Stops the clock timer and the resize watcher.
+ * @returns {{ stop: () => void, update: (cards: { live: import('./myGamesModel.js').LiveGame[], correspondence: import('./myGamesModel.js').CorrespondenceGame[], loading?: boolean }) => void }} The view lifecycle.
  */
 export function mountMyGames(root, data) {
   // Copies, because the clock timer counts these down.
   const live = data.live.map((game) => ({ ...game }));
-  const liveView = liveSection(live, data.onChallenge);
+  // Read the store's clocks instead of subtracting timer intervals (which drift in background tabs).
+  function updateClocks() {
+    if (!data.clock) {
+      return;
+    }
+    for (const game of live) {
+      const times = data.clock(game.id);
+      game.yourClockMs = times?.[game.yourColor] ?? null;
+      game.theirClockMs = times?.[game.yourColor === 'white' ? 'black' : 'white'] ?? null;
+      game.running = times?.running ?? null;
+    }
+  }
+  updateClocks();
+  const liveView = liveSection(live, data.onChallenge, data.loading);
   const corrView = correspondenceSection(
     data.correspondence,
     data.maxCorrespondencePages ?? DEFAULT_MAX_CORRESPONDENCE_PAGES,
+    data.loading,
   );
   root.replaceChildren(liveView.section, corrView.section);
 
   // Run down the clock of whoever is to move in every live game.
   const timer = window.setInterval(() => {
+    if (data.clock) {
+      updateClocks();
+      liveView.redrawClocks();
+      return;
+    }
     for (const game of live) {
+      if (game.phaseLabel || game.yourClockMs === null || game.theirClockMs === null) {
+        continue;
+      }
       if (game.yourTurn) {
         game.yourClockMs = Math.max(0, game.yourClockMs - TICK_MS);
       } else {
@@ -402,8 +613,16 @@ export function mountMyGames(root, data) {
     }
     liveView.redrawClocks();
   }, TICK_MS);
-  return () => {
-    window.clearInterval(timer);
-    corrView.stop();
+  return {
+    stop() {
+      window.clearInterval(timer);
+      corrView.stop();
+    },
+    update(cards) {
+      live.splice(0, live.length, ...cards.live.map((game) => ({ ...game })));
+      updateClocks();
+      liveView.update(cards.loading);
+      corrView.update(cards.correspondence, cards.loading);
+    },
   };
 }

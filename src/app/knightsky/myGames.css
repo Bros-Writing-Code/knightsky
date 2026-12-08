@@ -98,13 +98,16 @@ a {
   color: var(--text);
 }
 
-.profile {
+.avatar.profile {
   margin-left: auto;
   width: 40px;
   height: 40px;
+  overflow: hidden;
+  text-decoration: none;
 }
 
 .profile img {
+  display: block;
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -603,5 +606,35 @@ h3 {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+
+/* Initial game retrieval: the status text remains readable without animation. */
+.is-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.is-loading::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: games-loading-spin 0.8s linear infinite;
+}
+
+@keyframes games-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-loading::before {
+    animation: none;
   }
 }

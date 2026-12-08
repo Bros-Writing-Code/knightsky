@@ -2,112 +2,52 @@
 // Logic for the Challenge a player modal: time controls, the terms an invite is sent with, and
 // the labels. No DOM here, so it can be unit tested; challengeModal.js draws it.
 
+import { TIME_CONTROLS, timeControl } from '../chessground-demo/timeControl.js';
+
 /**
  * @typedef {'white' | 'black'} PlayerColor
  * @typedef {PlayerColor | 'random'} ColorChoice
- * @typedef {'live' | 'correspondence'} Pace
- * @typedef {'bullet' | 'blitz' | 'rapid' | 'custom'} PresetId
- * @typedef {{ id: PresetId, name: string, minutes: number | null, increment: number }} Preset
- *   `minutes` is null for Custom, where the player types it.
- * @typedef {{
- *   color: ColorChoice,
- *   pace: Pace,
- *   preset: PresetId,
- *   customMinutes: string,
- *   increment: string | null,
- * }} ChallengeForm What the form holds. Number fields are the raw input text; `increment` is null
- *   until the player changes it, so it follows the preset's default.
+ * @typedef {{ color: ColorChoice, timeControl: string }} ChallengeForm
  * @typedef {{ did: string, handle: string, name: string }} Player
  * @typedef {{ initialMs: number, incrementMs: number }} Clock
  */
 
-/** Live presets from the design. Increments are the design's proposed defaults. */
-export const PRESETS = /** @type {const} */ ([
-  { id: 'bullet', name: 'Bullet', minutes: 1, increment: 1 },
-  { id: 'blitz', name: 'Blitz', minutes: 5, increment: 3 },
-  { id: 'rapid', name: 'Rapid', minutes: 10, increment: 5 },
-  { id: 'custom', name: 'Custom', minutes: null, increment: 0 },
-]);
-
-export const MAX_MINUTES = 180;
-export const MAX_INCREMENT = 60;
 /** How many recent opponents the modal lists. */
 export const MAX_RECENT = 5;
 
-/** @returns {ChallengeForm} The form as it opens: Random, Live, Blitz. */
+/** @returns {ChallengeForm} The form as it opens: Random and the bot page's default time. */
 export function defaultForm() {
-  return { color: 'random', pace: 'live', preset: 'blitz', customMinutes: '15', increment: null };
-}
-
-/** @param {PresetId} id */
-function presetById(id) {
-  return PRESETS.find((preset) => preset.id === id) ?? PRESETS[1];
+  return { color: 'random', timeControl: timeControl(undefined).id };
 }
 
 /**
- * The live time control the form describes, or why it is invalid.
- *
- * @param {ChallengeForm} form
- * @returns {{ ok: true, minutes: number, increment: number } | { ok: false, error: string }}
- */
-export function liveControl(form) {
-  const preset = presetById(form.preset);
-  const minutes = preset.minutes ?? Number(form.customMinutes);
-  const increment = form.increment === null ? preset.increment : Number(form.increment);
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) {
-    return { ok: false, error: `Minutes must be a whole number from 1 to ${MAX_MINUTES}.` };
-  }
-  // The empty string would pass as 0 below, so it is checked first.
-  const badIncrement = !Number.isInteger(increment) || increment < 0 || increment > MAX_INCREMENT;
-  if (form.increment === '' || badIncrement) {
-    return { ok: false, error: `Increment must be a whole number from 0 to ${MAX_INCREMENT}.` };
-  }
-  return { ok: true, minutes, increment };
-}
-
-/**
- * The color and clock to send the invite with. Random is decided here, once, so the confirmation
- * can say which color the player got. Correspondence games have no clock.
- *
+ * The invite's color and clock. Random is decided once; No clock omits the clock entirely.
  * @param {ChallengeForm} form
  * @param {() => number} [random] replaceable for tests
  * @returns {{ ok: true, color: PlayerColor, clock?: Clock } | { ok: false, error: string }}
  */
 export function challengeTerms(form, random = Math.random) {
+  const control = TIME_CONTROLS.find((choice) => choice.id === form.timeControl);
+  if (!control) {
+    return { ok: false, error: 'Choose a time control.' };
+  }
   const color = form.color === 'random' ? (random() < 0.5 ? 'white' : 'black') : form.color;
-  if (form.pace === 'correspondence') {
+  if (control.id === 'none') {
     return { ok: true, color };
   }
-  const control = liveControl(form);
-  if (!control.ok) {
-    return control;
-  }
-  const clock = { initialMs: control.minutes * 60_000, incrementMs: control.increment * 1000 };
-  return { ok: true, color, clock };
+  return {
+    ok: true,
+    color,
+    clock: {
+      initialMs: control.initialSeconds * 1000,
+      incrementMs: control.incrementSeconds * 1000,
+    },
+  };
 }
 
-/**
- * e.g. "+3 sec added after each move" or "No increment".
- * @param {number} increment seconds
- */
-export function incrementSummary(increment) {
-  return increment ? `+${increment} sec added after each move` : 'No increment';
-}
-
-/**
- * The time control in words, e.g. "Blitz · 5 min + 3 sec", "15 min" or "No time limit".
- * @param {ChallengeForm} form
- */
+/** The selected time control's shared label. @param {ChallengeForm} form */
 export function paceLabel(form) {
-  if (form.pace === 'correspondence') {
-    return 'No time limit';
-  }
-  const control = liveControl(form);
-  if (!control.ok) {
-    return 'Live';
-  }
-  const time = `${control.minutes} min${control.increment ? ` + ${control.increment} sec` : ''}`;
-  return form.preset === 'custom' ? time : `${presetById(form.preset).name} · ${time}`;
+  return timeControl(form.timeControl).label;
 }
 
 /**
@@ -152,20 +92,18 @@ export function firstName(name) {
 }
 
 /**
- * The form after one input changed. Picking a preset resets the increment to that preset's
- * default; names the form doesn't hold leave it as it is.
- *
+ * Updates a form field; inputs outside the form's model leave it as it is.
  * @param {ChallengeForm} form
- * @param {string} name the input's name
+ * @param {string} name
  * @param {string} value
  * @returns {ChallengeForm}
  */
 export function updateForm(form, name, value) {
-  if (name === 'preset') {
-    return { ...form, preset: /** @type {PresetId} */ (value), increment: null };
+  if (name === 'timeControl') {
+    return { ...form, timeControl: value };
   }
-  if (['color', 'pace', 'customMinutes', 'increment'].includes(name)) {
-    return /** @type {ChallengeForm} */ ({ ...form, [name]: value });
+  if (name === 'color' && ['white', 'black', 'random'].includes(value)) {
+    return { ...form, color: /** @type {ColorChoice} */ (value) };
   }
   return form;
 }

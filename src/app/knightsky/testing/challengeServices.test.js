@@ -14,9 +14,11 @@ vi.mock('../../online/onlineGames.js', () => ({ createOnlineGames: vi.fn() }));
 const ALICE = 'did:example:alice';
 const BOB = 'did:example:bob';
 
+let onSignedIn;
 let onSignedOut;
 beforeEach(() => {
   vi.resetAllMocks();
+  onSignedIn = vi.fn();
   onSignedOut = vi.fn();
   createOnlineGames.mockReturnValue({ list: () => [], sendInvite: vi.fn() });
 });
@@ -30,8 +32,9 @@ function deleteSession(did) {
 }
 
 it('reports a visitor who is not signed in', async () => {
-  const services = await connectChallenges('../', { onSignedOut });
+  const services = await connectChallenges('../', { onSignedIn, onSignedOut });
   expect(onSignedOut).toHaveBeenCalledTimes(1);
+  expect(onSignedIn).not.toHaveBeenCalled();
   expect(services.signedIn).toBe(false);
   expect(createOnlineGames).not.toHaveBeenCalled();
 });
@@ -43,9 +46,10 @@ it('works without an onSignedOut callback', async () => {
 
 it('reports only the deletion of the session it restored', async () => {
   initAuth.mockResolvedValue({ sub: ALICE });
-  const services = await connectChallenges('../', { onSignedOut });
+  const services = await connectChallenges('../', { onSignedIn, onSignedOut });
   expect(services.signedIn).toBe(true);
   expect(initAuth).toHaveBeenCalledTimes(1);
+  expect(onSignedIn.mock.calls).toEqual([[ALICE]]);
 
   deleteSession(BOB);
   expect(onSignedOut).not.toHaveBeenCalled();
@@ -60,7 +64,8 @@ it('stays on the page when restoring fails, even if initAuth deleted the session
     deleteSession(ALICE);
     throw new Error('ScopeNotGranted');
   });
-  const services = await connectChallenges('../', { onSignedOut });
+  const services = await connectChallenges('../', { onSignedIn, onSignedOut });
+  expect(onSignedIn).not.toHaveBeenCalled();
   expect(onSignedOut).not.toHaveBeenCalled();
   expect(services).toMatchObject({ signedIn: false, loginHref: '../' });
   expect(logged).toHaveBeenCalled();

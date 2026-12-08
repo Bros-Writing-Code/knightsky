@@ -102,6 +102,7 @@ beforeEach(() => {
     move: vi.fn(),
     stop: vi.fn(),
     clock: vi.fn(() => null),
+    claimTimeout: vi.fn(async () => ({ ok: true })),
     offerDraw: vi.fn(async () => ({ ok: true })),
     acceptDraw: vi.fn(async () => ({ ok: true })),
   };
@@ -786,6 +787,22 @@ describe('online clocks (#65)', () => {
     ground.set.mockClear();
     page.tick(); // still out of time: no second redraw
     expect(ground.set).not.toHaveBeenCalled();
+  });
+
+  it('#178: claims the timeout of every timed game in play once, shown or not', async () => {
+    const page = await mounted();
+    views.set('game-a', timed);
+    views.set('game-b', { ...timed, gameId: 'game-b', phase: 'ended' });
+    views.set('game-c', { ...view(), gameId: 'game-c' });
+    page.select('game-a');
+    page.tick();
+    expect(store.claimTimeout).not.toHaveBeenCalled();
+
+    store.clock.mockReturnValue(times({ black: 0, flagged: 'black' }));
+    page.tick();
+    page.tick();
+    expect(store.claimTimeout).toHaveBeenCalledTimes(1);
+    expect(store.claimTimeout).toHaveBeenCalledWith('game-a');
   });
 
   it("says when the opponent's time has run out", async () => {

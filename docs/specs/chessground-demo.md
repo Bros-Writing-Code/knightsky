@@ -26,7 +26,7 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
 | Back to sign in link (sign in itself is on the root page) | |
-| Online games of the signed-in player (see [Online games](#online-games)) | Draw buttons (#116), ending an online game on time (#178) |
+| Online games of the signed-in player (see [Online games](#online-games)) | Draw buttons (#116) |
 
 ## What the page looks like
 
@@ -211,13 +211,13 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 ## Sign in
 
-The app's root page offers sign in or guest play. It calls `initAuth()` on load and sends the browser to the player's account provider and back. After sign in, it opens My games (`knightsky/my-games.html`). The Profile page (`knightsky/profile.html`) shows the account and has the **Sign out** button. Guest play opens the Play page against the computer (`play.html?mode=bot`). The demo has no sign-in form: it restores the same session with `initAuth()` and uses it only for online games. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
+The app's root page offers sign in or guest play. It calls `initAuth()` on load and sends the browser to the player's account provider and back. After sign in, it opens My games (`knightsky/my-games.html`). The Profile page (`knightsky/profile.html`) shows the account and has the **Sign out** button. On both pages, the profile logo at the top right shows the player's Bluesky picture, or the first letter of their handle if they have none (`ali.bsky.social` shows "A"). It shows "?" until the profile loads, or if the lookup fails. **Note:** Bluesky can give an account a default profile picture (such as an "@" symbol), and the logo shows it like any other picture. Once the player removes it on Bluesky, the logo shows the letter. Guest play opens the Play page against the computer (`play.html?mode=bot`). The demo has no sign-in form: it restores the same session with `initAuth()` and uses it only for online games. The reasoning is in [ADR 0007](../adr/0007-atproto-oauth-sign-in.md). Attempting to sign out deletes the session, whether the revoke request succeeds or fails. Once the session is deleted, the user is signed out on any open tab.
 
 ## Online games
 
 When a session is restored, `main.js` loads `src/app/online/onlineGames.js` (with the Jetstream listener) and lists the player's ongoing games under **Your online games**. Each item shows the opponent's handle and `waiting for them to accept`, `your move`, `their move`, `sending your move` or `game over`. A game with an opponent move the player has not opened is marked `(new move)`.
 
-Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game is disabled for online games. Resign ends the game as a loss for you; it is available on your turn or theirs. In a timed game the clocks show the time from both game records and tick on the side to move; untimed games hide them. When a side runs out of time the board takes no more moves and the status line says so; the game is ended on time in #178.
+Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game is disabled for online games. Resign ends the game as a loss for you; it is available on your turn or theirs. In a timed game the clocks show the time from both game records and tick on the side to move; untimed games hide them. When a side runs out of time the board takes no more moves and the game ends on time (#178).
 
 Every opponent update goes through `respondToOpponent()`. A bad update gets a reject record and the board keeps the agreed position. A record still one move behind the player's, as when the opponent hasn't answered yet, is not rejected. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. If the session is deleted (signing out on the Profile page in another tab), the demo stops the watcher and returns to a local game.
 

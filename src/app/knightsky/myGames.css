@@ -104,6 +104,13 @@ a {
   height: 40px;
 }
 
+.profile img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .preview-note {
   max-width: 1280px;
   margin: 16px auto 0;

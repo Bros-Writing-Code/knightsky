@@ -2,15 +2,11 @@
 // DOM for the Challenge a player modal (design/claude-design-artifacts/ChallengeModal.dc.html).
 // The logic lives in challengeModel.js; the account side comes in as ChallengeServices, so this
 // file only draws the form and reports what happened.
+import { TIME_CONTROLS } from '../chessground-demo/timeControl.js';
 import {
-  MAX_INCREMENT,
-  MAX_MINUTES,
-  PRESETS,
   challengeTerms,
   defaultForm,
   firstName,
-  incrementSummary,
-  liveControl,
   normalizeHandle,
   opponentOptions,
   paceLabel,
@@ -40,8 +36,6 @@ const CLOSE_ICON =
   '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>';
 const SEARCH_ICON =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>';
-const CALENDAR_ICON =
-  '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4"></path><path d="M8 3v4"></path><path d="M3 11h18"></path></svg>';
 const CHECK_ICON =
   '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>';
 
@@ -73,20 +67,6 @@ function segment(name, value, checked, label, sub) {
     text.push(el('span', { class: 'seg-sub' }, [sub]));
   }
   return el('label', { class: 'segment' }, [input, ...text]);
-}
-
-/**
- * A number input with its unit, e.g. "[15] min".
- * @param {string} name
- * @param {number} min
- * @param {number} max
- * @param {string} unit
- */
-function numberField(name, min, max, unit) {
-  const input = /** @type {HTMLInputElement} */ (
-    el('input', { type: 'number', name, min: String(min), max: String(max), inputmode: 'numeric' })
-  );
-  return { input, box: el('span', { class: 'number-box' }, [input, unit]) };
 }
 
 /**
@@ -197,88 +177,23 @@ function colorSection() {
   ]);
 }
 
-/** The increment line: its summary, a ? explainer, and a Change button that shows its input. */
-function incrementBox() {
-  const field = numberField('increment', 0, MAX_INCREMENT, 'sec');
-  const row = el('label', { class: 'number-row', id: 'increment-row' }, [
-    el('span', {}, ['Seconds added per move']),
-    field.box,
-  ]);
-  row.hidden = true;
-  const tip = el('p', { id: 'increment-tip', class: 'tip' }, [
-    el('strong', {}, ['Increment']),
-    ' is time added to your clock after each move you make. With 5 min + 3 sec, every move gives you 3 seconds back, so you can’t run out just by moving quickly at the end.',
-  ]);
-  tip.hidden = true;
-  const tipButton = el('button', {
-    type: 'button',
-    class: 'tip-button',
-    'aria-label': 'What is an increment?',
-    'aria-expanded': 'false',
-    'aria-controls': 'increment-tip',
-  });
-  tipButton.textContent = '?';
-  tipButton.addEventListener('click', () => toggle(tipButton, tip));
-  const change = el('button', {
-    type: 'button',
-    class: 'link-button',
-    'aria-expanded': 'false',
-    'aria-controls': 'increment-row',
-  });
-  change.textContent = 'Change';
-  change.addEventListener('click', () => {
-    toggle(change, row);
-    change.textContent = row.hidden ? 'Change' : 'Done';
-  });
-  const text = el('span');
-  const head = el('div', { class: 'increment-head' }, [
-    text,
-    tipButton,
-    el('span', { class: 'grow' }),
-    change,
-  ]);
-  return { node: el('div', { class: 'increment' }, [head, tip, row]), input: field.input, text };
-}
-
-/** The Time control field: Live or Correspondence, and the live presets. */
+/** The same time controls as the bot page, including No clock. */
 function paceSection() {
-  const custom = numberField('customMinutes', 1, MAX_MINUTES, 'min');
-  const customRow = el('label', { class: 'number-row' }, [
-    el('span', {}, ['Minutes per player']),
-    custom.box,
-  ]);
-  const increment = incrementBox();
-  const presets = PRESETS.map((p) =>
-    segment('preset', p.id, p.id === 'blitz', p.name, p.minutes ? `${p.minutes} min` : 'Set time'),
+  const select = /** @type {HTMLSelectElement} */ (
+    el(
+      'select',
+      { id: 'challenge-time', name: 'timeControl' },
+      TIME_CONTROLS.map((control) => el('option', { value: control.id }, [control.label])),
+    )
   );
-  const live = el('div', { class: 'pace-options' }, [
-    el('fieldset', { class: 'segments four' }, [
-      el('legend', { class: 'visually-hidden' }, ['Live time control']),
-      ...presets,
-    ]),
-    customRow,
-    increment.node,
-    el('p', { class: 'muted small' }, ['Both players need to be online for a live game.']),
-  ]);
-  const correspondence = el('div', { class: 'no-limit' }, [
-    withIcon('span', { class: 'no-limit-icon' }, CALENDAR_ICON),
-    el('div', {}, [
-      el('strong', {}, ['No time limit']),
-      el('p', { class: 'muted small' }, [
-        'Move whenever you like. The game stays open until someone wins, resigns or you agree to a draw.',
-      ]),
+  const node = el('div', { class: 'field' }, [
+    el('label', { for: 'challenge-time', class: 'field-label' }, ['Time control']),
+    select,
+    el('p', { class: 'muted small' }, [
+      '3+2 means 3 minutes per player, plus 2 seconds after each move. No clock has no time limit.',
     ]),
   ]);
-  const node = el('fieldset', { class: 'field' }, [
-    el('legend', { class: 'field-label' }, ['Time control']),
-    el('div', { class: 'segments two pace' }, [
-      segment('pace', 'live', true, 'Live', 'Chess clock, play now'),
-      segment('pace', 'correspondence', false, 'Correspondence', 'No time limit'),
-    ]),
-    live,
-    correspondence,
-  ]);
-  return { node, live, correspondence, customRow, customInput: custom.input, increment };
+  return { node, select };
 }
 
 /** The view after sending: what was sent, the invite link, and what to do next. */
@@ -347,10 +262,10 @@ function challengeViews(services, dialog, title) {
   /** @type {State} */
   const state = { form: defaultForm(), recents: [], picked: null, loaded: false };
   const parts = buildParts();
-  parts.pace.customInput.value = state.form.customMinutes;
+  parts.pace.select.value = state.form.timeControl;
 
   parts.form.addEventListener('input', (event) => {
-    const target = /** @type {HTMLInputElement} */ (event.target);
+    const target = /** @type {HTMLInputElement | HTMLSelectElement} */ (event.target);
     if (target.name === 'opponent') {
       state.picked = target.value;
     }
@@ -409,7 +324,7 @@ function chosen(state, parts) {
 
 /**
  * Redraws what depends on the state. The people list is only redrawn when asked, so typing in
- * the number fields doesn't rebuild it.
+ * the time control doesn't rebuild it.
  *
  * @param {State} state
  * @param {Parts} parts
@@ -419,17 +334,6 @@ function draw(state, parts, people) {
   if (people) {
     drawPeople(state, parts);
   }
-  const { pace } = parts;
-  const live = state.form.pace === 'live';
-  pace.live.hidden = !live;
-  pace.correspondence.hidden = live;
-  pace.customRow.hidden = state.form.preset !== 'custom';
-  const control = liveControl(state.form);
-  // Shows the preset's default until the player types their own.
-  if (state.form.increment === null && control.ok) {
-    pace.increment.input.value = String(control.increment);
-  }
-  pace.increment.text.textContent = control.ok ? incrementSummary(control.increment) : '';
   const opponent = chosen(state, parts);
   parts.send.textContent = opponent
     ? `Send challenge to ${firstName(opponent.name)}`
@@ -470,6 +374,10 @@ async function submit(state, parts, services) {
     parts.opponent.query.focus();
     return false;
   }
+  if (parts.send.disabled) {
+    return false;
+  }
+  const label = paceLabel(state.form);
   const terms = challengeTerms(state.form);
   if (!terms.ok) {
     parts.error.textContent = terms.error;
@@ -487,7 +395,7 @@ async function submit(state, parts, services) {
   const { sent } = parts;
   const { player } = outcome;
   sent.title.textContent = `Challenge sent to ${player.name}`;
-  sent.text.textContent = `You play ${terms.color === 'white' ? 'White' : 'Black'} · ${paceLabel(state.form)}. The game shows up in your list as soon as they accept.`;
+  sent.text.textContent = `You play ${terms.color === 'white' ? 'White' : 'Black'} · ${label}. The game shows up in your list as soon as they accept.`;
   sent.linkHelp.textContent = `Send this link to @${player.handle}. Only they can accept with it.`;
   sent.linkInput.value = outcome.link;
   sent.copy.textContent = 'Copy link';
@@ -517,16 +425,6 @@ async function sendTo(services, opponent, { color, clock }) {
   }
   const result = await services.sendInvite(player.did, color, clock);
   return result.ok ? { ok: true, player, link: result.link } : { ok: false, error: result.error };
-}
-
-/**
- * Shows or hides `panel` and keeps the button's aria-expanded in step.
- * @param {HTMLElement} button
- * @param {HTMLElement} panel
- */
-function toggle(button, panel) {
-  panel.hidden = !panel.hidden;
-  button.setAttribute('aria-expanded', String(!panel.hidden));
 }
 
 /**

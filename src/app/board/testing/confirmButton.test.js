@@ -76,4 +76,24 @@ describe('createConfirmButton', () => {
     button.click(); // confirming doesn't arm it again
     expect(onArm).toHaveBeenCalledTimes(1);
   });
+
+  it('acts on one click when there is nothing to confirm', () => {
+    const button = fakeButton();
+    const onConfirm = vi.fn();
+    let inGame = false;
+    createConfirmButton(button, {
+      label: 'New game',
+      confirmLabel: 'End game?',
+      onConfirm,
+      needsConfirm: () => inGame,
+    });
+    button.click();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    inGame = true;
+    button.click();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(button.textContent).toBe('End game?');
+    button.click();
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
 });

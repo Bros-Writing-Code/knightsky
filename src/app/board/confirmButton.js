@@ -12,10 +12,15 @@ const CONFIRM_MS = 3000;
 
 /**
  * @param {Pick<HTMLElement, 'textContent' | 'addEventListener' | 'classList'>} button
- * @param {{ label: string, confirmLabel: string, onConfirm: () => void, onArm?: () => void }}
- *   options - `onArm` runs on the first click, e.g. to announce the question (#196).
+ * @param {{ label: string, confirmLabel: string, onConfirm: () => void, onArm?: () => void,
+ *   needsConfirm?: () => boolean }} options - `onArm` runs on the first click, e.g. to announce
+ *   the question (#196). When `needsConfirm` returns false (nothing to lose, e.g. no game in
+ *   progress), one click does the action.
  */
-export function createConfirmButton(button, { label, confirmLabel, onConfirm, onArm }) {
+export function createConfirmButton(
+  button,
+  { label, confirmLabel, onConfirm, onArm, needsConfirm = () => true },
+) {
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
 
@@ -29,7 +34,7 @@ export function createConfirmButton(button, { label, confirmLabel, onConfirm, on
   }
 
   button.addEventListener('click', () => {
-    if (timer) {
+    if (timer || !needsConfirm()) {
       reset();
       onConfirm();
       return;

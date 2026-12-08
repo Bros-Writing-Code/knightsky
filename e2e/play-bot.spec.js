@@ -3,7 +3,14 @@
 // it, so it is where players without an account play. It shares board pieces with the demo but
 // has its own wiring in knightsky/play.js and knightsky/botGame.js.
 import { expect, test } from '@playwright/test';
-import { boardPieces, clickSquare, clickSquares, markedSquares, START_PIECES } from './board.js';
+import {
+  boardPieces,
+  clickSquare,
+  clickSquares,
+  dragPiece,
+  markedSquares,
+  START_PIECES,
+} from './board.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -98,6 +105,28 @@ async function queuePremove(page, uci) {
       return { [from]: pieces[from], [to]: pieces[to] };
     })
     .toEqual({ [from]: undefined, [to]: piece });
+}
+
+/**
+ * What the page last said to screen readers: a visually hidden live region (announcer.js).
+ *
+ * @param {Page} page
+ */
+function announcement(page) {
+  return page.locator('p.visually-hidden[aria-live="polite"]');
+}
+
+/**
+ * The coordinates drawn on the board, top to bottom and left to right.
+ *
+ * @param {Page} page
+ * @returns {Promise<{ ranks: string, files: string }>} e.g. { ranks: "87654321", files: "abcdefgh" }
+ */
+async function coordinates(page) {
+  return {
+    ranks: (await page.locator('.board-coordinates .rank').allTextContents()).join(''),
+    files: (await page.locator('.board-coordinates .file').allTextContents()).join(''),
+  };
 }
 
 /**
@@ -300,5 +329,233 @@ test.describe('guest game: premoves', () => {
     await page.waitForTimeout(500);
     expect(await listedMoves(page)).toHaveLength(2);
     expect((await boardPieces(page)).a2).toBe('white pawn');
+  });
+});
+
+test.describe('guest game: moving and clocks', () => {
+  test('a piece shows its moves, a drag plays it, and an illegal drop goes back', async ({
+    page,
+  }) => {
+    // Steps: start a game, pick up the g1 knight, then drag the e2 pawn to e5 (not a legal
+    // move), then drag it to e4.
+    // Expect: the knight's two squares, f3 and h3, are marked; the pawn dropped on e5 goes back
+    // to e2 and nothing is played; the drag to e4 plays the move and the computer replies.
+    await startGame(page);
+
+    await clickSquare(page, 'g1');
+    expect(await markedSquares(page, 'move-dest')).toEqual(['f3', 'h3']);
+
+    await dragPiece(page, 'e2', 'e5');
+    await expect.poll(async () => (await boardPieces(page)).e2).toBe('white pawn');
+    expect(await listedMoves(page)).toEqual([]);
+
+    await dragPiece(page, 'e2', 'e4');
+    await expectMoveCount(page, 2);
+    expect((await listedMoves(page))[0]).toBe('e4');
+  });
+
+  test("my move adds the increment to my clock and starts the computer's", async ({ page }) => {
+    // Steps: start a 3+2 game against Max (it thinks for 2 seconds), and play 1. e4.
+    // Expect: while the computer thinks, my clock shows 3:02 (3 minutes plus the 2-second
+    // increment for my move) and stays there, and the computer's clock counts down below 3:00.
+    await startGame(page, { level: 'max', time: '3+2' });
+
+    await clickSquares(page, 'e2e4');
+
+    await expect(page.locator('#game-status')).toHaveText('Computer is thinking…');
+    await expect(page.locator('#player-status')).toHaveText('3:02');
+    await expect(page.locator('#opponent-status')).toHaveText('2:59', { timeout: 3000 });
+    await expect(page.locator('#player-status')).toHaveText('3:02');
+  });
+
+  test('No clock hides both clocks', async ({ page }) => {
+    // Steps: choose "No clock" as the time control, start, and play 1. e4.
+    // Expect: neither player's card shows a time, before or after the move.
+    await startGame(page, { time: 'none' });
+    await expect(page.locator('#player-status')).toHaveText('');
+    await expect(page.locator('#opponent-status')).toHaveText('');
+
+    await playAndWaitForReply(page, 'e2e4');
+
+    await expect(page.locator('#player-status')).toHaveText('');
+    await expect(page.locator('#opponent-status')).toHaveText('');
+  });
+});
+
+test.describe('guest game: settings', () => {
+  test('Custom Elo shows a slider, names the strength, and is remembered with the time control', async ({
+    page,
+  }) => {
+    // Steps: open the setup panel, choose Custom Elo, move the slider to 2400, pick 5+0, and
+    // start. Then reload the page.
+    // Expect: the slider only appears once Custom Elo is chosen and shows ≈2400; in the game the
+    // computer's card says "Stockfish ≈2400"; after the reload the slider is still at 2400 and
+    // the time control is still 5+0.
+    await page.goto('/play.html?mode=bot');
+    const slider = page.locator('#bot-elo');
+    await expect(slider).toBeHidden();
+
+    await page.locator('#bot-level').selectOption('elo');
+    await expect(slider).toBeVisible();
+    await slider.fill('2400');
+    await expect(page.locator('#bot-elo-value')).toHaveText('2400');
+    await page.locator('#bot-time').selectOption('5+0');
+    await page.getByRole('button', { name: 'Start game' }).click();
+
+    await expect(page.locator('#opponent-detail')).toHaveText('Stockfish ≈2400 · Black');
+
+    await page.reload();
+
+    await expect(page.locator('#game-status')).toHaveText('Choose settings to start.');
+    await expect(slider).toHaveValue('2400');
+    await expect(page.locator('#bot-time')).toHaveValue('5+0');
+  });
+});
+
+test.describe('guest game: board display', () => {
+  test('the coordinates and the board turn together when flipping', async ({ page }) => {
+    // Steps: start a game as White, press F, then press the Flip board button.
+    // Expect: with White at the bottom, ranks read 8 to 1 down the left edge and files a to h
+    // along the bottom. F turns the board so Black is at the bottom, the labels turn with it
+    // (1 to 8, h to a), and screen readers hear "Board flipped, Black at the bottom". The button
+    // turns it back.
+    await startGame(page);
+    await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-white/);
+    expect(await coordinates(page)).toEqual({ ranks: '87654321', files: 'abcdefgh' });
+
+    await page.keyboard.press('f');
+
+    await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-black/);
+    await expect.poll(() => coordinates(page)).toEqual({ ranks: '12345678', files: 'hgfedcba' });
+    await expect(announcement(page)).toHaveText('Board flipped, Black at the bottom');
+
+    await page.getByRole('button', { name: 'Flip board' }).click();
+
+    await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-white/);
+    await expect.poll(() => coordinates(page)).toEqual({ ranks: '87654321', files: 'abcdefgh' });
+  });
+
+  test('holding F flips once, and Alt+F does not flip', async ({ page }) => {
+    // Steps: start a game, hold F down (the key repeats), let go, then press Alt+F.
+    // Expect: holding F turns the board once, not back and forth; Alt+F leaves it alone, so the
+    // shortcut doesn't fire with the browser's or the system's own key combinations.
+    await startGame(page);
+
+    await page.keyboard.down('f');
+    await page.keyboard.down('f'); // a key held down repeats: Playwright marks these as repeats
+    await page.keyboard.down('f');
+    await page.keyboard.up('f');
+
+    await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-black/);
+
+    await page.keyboard.press('Alt+f');
+    await expect(page.locator('.cg-wrap')).toHaveClass(/orientation-black/);
+  });
+
+  test('the opening name appears after the first move', async ({ page }) => {
+    // Steps: start a game against Max and play 1. e4.
+    // Expect: before any move there is no opening line; after 1. e4 the top of the moves card
+    // shows "B00 · King's Pawn Game" (checked while the computer still thinks, so its reply
+    // can't change it).
+    await startGame(page, { level: 'max' });
+    await expect(page.locator('#game-opening')).toBeHidden();
+
+    await clickSquares(page, 'e2e4');
+
+    await expect(page.locator('#game-opening')).toHaveText("B00 · King's Pawn Game");
+  });
+});
+
+test.describe('guest game: game-over panel', () => {
+  test('Copy PGN names me and the computer', async ({ page, context }) => {
+    // Steps: start a game against Easy, resign straight away, and press Copy PGN in the panel.
+    // Expect: the panel opens with focus on Rematch, and the copied PGN has the seven standard
+    // tags with White "You", Black "Computer (Easy)" and the result 0-1, then the result again
+    // (no moves were played).
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await startGame(page);
+    await resign(page);
+    await expect(gameOverPanel(page).getByRole('button', { name: 'Rematch' })).toBeFocused();
+
+    await gameOverPanel(page).getByRole('button', { name: 'Copy PGN' }).click();
+    await expect(gameOverPanel(page).getByRole('button', { name: 'Copied!' })).toBeVisible();
+
+    const pgn = await page.evaluate(() => navigator.clipboard.readText());
+    expect(pgn.replace(/^\[Date ".*"\]$/m, '[Date]')).toBe(
+      [
+        '[Event "Casual game"]',
+        '[Site "KnightSky"]',
+        '[Date]',
+        '[Round "-"]',
+        '[White "You"]',
+        '[Black "Computer (Easy)"]',
+        '[Result "0-1"]',
+        '',
+        '0-1',
+      ].join('\n'),
+    );
+  });
+});
+
+test.describe('guest game: while the computer thinks', () => {
+  // Max thinks for 2 seconds a move, which leaves time to act while it does.
+  test.setTimeout(60_000);
+
+  test('resigning while the computer thinks keeps its reply off the board', async ({ page }) => {
+    // Steps: start a game against Max, play 1. e4, and resign (two clicks) while it thinks.
+    // Expect: the game ends with "Black wins by resignation.", and even after the computer would
+    // have answered, only my move is in the move list and on the board.
+    await startGame(page, { level: 'max' });
+    await clickSquares(page, 'e2e4');
+    await expect(page.locator('#game-status')).toHaveText('Computer is thinking…');
+
+    await resign(page);
+
+    await expect(page.locator('#game-status')).toHaveText('Black wins by resignation.');
+    // Longer than Max's 2-second think, so a reply that wasn't dropped would be here by now.
+    await page.waitForTimeout(3000);
+    expect(await listedMoves(page)).toEqual(['e4']);
+  });
+
+  test('a new game started while the computer thinks starts from the beginning', async ({
+    page,
+  }) => {
+    // Steps: start a game against Max, play 1. e4, press New game twice while it thinks, then
+    // press Start game.
+    // Expect: the new game shows the starting position with no moves, and the old game's reply
+    // never appears in it, even after the computer would have answered.
+    await startGame(page, { level: 'max' });
+    await clickSquares(page, 'e2e4');
+    await expect(page.locator('#game-status')).toHaveText('Computer is thinking…');
+    const newGame = page.getByRole('button', { name: /^(New game|End game\?)$/ });
+
+    await newGame.click();
+    await newGame.click();
+    await page.getByRole('button', { name: 'Start game' }).click();
+
+    await expect(page.locator('#game-status')).toHaveText('Your move');
+    // Longer than Max's 2-second think, so a reply that wasn't dropped would be here by now.
+    await page.waitForTimeout(3000);
+    expect(await listedMoves(page)).toEqual([]);
+    await expect.poll(() => boardPieces(page)).toEqual(START_PIECES);
+  });
+});
+
+test.describe('guest game: screen reader', () => {
+  test('Resign and Hint are read out', async ({ page }) => {
+    // Steps: start a game, press Resign once, then press Hint.
+    // Expect: screen readers hear "Confirm resign? Press again to resign." after the first click,
+    // and then the hint in words, such as "Hint: knight to f3", while the page itself only shows
+    // the arrow.
+    await startGame(page);
+
+    await page.locator('#resign').click();
+    await expect(announcement(page)).toHaveText('Confirm resign? Press again to resign.');
+
+    await page.locator('#hint').click();
+    await expect(announcement(page)).toHaveText(
+      /^Hint: (pawn|knight|bishop|rook|queen|king) to [a-h][1-8]$/,
+      { timeout: BOT_TIMEOUT },
+    );
   });
 });

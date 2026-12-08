@@ -5,13 +5,7 @@ import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { ELO_RANGE, createStockfishBot } from '../../bot/stockfish.js';
 import { loadOpeningBook, openingAfterMoves } from '../../engine/index.js';
 import { opposite } from '../../shared/colors.js';
-import {
-  RESIGN_ARMED,
-  createAnnouncer,
-  flipMessage,
-  hintMessage,
-  refusedMessage,
-} from '../board/announcer.js';
+import { RESIGN_ARMED, createAnnouncer, flipMessage, refusedMessage } from '../board/announcer.js';
 import { createBoard } from '../board/board.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { createGameOverPanel, resultToken } from '../board/gameOver.js';
@@ -26,7 +20,7 @@ import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStreng
 import { COLORS, createClock } from './clock.js';
 import { createGame, loadGame } from './game.js';
 import { describeEnd, statusLine } from './gameEnd.js';
-import { HINT_LEVEL, hintArrow, hintLabel } from './hint.js';
+import { HINT_LEVEL, hintLabel, showHintMove } from './hint.js';
 import { createLowTimeWarner } from './lowTime.js';
 import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
 
@@ -219,10 +213,7 @@ async function showHint() {
     const uci = await bot.getBotMove(game.fen(), HINT_LEVEL);
     if (version === boardVersion && !gameOver && game.turn() === humanColor) {
       hintsUsed += 1;
-      ground.setAutoShapes([hintArrow(uci)]);
-      // Only for screen readers: sighted players get the arrow, like lichess and chess.com.
-      const move = parseUci(uci);
-      announcer.say(hintMessage(ground.state.pieces.get(move.from)?.role ?? 'piece', move));
+      showHintMove(ground, announcer, uci);
     } // otherwise a move, undo or new game happened while it was thinking
   } catch (error) {
     console.error(error);
@@ -266,9 +257,30 @@ function formatTime(ms) {
 }
 
 function renderClocks() {
+  if (mode === 'online') {
+    renderOnlineClocks();
+    return;
+  }
   for (const color of COLORS) {
-    // Online games are untimed until the AT clock lands (#64, #65).
-    clockElements[color].textContent = mode === 'online' ? '' : formatTime(clock.remaining(color));
+    clockElements[color].textContent = formatTime(clock.remaining(color));
+  }
+}
+
+/** Who had run out of time at the last render of an online game, to update the status once. */
+let onlineFlagged = /** @type {ColorName | null} */ (null);
+
+/** #65: an online game's clocks come from the two records (ADR 0016); untimed games hide them. */
+function renderOnlineClocks() {
+  const times = online?.clock(onlineGameId) ?? null;
+  for (const color of COLORS) {
+    clockElements[color].hidden = !times;
+    clockElements[color].textContent = times ? formatTime(times[color]) : '';
+  }
+  const flagged = times?.flagged ?? null;
+  if (flagged !== onlineFlagged) {
+    onlineFlagged = flagged;
+    renderStatus();
+    syncBoard(); // nobody can move once a clock has run out
   }
 }
 
@@ -516,7 +528,8 @@ function flipBoard() {
 function whoCanMove() {
   if (mode === 'online') {
     const view = online?.get(onlineGameId);
-    return view?.phase === 'myTurn' ? view.myColor : undefined;
+    const outOfTime = Boolean(online?.clock(onlineGameId)?.flagged);
+    return view?.phase === 'myTurn' && !outOfTime ? view.myColor : undefined;
   }
   // Against the bot I can always move my pieces: on the bot's turn Chessground takes it as a
   // premove (#139) and plays it once the bot has replied.
@@ -652,6 +665,10 @@ function onlineStatusText(view) {
     return `${RESULT_TEXTS[view.outcome.result]} by ${how}.`;
   }
   const notes = [];
+  const flagged = online?.clock(view.gameId)?.flagged;
+  if (flagged) {
+    notes.push(`${flagged === view.myColor ? 'You' : name} ran out of time.`);
+  }
   if (view.rejection) {
     const { reason, message } = view.rejection;
     const quote = message ? ` "${message}"` : '';

@@ -9,13 +9,24 @@ const PHASES = {
 };
 const RESULTS = { win: 'You won', loss: 'You lost', draw: 'Draw' };
 
-/** Convert a store snapshot into the existing game adapter and a user-facing status. */
-export function onlineGameView(view) {
+/**
+ * Convert a store snapshot into the existing game adapter and a user-facing status.
+ *
+ * @param {import('../online/onlineGames.js').OnlineGame} view
+ * @param {import('../../atproto/clock.js').ClockState | null} [clock] from the store's clock();
+ *   once a side has run out of time nobody can move (#65). Ending the game on time is #178.
+ */
+export function onlineGameView(view, clock = null) {
   const game = loadGame(view.pgn);
   const messages = [];
+  const flagged = view.outcome ? null : (clock?.flagged ?? null);
   if (view.outcome) {
     const reason = view.outcome.termination.replace(/([A-Z])/g, ' $1').toLowerCase();
     messages.push(`${RESULTS[view.outcome.result] ?? 'Game ended'}: ${reason}.`);
+  } else if (flagged) {
+    messages.push(
+      flagged === view.myColor ? 'You ran out of time.' : 'Your opponent ran out of time.',
+    );
   } else {
     messages.push(PHASES[view.phase] ?? 'Waiting for game status.');
   }
@@ -41,6 +52,29 @@ export function onlineGameView(view) {
   return {
     game,
     status: messages.join(' '),
-    movableColor: view.phase === 'myTurn' ? view.myColor : undefined,
+    movableColor: view.phase === 'myTurn' && !flagged ? view.myColor : undefined,
+    flagged,
   };
+}
+
+/**
+ * A clock's time as m:ss, rounded up to the next second (#65).
+ *
+ * @param {number} ms
+ */
+export function clockText(ms) {
+  const seconds = Math.ceil(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The game header's format line, e.g. "Online · 3+2" (minutes + seconds added per move).
+ *
+ * @param {{ initialMs: number, incrementMs: number } | null} timeControl
+ */
+export function timeControlText(timeControl) {
+  if (!timeControl) {
+    return 'Correspondence · no time limit';
+  }
+  return `Online · ${timeControl.initialMs / 60000}+${timeControl.incrementMs / 1000}`;
 }

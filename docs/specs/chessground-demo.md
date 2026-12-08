@@ -26,7 +26,7 @@ It exists so #13 can compare chessground with our own board rendering, so it sta
 | Play White or Play Black against the bot | |
 | Start New Game and Resign buttons | |
 | Back to sign in link (sign in itself is on the root page) | |
-| Online games of the signed-in player (see [Online games](#online-games)) | Online clocks and draw buttons (#64, #116) |
+| Online games of the signed-in player (see [Online games](#online-games)) | Draw buttons (#116), ending an online game on time (#178) |
 
 ## What the page looks like
 
@@ -217,7 +217,7 @@ The app's root page offers sign in or guest play. It calls `initAuth()` on load 
 
 When a session is restored, `main.js` loads `src/app/online/onlineGames.js` (with the Jetstream listener) and lists the player's ongoing games under **Your online games**. Each item shows the opponent's handle and `waiting for them to accept`, `your move`, `their move`, `sending your move` or `game over`. A game with an opponent move the player has not opened is marked `(new move)`.
 
-Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game is disabled for online games. Resign ends the game as a loss for you; it is available on your turn or theirs. The clocks are blank, as online games are untimed for now.
+Choosing a game puts it on the board with the player's side at the bottom. The board only takes a move on the player's turn, after the invitation is accepted. A move shows at once and is written to the player's game record; if the write fails it is taken back and the status line says why. Choosing a mode button, Start New Game or a colour leaves the online game for a local one. Start New Game is disabled for online games. Resign ends the game as a loss for you; it is available on your turn or theirs. In a timed game the clocks show the time from both game records and tick on the side to move; untimed games hide them. When a side runs out of time the board takes no more moves and the status line says so; the game is ended on time in #178.
 
 Every opponent update goes through `respondToOpponent()`. A bad update gets a reject record and the board keeps the agreed position. A record still one move behind the player's, as when the opponent hasn't answered yet, is not rejected. When the opponent rejects the player's move, the board goes back so the player can move again. Moves in other games are announced in the `role="status"` line below the list. If the session is deleted (signing out on the Profile page in another tab), the demo stops the watcher and returns to a local game.
 
@@ -229,6 +229,7 @@ Every opponent update goes through `respondToOpponent()`. A bad update gets a re
 | Player rejected the opponent's update | `... You rejected @bob's last update: the move history does not match.` |
 | Write failed | `Your move was not sent: <reason>. Your move.` |
 | Draw offered | `... @bob offers a draw; moving declines it.` |
+| A clock ran out | `You ran out of time. ...` / `@bob ran out of time. ...` |
 | Ended | `You win by resignation.`, `Draw by agreement.`, `You lose by checkmate.` |
 
 ## Status line

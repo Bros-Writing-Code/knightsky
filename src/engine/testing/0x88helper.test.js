@@ -10,6 +10,7 @@ import {
   fromSquare,
   toSquare,
   isSquareName,
+  isValidSquare,
   SQUARES,
   emptyBoard,
   cloneBoard,
@@ -60,6 +61,25 @@ describe('index conversions', () => {
     expect(() => sqName(8)).toThrow(); // padding
     expect(() => sqName(-1)).toThrow();
     expect(() => toSquare(200)).toThrow();
+  });
+});
+
+describe('isValidSquare', () => {
+  it('accepts whole-number rows and columns from 0 to 7', () => {
+    expect(isValidSquare({ row: 0, col: 0 })).toBe(true);
+    expect(isValidSquare({ row: 7, col: 7 })).toBe(true);
+  });
+
+  it.each([
+    ['a missing square', undefined],
+    ['null', null],
+    ['a row past rank 1', { row: 8, col: 0 }],
+    ['a negative column', { row: 0, col: -1 }],
+    ['a fractional row', { row: 1.5, col: 0 }],
+    ['a string column', { row: 0, col: '4' }],
+    ['missing coordinates', {}],
+  ])('rejects %s', (_, square) => {
+    expect(isValidSquare(square)).toBe(false);
   });
 });
 

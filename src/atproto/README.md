@@ -39,7 +39,7 @@ Write errors are CodedErrors: `NetworkError`, `RateLimited`, `HttpError`, `Inval
 
 Invitation links (`/?game=...`) now open the invitation page (#115), which shows the inviter's name and handle, game terms, and sign-in or acceptance controls.
 
-To test the page, follow steps 1–3 below, then open the generated link in the recipient's window. Sign in if needed and click **Accept and play** instead of running the console acceptance in step 4. Confirm that acceptance succeeds and that reopening and accepting again reuses the existing record.
+To test the page, follow steps 1–3 below, then open the generated link in the recipient's window. Sign in if needed and click **Accept and play** instead of running the console acceptance in step 4. Confirm that acceptance succeeds and opens the game on the Play page, and that reopening and accepting again reuses the existing record.
 
 The numbered steps below test the record API directly using the browser console and two Bluesky accounts. They write real public records and delete them at the end.
 
@@ -323,7 +323,7 @@ When a change is `opponentUpdated`, pass `game.myRecord` and `game.opponentRecor
 
 A game only counts when both players' records agree on it: each names the other, the colors differ, the termination matches and the results are opposite. Ratings start at 1200 and replay confirmed games oldest first (K = 32). Only games between two players on the list count, so a second account that isn't my mutual can't be used to farm Elo. It's a "friend Elo", not a global rating. Each repo read is capped at 200 records. Only mutuals with at least one Knightsky game record are listed (I always am), so the board doesn't show every Bluesky mutual.
 
-The home page shows it with `mountLeaderboard(did)` in [leaderboard.js](../app/knightsky/leaderboard.js) (#74): one row per player with rank, name, Elo (with a "?" while provisional) and W-L-D, my own row highlighted. It shows a message instead of the table when none of my mutuals have played or loading fails, and a note when some friends' repos couldn't be read.
+The Profile page shows it with `mountLeaderboard(did)` in [leaderboard.js](../app/knightsky/leaderboard.js) (#74): one row per player with rank, name, Elo (with a "?" while provisional) and W-L-D, my own row highlighted. It shows a message instead of the table when none of my mutuals have played or loading fails, and a note when some friends' repos couldn't be read.
 
 ## Game Watcher Tests
 

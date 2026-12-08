@@ -113,7 +113,9 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
       clock beeps once under 0:10, never the computer's.
 - [ ] Custom Elo: the slider shows only for Custom Elo, and at 2400 the computer's card shows
       `Stockfish ≈2400`. After a reload the time control and Elo are remembered.
-- [ ] Flip: F or Flip board turns the board and keeps the selection; holding F flips once.
+- [ ] Flip: F or Flip board turns the board so the other colour is at the bottom, and the
+      coordinates flip with it (rank numbers in the left column, file letters in the bottom row);
+      holding F flips once.
 - [ ] Resign: one click shows a red `Confirm resign?`; a second click within 3 seconds resigns and
       the game-over panel says who won `by resignation`.
 - [ ] Game over: the panel opens with focus on Rematch, Tab stays on its three buttons, and Escape

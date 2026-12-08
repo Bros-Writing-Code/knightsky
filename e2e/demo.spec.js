@@ -89,6 +89,12 @@ async function expectFrozen(page) {
   expect(await boardPieces(page)).toEqual(pieces);
 }
 
+test.beforeEach(async ({ context }) => {
+  // Refuse anything outside the dev server, so a test can't pass or fail on a real server.
+  // Routes added later in a test are checked first, so a test can still answer one itself.
+  await context.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, (route) => route.abort());
+});
+
 test.beforeEach(async ({ page }) => {
   // Vite serves src/app, so / is the sign-in page; the demo has its own folder.
   await page.goto('/chessground-demo/');

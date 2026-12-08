@@ -1,3 +1,5 @@
+@import './siteHeader.css';
+
 /* Profile screen. Colours come from design/claude-design-artifacts/Home.dc.html. */
 :root {
   --bg: #0f0b1a;
@@ -19,8 +21,6 @@
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --display: 'Space Grotesk', system-ui, sans-serif;
   color-scheme: dark;
-  /* Keep the header aligned with My games even when only one page scrolls. */
-  scrollbar-gutter: stable;
 }
 
 * {
@@ -52,60 +52,6 @@ a {
   font-size: 13px;
 }
 
-/* Header */
-.site-header {
-  border-bottom: 1px solid var(--line);
-}
-
-.site-header nav {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 14px 32px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 24px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text);
-  text-decoration: none;
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 20px;
-}
-
-.brand svg {
-  color: var(--accent);
-}
-
-.nav-links {
-  display: flex;
-  gap: 4px;
-}
-
-.nav-links a {
-  padding: 10px 14px;
-  border-radius: 8px;
-  color: var(--text-soft);
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.nav-links a[aria-current='page'] {
-  background: var(--panel-raised);
-  color: var(--text);
-}
-
-.profile {
-  margin-left: auto;
-  width: 40px;
-  height: 40px;
-}
-
 .preview-note {
   max-width: 1280px;
   margin: 16px auto 0;
@@ -128,9 +74,6 @@ main {
   font-weight: 700;
   text-decoration: none;
   flex-shrink: 0;
-}
-.profile {
-  border: 1px solid var(--accent);
 }
 .profile-card,
 .stat,
@@ -362,13 +305,6 @@ main .preview-note {
 @media (max-width: 480px) {
   main {
     padding: 16px;
-  }
-  .site-header nav {
-    padding: 12px 16px;
-    gap: 8px;
-  }
-  .nav-links a {
-    padding: 8px;
   }
   .profile-content {
     padding: 0 16px 20px;

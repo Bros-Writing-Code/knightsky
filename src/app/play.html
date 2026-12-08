@@ -7,9 +7,9 @@
   </head>
   <body>
     <header class="site-header">
-      <nav class="navigation" aria-label="Main navigation">
-        <a class="brand" href="./knightsky/my-games.html">
-          <svg
+      <nav aria-label="Main">
+        <a class="brand" href="./knightsky/my-games.html"
+          ><svg
             width="26"
             height="26"
             viewBox="0 0 24 24"
@@ -20,14 +20,22 @@
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M7 21h10M8 18h8l-1-5 2-2-3-6-4 1-3 4 3 1-2 7z" />
-            <circle cx="18.5" cy="4" r="1" />
-          </svg>
-          Knightsky
-        </a>
-        <a class="nav-active" href="./play.html" aria-current="page">Play</a>
-        <a href="./knightsky/my-games.html">My games</a>
-        <a href="./knightsky/profile.html">Profile</a>
+            <path d="M7 21h10" />
+            <path d="M8 18h8l-1-5 2-2-3-6-4 1-3 4 3 1-2 7z" />
+            <circle cx="18.5" cy="4" r="1" /></svg
+          ><span>Knightsky</span></a
+        >
+        <div class="nav-links">
+          <a href="./play.html" aria-current="page">Play</a>
+          <a href="./knightsky/my-games.html">My games</a>
+        </div>
+        <a
+          class="nav-avatar"
+          href="./knightsky/profile.html"
+          aria-label="Your profile"
+          id="nav-avatar"
+          >?</a
+        >
       </nav>
     </header>
     <main class="play-layout">

@@ -49,6 +49,24 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - if: ${{ failure() }} # the report and traces show what the browser saw
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
   typecheck:
     runs-on: ubuntu-latest
     steps:
@@ -138,7 +156,7 @@ jobs:
           path: dist
 
   deploy:
-    needs: [lint, format, test, build, typecheck] # deploy only if all blocking checks passed
+    needs: [lint, format, test, e2e, build, typecheck] # deploy only if all blocking checks passed
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

@@ -12,6 +12,7 @@
     "bench:compare": "node benchmarks/engine/scripts/compare.js",
     "bench:charts": "node benchmarks/engine/scripts/charts.js",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
@@ -37,6 +38,7 @@
   "homepage": "https://github.com/Bros-Writing-Code/chess-using-at-protocol#readme",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.1",
     "@types/node": "24.19.2",
     "@vitest/eslint-plugin": "^1.6.28",
     "chess.js": "1.4.0",

@@ -12,7 +12,7 @@
     "strictNullChecks": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.js", "*.config.js"],
+  "include": ["src/**/*.js", "e2e/**/*.js", "*.config.js"],
   "exclude": [
     "node_modules",
     "dist",

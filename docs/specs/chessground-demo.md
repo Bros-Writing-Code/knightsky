@@ -249,7 +249,7 @@ Every opponent update goes through `respondToOpponent()`. A bad update gets a re
 
 ## Testing
 
-The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
+The testing decisions are in [ADR 0004](../adr/0004-chessground-demo-testing.md) and [ADR 0011](../adr/0011-playwright-e2e-tests.md).
 
 **Unit tests** (`npm test`)
 
@@ -290,10 +290,7 @@ The reasoning is in [ADR 0004](../adr/0004-chessground-demo-testing.md).
 - [ ] Threefold repetition, `1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8`: the status says `Draw by threefold repetition.`
 - [ ] Timeout: pick 1+0, play one move for White, and wait. The status says `White wins on time.`
 - [ ] Background tab: play one move, switch tabs for 30 seconds, and come back. About 30 seconds should be gone.
-- [ ] New Game resets the board, clocks, and status line, even after a game has ended.
-- [ ] Resign in Player vs Player: after `1. e4`, Resign says `White wins by resignation.` The board and clocks freeze.
-- [ ] Bot Easy, Play White: after each of your moves, the bot answers and its clock runs while it thinks.
-- [ ] Bot Easy, Play Black: the board turns with Black at the bottom and the bot plays White's first move. You can't move White's pieces.
+- [ ] Bot Max, Play White: the bot's clock runs while it thinks.
 - [ ] Bot Max: start a game, then press Start New Game while the bot is thinking. The new board stays at the starting position.
 - [ ] Resign against the bot while it's thinking: the bot's side wins and the bot's answer doesn't appear on the board.
 - [ ] Screen reader (VoiceOver, #196): after `1. e4 e5 2. Qh5 Nc6 3. Qxf7+`, picking up the a7 pawn reads `Can't move: your king is in check`. After `1. e4 e5 2. d3 Bb4+ 3. Nc3 Nf6`, picking up the c3 knight reads `Can't move: that piece is pinned`.

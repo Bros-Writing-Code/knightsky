@@ -1,6 +1,6 @@
 # ADR 0004: Unit test the chessground demo's logic and check the board by hand
 
-- **Status:** Proposed
+- **Status:** Superseded in part by [ADR 0011](0011-playwright-e2e-tests.md): the board is now tested in a browser
 - **Date:** 2026-11-09
 - **Deciders:** UI team
 - **Related:** Issue #12, [Chessground demo spec](../specs/chessground-demo.md)

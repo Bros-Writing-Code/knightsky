@@ -482,6 +482,86 @@ describe('online Play screen', () => {
     });
   });
 
+  describe('Resign in online games (#117)', () => {
+    const resignButton = () => elements.get('resign');
+    const fakeConfirm = () => ({ reset: vi.fn() });
+
+    it('is enabled only while the game can be resigned', async () => {
+      const page = await mounted();
+      views.set('game-a', view({ canResign: true }));
+      page.select('game-a');
+      expect(resignButton().disabled).toBe(false);
+      views.set(
+        'game-a',
+        view({
+          canResign: false,
+          phase: 'ended',
+          outcome: { result: 'loss', termination: 'resignation' },
+        }),
+      );
+      options.onChange('game-a', 'updated');
+      expect(resignButton().disabled).toBe(true);
+    });
+
+    it('resigns the selected game with the store, and waits while it is saved', async () => {
+      let finish = () => {};
+      store.resign = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+      const premoves = {
+        fen: (f) => f,
+        drawArrows: vi.fn(),
+        clear: vi.fn(),
+        next: vi.fn(() => null),
+        size: 0,
+      };
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ canResign: true, phase: 'theirTurn' }));
+      page.select('game-a');
+      premoves.clear.mockClear();
+      const pending = page.resign();
+      expect(store.resign).toHaveBeenCalledWith('game-a');
+      expect(premoves.clear).toHaveBeenCalled(); // queued premoves go with the game
+      expect(resignButton().disabled).toBe(true);
+      void page.resign(); // a second click while saving does nothing
+      expect(store.resign).toHaveBeenCalledTimes(1);
+      views.set(
+        'game-a',
+        view({
+          canResign: false,
+          phase: 'ended',
+          outcome: { result: 'loss', termination: 'resignation' },
+        }),
+      );
+      finish({ ok: true });
+      await pending;
+      expect(resignButton().disabled).toBe(true);
+    });
+
+    it('says why when the resignation could not be saved', async () => {
+      store.resign = vi.fn(async () => ({ ok: false, error: 'Network down' }));
+      const page = await mounted();
+      views.set('game-a', view({ canResign: true }));
+      page.select('game-a');
+      await page.resign();
+      expect(elements.get('game-status').textContent).toBe('Could not resign: Network down.');
+      expect(resignButton().disabled).toBe(false);
+    });
+
+    it('cancels a half-armed Resign when I switch games or make my own move', async () => {
+      const resignConfirm = fakeConfirm();
+      store.move.mockResolvedValue({ ok: true });
+      const page = await mounted({ resignConfirm });
+      views.set('game-a', view({ canResign: true }));
+      views.set('game-b', view({ gameId: 'game-b', canResign: true }));
+      page.select('game-a');
+      resignConfirm.reset.mockClear();
+      page.select('game-b');
+      expect(resignConfirm.reset).toHaveBeenCalled();
+      resignConfirm.reset.mockClear();
+      await page.move('e7', 'e5');
+      expect(resignConfirm.reset).toHaveBeenCalled();
+    });
+  });
+
   describe('copy an open invite link again (#224)', () => {
     const inviteId = 'at://did:plc:alice/app.knightsky.game/3kinvite';
     const items = () => elements.get('online-games-list').children;

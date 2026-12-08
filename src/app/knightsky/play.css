@@ -313,6 +313,11 @@ button {
   border-color: var(--play-accent);
   color: var(--play-text);
 }
+.actions .resign.confirming {
+  background: #c62828;
+  border-color: #c62828;
+  color: #fff;
+}
 .actions button:disabled {
   opacity: 0.45;
   cursor: not-allowed;

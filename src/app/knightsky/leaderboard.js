@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * leaderboard.js — the friend leaderboard on the home page (#74). It loads the ranking from
- * getFriendLeaderboard() (#70) and fills the table in home.html. Ratings are friend Elo from
+ * leaderboard.js — the friend leaderboard on the Profile page (#74). It loads the ranking from
+ * getFriendLeaderboard() (#70) and fills the table in profile.html. Ratings are friend Elo from
  * games confirmed by both players' records; see docs/adr/0015-friend-leaderboard.md.
  */
 import './leaderboard.css';
@@ -42,7 +42,7 @@ function playerName({ displayName, handle, did }) {
 }
 
 /**
- * Loads the signed-in player's friend leaderboard and shows it on the home page. Never throws:
+ * Loads the signed-in player's friend leaderboard and shows it on the Profile page. Never throws:
  * a failure is shown in the leaderboard's status line instead.
  *
  * @param {string} did the signed-in player

@@ -108,8 +108,7 @@ small {
   margin-top: 8px;
   line-height: 1.5;
 }
-#error,
-#signout-error {
+#error {
   color: #ffc4cf;
   margin: 8px 0;
 }

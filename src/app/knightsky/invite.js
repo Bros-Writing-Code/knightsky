@@ -186,6 +186,15 @@ async function restoreSession(context) {
   }
 }
 
+/**
+ * The Play page opened on one game. Play selects a game by its invitation URI, which is also the
+ * game ID.
+ * @param {string} uri
+ */
+function playUrl(uri) {
+  return `./play.html?game=${encodeURIComponent(uri)}`;
+}
+
 /** @param {InviteContext} context */
 function renderAuth(context) {
   if (context.left) {
@@ -228,8 +237,7 @@ function renderAuth(context) {
   const play = element('invite-play');
   play.hidden = !context.acceptance || context.acceptance.value.status === 'ended';
   if (context.uri) {
-    // Play selects the game by its invitation URI, which is also the game ID.
-    play.setAttribute('href', `./play.html?game=${encodeURIComponent(context.uri)}`);
+    play.setAttribute('href', playUrl(context.uri));
   }
   decline.setAttribute(
     'aria-disabled',
@@ -266,7 +274,11 @@ function canAccept(context) {
   );
 }
 
-/** @param {InviteContext} context */
+/**
+ * Saves the acceptance, then opens the game on the Play page. A finished game stays here, where the
+ * status line says it is over.
+ * @param {InviteContext} context
+ */
 async function acceptInvitation(context) {
   const { session, invitation } = context;
   if (!session || !invitation || !canAccept(context)) {
@@ -281,6 +293,10 @@ async function acceptInvitation(context) {
       // Keep our saved record separate from context.uri, the shared invitation/game ID.
       context.acceptance = acceptance;
       clearPendingInvite();
+      if (acceptance.value.status !== 'ended') {
+        // replace, so Back from the game skips the answered invitation.
+        window.location.replace(playUrl(invitation.uri));
+      }
     }
   } catch (error) {
     if (!context.left && context.session?.sub === session.sub) {

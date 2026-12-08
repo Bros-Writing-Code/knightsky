@@ -1,7 +1,7 @@
 // @ts-check
 // Connects the challenge modal to the player's account: restores the session, starts the online
 // games store (as the Play page does), and looks players up on Bluesky.
-import { getProfile, initAuth } from '../../atproto/auth.js';
+import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
 import { recentOpponentDids } from './challengeModel.js';
 
 /** @typedef {import('./challengeModal.js').ChallengeServices} ChallengeServices */
@@ -25,13 +25,28 @@ async function lookUp(actor) {
  * can't be restored), the modal shows a sign-in link instead of the form.
  *
  * @param {string} loginHref where the sign-in link goes
+ * @param {{ onSignedOut?: () => void }} [options] `onSignedOut` runs when nobody is signed in, or
+ *   when this session is deleted later. It does not run when restoring the session fails.
  * @returns {Promise<ChallengeServices>}
  */
-export async function connectChallenges(loginHref) {
-  const session = await initAuth().catch((error) => {
-    console.error('Could not restore the session', error);
-    return undefined;
+export async function connectChallenges(loginHref, { onSignedOut } = {}) {
+  /** @type {Awaited<ReturnType<typeof initAuth>>} */
+  let session;
+  // initAuth can delete a session itself and then throw. No session is set yet at that point, so
+  // it counts as a failed restore, not a sign-out.
+  onSessionDeleted((sub) => {
+    if (session?.sub === sub) {
+      onSignedOut?.();
+    }
   });
+  try {
+    session = await initAuth();
+    if (!session) {
+      onSignedOut?.();
+    }
+  } catch (error) {
+    console.error('Could not restore the session', error);
+  }
   if (!session) {
     return {
       signedIn: false,
@@ -41,13 +56,14 @@ export async function connectChallenges(loginHref) {
       sendInvite: async () => ({ ok: false, error: 'Sign in to send a challenge.' }),
     };
   }
+  const myDid = session.sub;
   // Loaded on sign-in only, so the Jetstream and lexicon code stays out of the first load.
   const [{ createOnlineGames }, { createRecordWriter }] = await Promise.all([
     import('../online/onlineGames.js'),
     import('../../atproto/records.js'),
   ]);
   const online = createOnlineGames({
-    myDid: session.sub,
+    myDid,
     writer: createRecordWriter(session),
     onChange: () => {}, // My games still shows sample games; the list is not wired up yet.
     onError: (gameId, error) => console.warn('Online games:', gameId, error),
@@ -56,7 +72,7 @@ export async function connectChallenges(loginHref) {
     signedIn: true,
     loginHref,
     async recentOpponents() {
-      const players = await Promise.all(recentOpponentDids(online.list(), session.sub).map(lookUp));
+      const players = await Promise.all(recentOpponentDids(online.list(), myDid).map(lookUp));
       return players.filter((player) => player !== null);
     },
     findPlayer: lookUp,

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inviteLink } from '../../../atproto/records.js';
 import { mountOnlinePage } from '../onlinePage.js';
 
 const mocks = vi.hoisted(() => ({
@@ -12,7 +13,11 @@ vi.mock('../../../atproto/auth.js', () => ({
   getProfile: mocks.profile,
   onSessionDeleted: mocks.deleted,
 }));
-vi.mock('../../../atproto/records.js', () => ({ createRecordWriter: vi.fn(() => ({})) }));
+vi.mock('../../../atproto/records.js', async (importOriginal) => ({
+  // The real inviteLink (#224), so the copied link is the one the invite dialog shows.
+  inviteLink: (await importOriginal()).inviteLink,
+  createRecordWriter: vi.fn(() => ({})),
+}));
 vi.mock('../../online/onlineGames.js', () => ({ createOnlineGames: mocks.create }));
 
 class Element extends EventTarget {
@@ -482,6 +487,140 @@ describe('online Play screen', () => {
       page.select('game-a');
       expect(ground.set).toHaveBeenLastCalledWith(
         expect.objectContaining({ movable: expect.objectContaining({ color: undefined }) }),
+      );
+    });
+  });
+
+  describe('Resign in online games (#117)', () => {
+    const resignButton = () => elements.get('resign');
+    const fakeConfirm = () => ({ reset: vi.fn() });
+
+    it('is enabled only while the game can be resigned', async () => {
+      const page = await mounted();
+      views.set('game-a', view({ canResign: true }));
+      page.select('game-a');
+      expect(resignButton().disabled).toBe(false);
+      views.set(
+        'game-a',
+        view({
+          canResign: false,
+          phase: 'ended',
+          outcome: { result: 'loss', termination: 'resignation' },
+        }),
+      );
+      options.onChange('game-a', 'updated');
+      expect(resignButton().disabled).toBe(true);
+    });
+
+    it('resigns the selected game with the store, and waits while it is saved', async () => {
+      let finish = () => {};
+      store.resign = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+      const premoves = {
+        fen: (f) => f,
+        drawArrows: vi.fn(),
+        clear: vi.fn(),
+        next: vi.fn(() => null),
+        size: 0,
+      };
+      const page = await mounted({ premoves });
+      views.set('game-a', view({ canResign: true, phase: 'theirTurn' }));
+      page.select('game-a');
+      premoves.clear.mockClear();
+      const pending = page.resign();
+      expect(store.resign).toHaveBeenCalledWith('game-a');
+      expect(premoves.clear).toHaveBeenCalled(); // queued premoves go with the game
+      expect(resignButton().disabled).toBe(true);
+      void page.resign(); // a second click while saving does nothing
+      expect(store.resign).toHaveBeenCalledTimes(1);
+      views.set(
+        'game-a',
+        view({
+          canResign: false,
+          phase: 'ended',
+          outcome: { result: 'loss', termination: 'resignation' },
+        }),
+      );
+      finish({ ok: true });
+      await pending;
+      expect(resignButton().disabled).toBe(true);
+    });
+
+    it('says why when the resignation could not be saved', async () => {
+      store.resign = vi.fn(async () => ({ ok: false, error: 'Network down' }));
+      const page = await mounted();
+      views.set('game-a', view({ canResign: true }));
+      page.select('game-a');
+      await page.resign();
+      expect(elements.get('game-status').textContent).toBe('Could not resign: Network down.');
+      expect(resignButton().disabled).toBe(false);
+    });
+
+    it('cancels a half-armed Resign when I switch games or make my own move', async () => {
+      const resignConfirm = fakeConfirm();
+      store.move.mockResolvedValue({ ok: true });
+      const page = await mounted({ resignConfirm });
+      views.set('game-a', view({ canResign: true }));
+      views.set('game-b', view({ gameId: 'game-b', canResign: true }));
+      page.select('game-a');
+      resignConfirm.reset.mockClear();
+      page.select('game-b');
+      expect(resignConfirm.reset).toHaveBeenCalled();
+      resignConfirm.reset.mockClear();
+      await page.move('e7', 'e5');
+      expect(resignConfirm.reset).toHaveBeenCalled();
+    });
+  });
+
+  describe('copy an open invite link again (#224)', () => {
+    const inviteId = 'at://did:plc:alice/app.knightsky.game/3kinvite';
+    const items = () => elements.get('online-games-list').children;
+    const copyButton = (item) => item.children.find((child) => child.dataset.copyId);
+
+    it('lets me copy the link of an invite that is not accepted yet', async () => {
+      const writeText = vi.fn(async () => {});
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      await mounted();
+      views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '' }));
+      options.onChange(inviteId, 'updated');
+      const [item] = items();
+      expect(item.children[0].textContent).toContain('Invite not accepted yet');
+      const copy = copyButton(item);
+      expect(copy.textContent).toBe('Copy invite link');
+      copy.dispatchEvent(new Event('click'));
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(inviteLink(inviteId)));
+      expect(elements.get('online-message').textContent).toBe('Invite link copied.');
+      expect(copyButton(items()[0]).textContent).toBe('Copied');
+    });
+
+    it('shows no copy button once the game has started or ended', async () => {
+      await mounted();
+      views.set('game-a', view({ phase: 'myTurn' }));
+      views.set(
+        'game-b',
+        view({
+          gameId: 'game-b',
+          phase: 'ended',
+          outcome: { result: 'win', termination: 'resignation' },
+        }),
+      );
+      options.onChange('game-a', 'updated');
+      for (const item of items()) {
+        expect(copyButton(item)).toBeUndefined();
+      }
+    });
+
+    it('shows the link to copy by hand when the clipboard cannot be used', async () => {
+      vi.stubGlobal('navigator', {
+        clipboard: { writeText: vi.fn(async () => Promise.reject(new Error('denied'))) },
+      });
+      await mounted();
+      views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '' }));
+      options.onChange(inviteId, 'updated');
+      copyButton(items()[0]).dispatchEvent(new Event('click'));
+      await vi.waitFor(() =>
+        expect(elements.get('online-message').textContent).toBe(
+          `Copy this invite link: ${inviteLink(inviteId)}`,
+        ),
       );
     });
   });

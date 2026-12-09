@@ -1,6 +1,6 @@
 # ADR 0008: Multi Game Opponent Listener
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-25
 - **Deciders:** Atproto Team
 - **Related:** [Multi-Game Listener Spec](../specs/multi-game-listener.md)

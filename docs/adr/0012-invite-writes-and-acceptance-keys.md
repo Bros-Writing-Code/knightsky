@@ -1,6 +1,6 @@
 # ADR 0012: Write invites with granular scopes and give each invitation one acceptance key
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 - **Deciders:** ATProto team
 - **Related:** #63, #114, ADR 0007, ADR 0008, [src/atproto/README.md](../../src/atproto/README.md)

@@ -20,7 +20,7 @@ const HEADLINES = { win: 'You won', loss: 'You lost', draw: 'Draw' };
 class OnlinePage {
   constructor({
     ground,
-    dialog,
+    promotionPicker,
     premoves,
     resignConfirm,
     announcer,
@@ -30,7 +30,7 @@ class OnlinePage {
   }) {
     this.ground = ground;
     this.headerAvatar = headerAvatar;
-    this.dialog = dialog;
+    this.promotionPicker = promotionPicker;
     /** The page's move sounds (#149, #179), for my moves and the opponent's. */
     this.sounds = sounds;
     /** The shared game-over panel (#150, #179), shown when the shown game ends. */
@@ -282,8 +282,8 @@ class OnlinePage {
 
   renderGame(view) {
     const key = JSON.stringify([view.gameId, view.pgn, view.phase]);
-    if (key !== this.positionKey && this.dialog.open) {
-      this.dialog.close();
+    if (key !== this.positionKey) {
+      this.promotionPicker.close();
     }
     this.positionKey = key;
     try {
@@ -530,9 +530,7 @@ class OnlinePage {
     url.searchParams.set('game', id);
     history.replaceState(history.state, '', url);
     this.positionKey = '';
-    if (this.dialog.open) {
-      this.dialog.close();
-    }
+    this.promotionPicker.close();
     this.ground.cancelMove();
     this.premoves?.clear(); // premoves belong to the game they were made in
     this.scheduled = null;
@@ -609,13 +607,13 @@ class OnlinePage {
     this.resignConfirm.reset(); // my own move cancels a half-armed Resign
     let promotion = premovePromotion;
     if (!promotion && this.currentGame.isPromotion(from, to)) {
-      this.dialog.returnValue = '';
-      promotion = await new Promise((resolve) => {
-        this.dialog.addEventListener('close', () => resolve(this.dialog.returnValue), {
-          once: true,
-        });
-        this.dialog.showModal();
-      });
+      // The board's own picker, as against the computer (#260).
+      promotion =
+        (await this.promotionPicker.ask({
+          square: to,
+          color: view.myColor,
+          orientation: this.ground.state?.orientation ?? view.myColor,
+        })) ?? '';
       if (
         !promotion ||
         key !== this.positionKey ||
@@ -659,9 +657,7 @@ class OnlinePage {
   resetGame() {
     this.currentGame = undefined;
     this.positionKey = '';
-    if (this.dialog.open) {
-      this.dialog.close();
-    }
+    this.promotionPicker.close();
     this.ground.set({
       fen: 'start',
       check: false,

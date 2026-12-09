@@ -1,6 +1,6 @@
 # ADR 0009: Add type checking and code reports to CI
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-24
 - **Scope:** Development tooling and CI
 - **Related:** [Issue #8](https://github.com/Bros-Writing-Code/knightsky/issues/8), [Deployment](../deployment.md)

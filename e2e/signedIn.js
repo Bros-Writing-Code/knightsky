@@ -29,16 +29,19 @@ const CORS = { 'access-control-allow-origin': '*' };
 
 /**
  * The stand-in for src/atproto/auth.js. It has the same exports. getProfile is a copy of the real
- * one, so tests answer the profile lookup like any other request.
+ * one, so tests answer the profile lookup like any other request. Signing out is remembered for
+ * the tab (in sessionStorage), so the page it goes to finds nobody signed in, as after a real
+ * sign-out.
  */
 const FAKE_AUTH = `
+const SIGNED_OUT = 'e2e.signedOut';
 const session = {
   sub: ${JSON.stringify(PLAYER)},
   fetchHandler: (path, init) => fetch(new URL(path, ${JSON.stringify(PDS)}), init),
-  signOut: async () => {},
+  signOut: async () => sessionStorage.setItem(SIGNED_OUT, 'yes'),
 };
 export async function initAuth() {
-  return session;
+  return sessionStorage.getItem(SIGNED_OUT) ? undefined : session;
 }
 export async function signIn() {
   throw new Error('signIn is not available in the e2e tests');

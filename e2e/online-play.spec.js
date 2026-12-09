@@ -154,17 +154,22 @@ test.describe('online play: rejected records', () => {
 test.describe('online play: the game list', () => {
   test('the game list names Bob and says whose move it is', async ({ page }) => {
     // Steps: open an accepted game against Bob where I play White, then play 1. e4.
-    // Expect: the game under "Your online games" is "Bob Example (@bob.bsky.social) · Your move",
-    // and "… · Their move" once my move is sent.
+    // Expect: the game under "Your online games" is read out as
+    // "Bob Example (@bob.bsky.social) · Correspondence · Your move", and "… · Their move" once my
+    // move is sent.
     await openGame(page, { color: 'white' });
     const list = page.locator('#online-games-list');
 
     await expect(
-      list.getByRole('button', { name: 'Bob Example (@bob.bsky.social) · Your move' }),
+      list.getByRole('button', {
+        name: 'Bob Example (@bob.bsky.social) · Correspondence · Your move',
+      }),
     ).toBeVisible();
     await clickSquares(page, 'e2e4');
     await expect(
-      list.getByRole('button', { name: 'Bob Example (@bob.bsky.social) · Their move' }),
+      list.getByRole('button', {
+        name: 'Bob Example (@bob.bsky.social) · Correspondence · Their move',
+      }),
     ).toBeVisible();
   });
 });
@@ -226,8 +231,8 @@ test.describe('online play: rematch', () => {
   }) => {
     // Steps: in an accepted game as White, resign (two clicks), then click Rematch on the
     // game-over panel.
-    // Expect: a new invitation to Bob is saved where I play Black, and the list notice says the
-    // invite is ready and its link still has to be sent, not that it was sent (#257).
+    // Expect: a new invitation to Bob is saved where I play Black. The invite's card says
+    // "Rematch with Bob Example" and "Not sent yet", and Copy invite link has the focus (#257).
     const { server } = await openGame(page, { color: 'white' });
     const { status, resign, gameOver } = play(page);
     await expect(status).toHaveText('Your move.');
@@ -237,9 +242,11 @@ test.describe('online play: rematch', () => {
 
     await gameOver.getByRole('button', { name: 'Rematch' }).click();
 
-    await expect(page.locator('#online-message')).toHaveText(
-      'Rematch invite ready. Send Bob Example (@bob.bsky.social) its link with Copy invite link.',
-    );
+    const card = page.locator('#online-invite');
+    await expect(card).toContainText('Rematch with Bob Example');
+    await expect(card).toContainText('Not sent yet');
+    await expect(card.getByRole('button', { name: 'Copy invite link' })).toBeFocused();
+    await expect(page.locator('#online-message')).toHaveText('');
     await expect
       .poll(() => server.list(PLAYER).filter((r) => r.value.color === 'black'))
       .toHaveLength(1);

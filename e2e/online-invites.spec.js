@@ -62,6 +62,15 @@ async function challengeBob(page) {
   return dialog;
 }
 
+/**
+ * The selected open invite's card on the Play page (#257), with Copy and Cancel invite.
+ *
+ * @param {Page} page
+ */
+function inviteCard(page) {
+  return page.locator('#online-invite');
+}
+
 /** @param {Page} page */
 function onlineList(page) {
   return page.locator('#online-games-list');
@@ -146,21 +155,23 @@ test.describe('invites: sending a challenge from My games', () => {
 test.describe('invites: on the Play page', () => {
   test('Copy invite link copies the link to the game', async ({ page, context }) => {
     // Steps: open the Play page with an invite to Bob he hasn't accepted, and click
-    // "Copy invite link".
-    // Expect: the game says "Invite not accepted yet", the list says "Invite link copied.", and
-    // the clipboard holds the sign-in page's link with ?game=<the invite's address>.
+    // "Copy invite link" on its card.
+    // Expect: the list says "Waiting for Bob" and the card "Not sent yet" (#257). After the
+    // click, the card says "Link copied! Now send it to Bob", and the clipboard holds the sign-in
+    // page's link with ?game=<the invite's address>.
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const invite = myInvite();
     await signInAsPlayer(page, { records: [invite] });
     await answerPlayers(page);
     await page.goto(playUrl(invite));
-    await expect(onlineList(page)).toContainText('Invite not accepted yet');
+    await expect(onlineList(page)).toContainText('Waiting for Bob');
+    await expect(inviteCard(page)).toContainText('Invite to Bob Example');
+    await expect(inviteCard(page)).toContainText('Not sent yet');
 
-    await onlineList(page)
-      .getByRole('button', { name: /^Copy the invite link for/ })
-      .click();
+    await inviteCard(page).getByRole('button', { name: 'Copy invite link' }).click();
 
-    await expect(page.locator('#online-message')).toHaveText('Invite link copied.');
+    await expect(inviteCard(page)).toContainText('Link copied! Now send it to Bob');
+    await expect(inviteCard(page).getByRole('button', { name: 'Copy again' })).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(new URL(copied).searchParams.get('game')).toBe(invite.uri);
   });
@@ -175,7 +186,7 @@ test.describe('invites: on the Play page', () => {
     const server = await signInAsPlayer(page, { records: [invite] });
     await answerPlayers(page);
     await page.goto(playUrl(invite));
-    const cancel = onlineList(page).locator('.cancel-invite');
+    const cancel = inviteCard(page).locator('.cancel-invite');
 
     await cancel.click();
     await expect(cancel).toHaveText('Confirm cancel?');
@@ -202,9 +213,9 @@ test.describe('invites: cancelling elsewhere', () => {
     await answerPlayers(other);
     await page.goto(playUrl(invite));
     await other.goto(playUrl(invite));
-    await expect(onlineList(other)).toContainText('Invite not accepted yet');
+    await expect(onlineList(other)).toContainText('Waiting for Bob');
 
-    const cancel = onlineList(page).locator('.cancel-invite');
+    const cancel = inviteCard(page).locator('.cancel-invite');
     await cancel.click();
     await cancel.click();
 
@@ -232,9 +243,9 @@ test.describe('invites: cancelling elsewhere', () => {
       json(route, { records: [] }),
     );
     await page.goto(playUrl(invite));
-    await expect(onlineList(page)).toContainText('Invite not accepted yet');
+    await expect(onlineList(page)).toContainText('Waiting for Bob');
 
-    const cancel = onlineList(page).locator('.cancel-invite');
+    const cancel = inviteCard(page).locator('.cancel-invite');
     await cancel.click();
     await cancel.click();
 

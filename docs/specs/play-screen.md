@@ -33,7 +33,7 @@ and the move list.
 │                      │  │ Computer   Hard · Black  3:00  │  <- opponent card, captured pieces
 │                      │  ├────────────────────────────────┤
 │        board         │  │ Moves    Computer · 3+2 Blitz  │
-│                      │  │ C00 · French: Knight Variation │  <- opening name, once there is one
+│                      │  │ Opening · French: Knight Var.  │  <- opening name, once there is one
 │                      │  │ 1. e4   e6                     │
 │                      │  │ 2. Nf3  d5                     │
 └──────────────────────┘  ├────────────────────────────────┤

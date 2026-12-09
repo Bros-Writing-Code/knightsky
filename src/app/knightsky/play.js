@@ -224,7 +224,10 @@ function renderExtras({ game, active, thinking, humanColor, pvp }) {
   renderMaterial(el('player-material'), summary[bottom]);
   renderMaterial(el('opponent-material'), summary[opposite(bottom)]);
   const opening = openingBook && openingAfterMoves(game.moves(), openingBook);
-  el('game-opening').textContent = opening ? `${opening.eco} · ${opening.name}` : '';
+  // A label instead of the ECO code (#254): most players don't know codes like "B00", so it read
+  // like an error. The code stays in the tooltip for those who do.
+  el('game-opening').textContent = opening ? `Opening · ${opening.name}` : '';
+  el('game-opening').title = opening ? `ECO code ${opening.eco}` : '';
   el('game-opening').hidden = !opening; // no empty strip once out of the book
 }
 

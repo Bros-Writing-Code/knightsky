@@ -115,6 +115,15 @@ describe('clockBeforeMove', () => {
       remainingMs: 42_000,
     });
   });
+
+  it("gives back no time when my device's clock was behind theirs", () => {
+    const bobBefore = value('black', AFTER_E4, { remainingMs: 42_000, movedAt: at(-30_000) });
+    const bobMove = {
+      ...value('black', AFTER_E4_E5),
+      clock: nextClock(bobBefore, aliceAfterE4, T0 - 3_000),
+    };
+    expect(clockBeforeMove(bobMove, aliceAfterE4)?.remainingMs).toBe(42_000);
+  });
 });
 
 describe('clockError', () => {

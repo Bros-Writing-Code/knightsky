@@ -95,10 +95,12 @@ export function clockBeforeMove(myValue, theirValue) {
   const { initialMs, incrementMs, remainingMs, movedAt } = clock;
   const theirMovedAt = theirValue?.clock?.movedAt;
   // My clock ran from their last move; before they moved at all (my first move as White), not.
+  // Not clamped at 0: if my device's clock was behind theirs, nextClock() added that time to my
+  // clock, and the negative time used takes it off again.
   const used =
     movedAt === undefined || theirMovedAt === undefined
       ? 0
-      : Math.max(0, Date.parse(movedAt) - Date.parse(theirMovedAt));
+      : Date.parse(movedAt) - Date.parse(theirMovedAt);
   return { initialMs, incrementMs, remainingMs: Math.max(0, remainingMs - incrementMs + used) };
 }
 

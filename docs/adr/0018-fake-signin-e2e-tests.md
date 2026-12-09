@@ -24,9 +24,10 @@ Bluesky's servers being up on every run. ADR 0011 already says the tests use no 
 - **The test answers every request the session makes:** the account lookup (`plc.directory`), the
   fake server, and the Bluesky profiles. Each test chooses the game records and profiles it needs,
   or leaves a request unanswered to test a failure. The live-update connection (Jetstream) opens
-  but sends nothing.
+  but sends nothing (until ADR 0019).
 - **The fake server only answers reads.** It lists and reads the records a test gives it, and
-  refuses writes.
+  refuses writes. (Replaced by [ADR 0019](0019-fake-server-accepts-writes-e2e.md): it now accepts
+  writes and sends Jetstream events.)
 - **Nothing is shared between tests.** Each test sets up its own account, records and profiles.
 
 ## Consequences

@@ -7,6 +7,9 @@
 // This only works with the dev server, which serves auth.js as a file of its own.
 
 import { Buffer } from 'node:buffer';
+import { FakeServer, json } from './fakeServer.js';
+
+/** @typedef {import('./fakeServer.js').StoredRecord} StoredRecord */
 
 /** @typedef {import('@playwright/test').Page} Page */
 /** @typedef {import('@playwright/test').Route} Route */
@@ -23,9 +26,6 @@ const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64',
 );
-
-/** Browsers refuse cross-origin replies without this, so every faked reply carries it. */
-const CORS = { 'access-control-allow-origin': '*' };
 
 /**
  * The stand-in for src/atproto/auth.js. It has the same exports. getProfile is a copy of the real
@@ -62,33 +62,21 @@ export function onSessionDeleted() {}
 `;
 
 /**
- * Answers a request with JSON.
- *
- * @param {Route} route
- * @param {unknown} body
- * @param {number} [status]
- */
-function json(route, body, status = 200) {
-  return route.fulfill({
-    status,
-    headers: CORS,
-    contentType: 'application/json',
-    body: JSON.stringify(body),
-  });
-}
-
-/**
- * Signs the page in as PLAYER before it opens: swaps in the fake auth.js, answers DID lookups and
- * the players' server, and keeps the live-update connection (Jetstream) quiet.
+ * Signs the page in as PLAYER before it opens: swaps in the fake auth.js, answers DID lookups,
+ * and connects the page to a fake server (see fakeServer.js) and its Jetstream feed.
  * The Bluesky profile is left to answerProfile, so a test can make it fail.
  *
- * The server holds `records` for the player and anyone else (every DID lives on PDS), and can't
- * be reached at all if `reachable` is false. It only answers reads: no test here writes.
+ * The server holds `records` for the player and anyone else (every DID lives on PDS), accepts the
+ * player's writes, and can't be reached at all if `reachable` is false. Pass `server` to share one
+ * server between pages, such as two tabs of the same player.
  *
  * @param {Page} page
- * @param {{ records?: StoredRecord[], reachable?: boolean }} [server]
+ * @param {{ records?: StoredRecord[], reachable?: boolean, server?: FakeServer }} [options]
+ * @returns {Promise<FakeServer>} the server, to read what the page wrote and to play the opponent
  */
-export async function signInAsPlayer(page, { records = [], reachable = true } = {}) {
+export async function signInAsPlayer(page, { records = [], reachable = true, server } = {}) {
+  const fake = server ?? new FakeServer(PLAYER, records);
+  fake.reachable = reachable;
   // Only on the dev server; the path is /@fs/…/src/atproto/auth.js, maybe with a ?v= query.
   await page.route(/^http:\/\/127\.0\.0\.1:\d+\/.*\/atproto\/auth\.js(\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'text/javascript', body: FAKE_AUTH }),
@@ -101,51 +89,8 @@ export async function signInAsPlayer(page, { records = [], reachable = true } = 
       service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: PDS }],
     }),
   );
-  await page.route(`${PDS}/xrpc/**`, (route) =>
-    reachable ? answerServer(route, records) : route.abort('connectionrefused'),
-  );
-  // Not connecting to the server makes Playwright hold the socket open and send nothing.
-  await page.routeWebSocket(/^wss:\/\/jetstream/, () => {});
-}
-
-/**
- * @typedef {{ uri: string, cid: string, value: Record<string, unknown> }} StoredRecord
- */
-
-/**
- * Answers one read from the fake server, as a real PDS would.
- *
- * @param {Route} route
- * @param {StoredRecord[]} records
- */
-function answerServer(route, records) {
-  const url = new URL(route.request().url());
-  const method = url.pathname.replace('/xrpc/', '');
-  const repo = url.searchParams.get('repo');
-  const collection = url.searchParams.get('collection');
-  if (method === 'com.atproto.repo.listRecords') {
-    const prefix = `at://${repo}/${collection}/`;
-    // Newest first, as a PDS lists them: record keys sort by the time they were made.
-    const found = records
-      .filter((r) => r.uri.startsWith(prefix))
-      .sort((a, b) => (a.uri < b.uri ? 1 : -1));
-    return json(route, { records: found });
-  }
-  if (method === 'com.atproto.repo.getRecord') {
-    const uri = `at://${repo}/${collection}/${url.searchParams.get('rkey')}`;
-    const found = records.find((r) => r.uri === uri);
-    return found
-      ? json(route, found)
-      : json(route, { error: 'RecordNotFound', message: 'Could not locate record' }, 400);
-  }
-  if (method === 'com.atproto.repo.describeRepo') {
-    return json(route, {
-      did: repo,
-      handle: 'ali.bsky.social',
-      collections: ['app.knightsky.game'],
-    });
-  }
-  return json(route, { error: 'InvalidRequest', message: `Not faked: ${method}` }, 400);
+  await fake.attach(page, PDS);
+  return fake;
 }
 
 /**
@@ -164,7 +109,8 @@ export async function answerProfiles(page, profiles) {
 }
 
 /**
- * @typedef {{ handle: string, displayName?: string, avatar?: string, description?: string }} Profile
+ * @typedef {{ did?: string, handle: string, displayName?: string, avatar?: string, description?: string }} Profile
+ *   `did` is only needed when the profile is looked up by handle.
  */
 
 /**

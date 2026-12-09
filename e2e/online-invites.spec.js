@@ -45,6 +45,23 @@ function playUrl(record) {
   return `/play.html?game=${encodeURIComponent(record.uri)}`;
 }
 
+/**
+ * Opens My games, opens "Challenge a player" and types Bob's handle.
+ *
+ * @param {Page} page
+ */
+async function challengeBob(page) {
+  await page.goto(MY_GAMES);
+  // A click before the account is loaded does nothing, so wait until the lists are.
+  await expect(page.locator('#games-status')).toHaveText('Games appear here as they are found.', {
+    timeout: 10_000,
+  });
+  await page.getByRole('button', { name: 'Challenge a player' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Opponent').fill('bob.bsky.social');
+  return dialog;
+}
+
 /** @param {Page} page */
 function onlineList(page) {
   return page.locator('#online-games-list');
@@ -55,26 +72,20 @@ test.describe('invites: sending a challenge from My games', () => {
     page,
   }) => {
     // Steps: on My games, click "Challenge a player", type bob.bsky.social, choose White and 5+0,
-    // and send.
-    // Expect: the dialog says "Challenge sent to Bob Example" and shows an invite link to the
-    // new game. The server holds one new game record in my repo: an invitation to Bob where I
-    // play White with 5 minutes each and no increment, and no moves.
+    // and click "Create invite for @bob.bsky.social".
+    // Expect: the dialog says "One More Step...", that the invite is "Not sent yet", and shows an
+    // invite link to the new game (#257). The server holds one new game record in my repo: an
+    // invitation to Bob where I play White with 5 minutes each and no increment, and no moves.
     const server = await signInAsPlayer(page);
     await answerPlayers(page);
-    await page.goto(MY_GAMES);
-    // A click before the account is loaded does nothing, so wait until the lists are.
-    await expect(page.locator('#games-status')).toHaveText('Games appear here as they are found.', {
-      timeout: 10_000,
-    });
-
-    await page.getByRole('button', { name: 'Challenge a player' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Opponent').fill('bob.bsky.social');
+    const dialog = await challengeBob(page);
     await dialog.getByText('White', { exact: true }).click();
     await dialog.getByLabel('Time control').selectOption('5+0');
-    await dialog.getByRole('button', { name: /^Send challenge to/ }).click();
+    await dialog.getByRole('button', { name: /^Create invite for/ }).click();
 
-    await expect(dialog).toContainText('Challenge sent to Bob Example');
+    await expect(dialog.getByRole('heading')).toHaveText('One More Step...');
+    await expect(dialog).toContainText('Not sent yet');
+    await expect(dialog).not.toContainText('Challenge sent');
     const [invite] = server.list(PLAYER);
     expect(server.list(PLAYER)).toHaveLength(1);
     expect(invite.value).toMatchObject({
@@ -85,9 +96,33 @@ test.describe('invites: sending a challenge from My games', () => {
       clock: { initialMs: 300_000, incrementMs: 0, remainingMs: 300_000 },
     });
     expect(invite.value.challenge).toBeUndefined();
-    await expect(dialog.getByLabel('Invite link')).toHaveValue(
+    await expect(dialog.getByLabel('Invite link', { exact: true })).toHaveValue(
       new RegExp(`\\?game=${encodeURIComponent(invite.uri).replace(/[.]/g, '\\.')}$`),
     );
+  });
+
+  test('Copy invite link copies the link and moves on to sending it to Bob', async ({
+    page,
+    context,
+  }) => {
+    // Steps: create an invite to Bob from My games, then click "Copy invite link" (#257).
+    // Expect: the clipboard holds the invite's link, and the dialog says "Link copied!" and
+    // "...Now send it to Bob", with Done and Challenge someone else.
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const server = await signInAsPlayer(page);
+    await answerPlayers(page);
+    const dialog = await challengeBob(page);
+    await dialog.getByRole('button', { name: /^Create invite for/ }).click();
+    await expect(dialog.getByRole('heading')).toHaveText('One More Step...');
+
+    await dialog.getByRole('button', { name: 'Copy invite link' }).click();
+
+    await expect(dialog.getByRole('heading')).toHaveText('Link copied!');
+    await expect(dialog).toContainText('...Now send it to Bob');
+    await expect(dialog.getByRole('button', { name: 'Done' })).toBeVisible();
+    const [invite] = server.list(PLAYER);
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(copied).searchParams.get('game')).toBe(invite.uri);
   });
 
   test('when Bob accepts, My games shows the game as my move', async ({ page }) => {

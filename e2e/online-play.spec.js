@@ -220,6 +220,34 @@ test.describe('online play: resign', () => {
   });
 });
 
+test.describe('online play: rematch', () => {
+  test('Rematch saves a new invite to Bob, and says its link still has to be sent', async ({
+    page,
+  }) => {
+    // Steps: in an accepted game as White, resign (two clicks), then click Rematch on the
+    // game-over panel.
+    // Expect: a new invitation to Bob is saved where I play Black, and the list notice says the
+    // invite is ready and its link still has to be sent, not that it was sent (#257).
+    const { server } = await openGame(page, { color: 'white' });
+    const { status, resign, gameOver } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await resign.click();
+    await resign.click();
+    await expect(gameOver.getByRole('heading')).toHaveText('You lost');
+
+    await gameOver.getByRole('button', { name: 'Rematch' }).click();
+
+    await expect(page.locator('#online-message')).toHaveText(
+      'Rematch invite ready. Send Bob Example (@bob.bsky.social) its link with Copy invite link.',
+    );
+    await expect
+      .poll(() => server.list(PLAYER).filter((r) => r.value.color === 'black'))
+      .toHaveLength(1);
+    const [rematch] = server.list(PLAYER).filter((r) => r.value.color === 'black');
+    expect(rematch.value).toMatchObject({ opponent: BOB, pgn: '', status: 'active' });
+  });
+});
+
 test.describe('online play: draws', () => {
   test('my draw offer is saved, and ends the game when Bob accepts', async ({ page }) => {
     // Steps: in an accepted game where it is my move, click Offer draw; then Bob accepts.

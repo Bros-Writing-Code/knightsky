@@ -280,52 +280,106 @@ span.field-label {
   cursor: progress;
 }
 
-/* Challenge sent */
-.challenge-sent {
+/* #257: after the form, copy the invite link (step 2), then send it (step 3). */
+.challenge-step {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 24px 24px;
+}
+
+.invite-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-raised);
+}
+
+.not-sent {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid #5a3a2c;
+  border-radius: 999px;
+  color: var(--urgent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.step-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step-title {
+  font-family: var(--display);
+  font-size: 24px;
+}
+
+.challenge-step p,
+.challenge-copied > p {
+  margin: 0;
+  color: var(--text-soft);
+  line-height: 1.55;
+}
+
+.challenge-step input.link-input {
+  flex: none;
+  min-height: 40px;
+}
+
+.challenge .button.copy-button {
+  min-height: 52px;
+  gap: 10px;
+  font-size: 16px;
+}
+
+.button-icon {
+  display: flex;
+}
+
+.challenge-copied {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  padding: 32px 24px 24px;
+  padding: 28px 24px 24px;
   text-align: center;
 }
 
-.sent-icon {
+.challenge-copied > p {
+  max-width: 420px;
+}
+
+.copied-icon {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: rgb(127 216 166 / 15%);
-  color: #7fd8a6;
+  background: rgb(169 139 255 / 15%);
+  color: var(--accent);
 }
 
-.sent-title {
-  font-family: var(--display);
-  font-size: 22px;
+.copied-icon svg {
+  display: block;
+  margin-top: 2px;
 }
 
-.challenge-sent > p {
-  max-width: 400px;
-  margin: 0;
-  color: var(--text-soft);
-  line-height: 1.55;
-}
-
-.share {
+.challenge-copied .share-row {
   align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
+  padding: 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  text-align: left;
 }
 
-.share p {
-  margin: 0;
+.challenge-copied .actions {
+  align-self: stretch;
+  margin-top: 8px;
 }
 
 .share-row {
@@ -346,7 +400,8 @@ span.field-label {
 
 @media (max-width: 600px) {
   .challenge-head,
-  .challenge-body {
+  .challenge-body,
+  .challenge-step {
     padding-left: 16px;
     padding-right: 16px;
   }

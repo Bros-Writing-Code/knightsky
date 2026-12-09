@@ -6,7 +6,7 @@
  * the caller uses updateGame(), reject() or the board. The opponent's record is untrusted, so
  * every claim is checked: the move against the engine, the FEN against the replayed game, an
  * agreement against my standing offer, an ending against the board where it can be, and a
- * timeout against the clocks (#178).
+ * timeout against the clocks (#178). A resignation is accepted with or without a new move.
  */
 import { GameStatetoFEN, nextMove, replayPGN } from '../engine/index.js';
 import { CLOCK_TOLERANCE_MS, clockState } from './clock.js';
@@ -97,14 +97,9 @@ export function respondToOpponent(myRecord, opponentRecord, now = Date.now()) {
   if (theirs.fen !== GameStatetoFEN(state)) {
     return reject('badFEN', 'The FEN does not match the game after their move');
   }
-  let end = gameEndFields(state, mine.color);
-  if (!end && theirs.status === 'ended' && theirs.termination === 'timeout') {
-    // #178: they claim I ran out of time after their move.
-    const timeout = timeoutEnd(mine, theirs, now);
-    if ('type' in timeout) {
-      return timeout;
-    }
-    end = timeout;
+  const end = endWithMove(mine, theirs, state, now);
+  if (end && 'type' in end) {
+    return end;
   }
   if (theirs.status === 'ended' && !sameEnd(endFieldsFromOpponent(theirs), end)) {
     return reject('illegalMove', 'The game end they claim does not match the board');
@@ -118,6 +113,34 @@ export function respondToOpponent(myRecord, opponentRecord, now = Date.now()) {
     drawOffered: theirs.status === 'drawOffered',
     end,
   };
+}
+
+/**
+ * How their new move ends the game, if it does: on the board, or with an end they claim that the
+ * board can't show. That is a timeout (#178): they claim I ran out of time after their move. Or a
+ * resignation: they moved and then resigned before I replied, so the resignation comes with a
+ * move my record doesn't have yet. Like a resignation with no new move, it needs no board check.
+ *
+ * @param {Record<string, any>} mine
+ * @param {Record<string, any>} theirs
+ * @param {GameState} state the game after their move
+ * @param {number} now
+ * @returns {GameEndFields | Response | null} my end fields, a reject response, or null
+ */
+function endWithMove(mine, theirs, state, now) {
+  const board = gameEndFields(state, mine.color);
+  if (board || theirs.status !== 'ended') {
+    return board;
+  }
+  if (theirs.termination === 'timeout') {
+    return timeoutEnd(mine, theirs, now);
+  }
+  if (theirs.termination === 'resignation') {
+    return theirs.result === 'loss'
+      ? /** @type {GameEndFields} */ (endFieldsFromOpponent(theirs))
+      : reject('illegalMove', 'A resignation must be a loss for the player who resigns');
+  }
+  return null;
 }
 
 /**

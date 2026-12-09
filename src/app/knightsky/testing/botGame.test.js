@@ -159,3 +159,33 @@ describe('bot game', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('two players on one device (#260)', () => {
+  beforeEach(() => getBotMove.mockReset());
+
+  it('lets each side move in turn, with no computer', () => {
+    const states = [];
+    const game = createBotGame({ onChange: (state) => states.push(state), onError: vi.fn() });
+    game.start('black', 'easy', { pvp: true });
+    expect(game.snapshot()).toMatchObject({ pvp: true, humanColor: 'white', thinking: false });
+    game.move('e2e4');
+    expect(game.snapshot().humanColor).toBe('black');
+    game.move('e7e5');
+    expect(game.snapshot().humanColor).toBe('white');
+    expect(game.snapshot().game.moves()).toEqual(['e2e4', 'e7e5']);
+    expect(getBotMove).not.toHaveBeenCalled();
+  });
+
+  it('undoes one move at a time, and resigning loses for the side to move', () => {
+    const game = createBotGame({ onChange: vi.fn(), onError: vi.fn() });
+    game.start('white', 'easy', { pvp: true });
+    expect(game.canUndo()).toBe(false);
+    game.move('e2e4');
+    game.move('e7e5');
+    game.undo();
+    expect(game.snapshot().game.moves()).toEqual(['e2e4']);
+    expect(game.snapshot().humanColor).toBe('black');
+    game.resign();
+    expect(game.snapshot().end).toMatchObject({ winner: 'white' });
+  });
+});

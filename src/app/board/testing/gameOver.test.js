@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resultToken, trapTab } from '../gameOver.js';
+import { canTakeFocus, resultToken, trapTab } from '../gameOver.js';
 
 describe('resultToken', () => {
   it('gives the PGN result for each outcome', () => {
@@ -49,5 +49,30 @@ describe('trapTab', () => {
     trapTab({ key: 'Enter', shiftKey: false, preventDefault: vi.fn() }, buttons);
     expect(event.preventDefault).not.toHaveBeenCalled();
     expect(doc.activeElement.name).toBe('Copy PGN');
+  });
+});
+
+describe('canTakeFocus (#260)', () => {
+  const element = ({ connected = true, disabled = false, hidden = false } = {}) =>
+    /** @type {HTMLElement} */ (
+      /** @type {unknown} */ ({
+        isConnected: connected,
+        disabled,
+        closest: (selector) => (selector === '[hidden]' && hidden ? {} : null),
+      })
+    );
+
+  it('takes an element still on the page, enabled and shown', () => {
+    expect(canTakeFocus(element())).toBe(true);
+  });
+
+  it('skips a disabled button, like Resign once the game has ended', () => {
+    expect(canTakeFocus(element({ disabled: true }))).toBe(false);
+  });
+
+  it('skips a hidden element, one no longer on the page, and none at all', () => {
+    expect(canTakeFocus(element({ hidden: true }))).toBe(false);
+    expect(canTakeFocus(element({ connected: false }))).toBe(false);
+    expect(canTakeFocus(null)).toBe(false);
   });
 });

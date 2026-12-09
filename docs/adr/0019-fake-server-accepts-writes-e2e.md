@@ -1,6 +1,6 @@
 # ADR 0019: The e2e tests' fake server accepts writes and plays the opponent
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-09
 - **Deciders:** James
 - **Related:** [ADR 0018](0018-fake-signin-e2e-tests.md) (faked signed-in account), [ADR 0011](0011-playwright-e2e-tests.md), [ADR 0012](0012-invite-writes-and-acceptance-keys.md), [online games guide](../specs/online-games-integration.md), [e2e/README.md](../../e2e/README.md)

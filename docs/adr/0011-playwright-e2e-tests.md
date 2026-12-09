@@ -1,6 +1,6 @@
 # ADR 0011: Test the app in a real browser with Playwright
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-02
 - **Deciders:** Welo Gosline-Niheu
 - **Related:** [Issue #52](https://github.com/Bros-Writing-Code/knightsky/issues/52), [ADR 0004](0004-chessground-demo-testing.md) (superseded in part), Issue #79 (promotion picker), [ADR 0017](0017-play-screen-replaces-the-demo-page.md)

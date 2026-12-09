@@ -1,6 +1,6 @@
 # ADR 0006: Deploy to GitHub Pages from main, with the site URL in one repo variable
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-16
 - **Deciders:** CICD team
 - **Related:** Issue #6, [Deployment](../deployment.md)

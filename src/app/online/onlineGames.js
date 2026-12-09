@@ -6,7 +6,7 @@
  * module joins them: it has respondToOpponent() referee every opponent record, writes reject
  * records for bad ones, and writes the player's moves. See docs/adr/0010-online-games-store.md.
  */
-import { clockError, clockState, nextClock } from '../../atproto/clock.js';
+import { clockBeforeMove, clockError, clockState, nextClock } from '../../atproto/clock.js';
 import { codedError, asCodedError } from '../../atproto/pds.js';
 import { drawState, endFieldsFromOpponent, gameEndFields } from '../../atproto/records.js';
 import { respondToOpponent } from '../../atproto/respond.js';
@@ -59,6 +59,7 @@ const START = /** @type {Position} */ ({
  *   opponent: FetchedRecord | null,
  *   theirs: Position | null,
  *   pending: Position | null,
+ *   pendingClock: import('../../atproto/records.js').Clock | null,
  *   rejection: FetchedRecord | null,
  *   refused: RejectReason | null,
  *   judged: Set<string>,
@@ -342,7 +343,9 @@ async function playMove(store, gameId, uci) {
   }
   const at = store.now();
   const theirValue = entry.opponent?.value ?? null;
-  if (clockState(entry.mine.value, theirValue, at)?.flagged === entry.mine.value.color) {
+  // #178: from my record as agreed, so a rejected move of mine doesn't stop my clock.
+  const mine = agreedMine(entry).value;
+  if (clockState(mine, theirValue, at)?.flagged === mine.color) {
     return { ok: false, error: 'You ran out of time' };
   }
   const next = appendMove(settled(entry).pgn, uci);
@@ -350,9 +353,14 @@ async function playMove(store, gameId, uci) {
     return next;
   }
   // #65: a timed move carries my time left plus the increment, stamped now.
-  const clock = nextClock(entry.mine.value, theirValue, at);
-  return writeMine(store, gameId, entry, next.value, () =>
-    store.writer.postMove(entry.mine, clock ? { ...next.value, clock } : next.value),
+  const clock = nextClock(mine, theirValue, at);
+  return writeMine(
+    store,
+    gameId,
+    entry,
+    next.value,
+    () => store.writer.postMove(entry.mine, clock ? { ...next.value, clock } : next.value),
+    clock,
   );
 }
 
@@ -448,10 +456,13 @@ function drop(store, gameId) {
  * @param {Entry} entry
  * @param {Position} position - What my record will hold once written.
  * @param {() => Promise<FetchedRecord>} write
+ * @param {import('../../atproto/records.js').Clock} [clock] the clock a move writes, which the
+ *   clocks show while it is saved
  * @returns {Promise<{ ok: true } | { ok: false, error: string }>}
  */
-async function writeMine(store, gameId, entry, position, write) {
+async function writeMine(store, gameId, entry, position, write, clock) {
   entry.pending = position;
+  entry.pendingClock = clock ?? null;
   entry.error = null;
   store.onChange(gameId, 'updated');
   try {
@@ -464,6 +475,7 @@ async function writeMine(store, gameId, entry, position, write) {
     entry.error = asCodedError(error);
   }
   entry.pending = null;
+  entry.pendingClock = null;
   if (!store.isStopped()) {
     store.onChange(gameId, 'updated');
   }
@@ -518,15 +530,14 @@ function claimTimeout(store, gameId, at) {
   if (!entry || !canResign(entry)) {
     return Promise.resolve({ ok: false, error: 'The game is not going on' });
   }
-  const mine = entry.mine.value;
+  const mine = agreedMine(entry).value;
   const flagged = clockState(mine, entry.opponent?.value ?? null, at)?.flagged;
   if (!flagged) {
     return Promise.resolve({ ok: false, error: 'Nobody has run out of time' });
   }
   const position = settled(entry);
   const end = {
-    pgn: position.pgn,
-    fen: GameStatetoFEN(position.state),
+    ...agreedFields(entry),
     status: /** @type {const} */ ('ended'),
     termination: 'timeout',
     result: /** @type {GameResult} */ (flagged === mine.color ? 'loss' : 'win'),
@@ -559,7 +570,7 @@ function referee({ myDid, writer, onError, now }, entry, record, again = false) 
     return 'updated';
   }
   // respondToOpponent returns none for a record still one move behind mine (waiting for a reply).
-  const response = respondToOpponent(withoutRejectedEnd(entry), record, now());
+  const response = respondToOpponent(agreedMine(entry), record, now());
   // #65: a new move's clock must add up (ADR 0016). Only a move is checked: a resign or draw
   // offer keeps the old movedAt. With no earlier accepted record (e.g. on page load) there is
   // nothing to check it against. respondToOpponent compares with my record, so a draw offer
@@ -568,7 +579,7 @@ function referee({ myDid, writer, onError, now }, entry, record, again = false) 
   const newMove = response.type === 'move' && entry.opponent?.value.pgn !== value.pgn;
   const badClock =
     newMove && entry.opponent
-      ? clockError(entry.opponent.value, value, entry.mine.value, now())
+      ? clockError(entry.opponent.value, value, agreedMine(entry).value, now())
       : changedClockInClaim(entry, value, response);
   const refusal =
     response.type === 'reject'
@@ -597,8 +608,8 @@ function referee({ myDid, writer, onError, now }, entry, record, again = false) 
 }
 
 /**
- * #178: a timeout claim that adds no move to their record I last accepted must keep that record's
- * clock. Otherwise a backdated `movedAt` would make my clock look run out (clockState() starts it
+ * #178: a timeout win they claim that adds no move to their record I last accepted must keep that
+ * record's clock (a conceded loss needs no check). Otherwise a backdated `movedAt` would make my clock look run out (clockState() starts it
  * from their `movedAt`). A claim with a new move is checked by clockError() instead.
  *
  * @param {Entry} entry
@@ -610,7 +621,13 @@ function changedClockInClaim(entry, value, response) {
   const end =
     response.type === 'end' ? response.fields : response.type === 'move' ? response.end : null;
   const before = entry.opponent?.value;
-  if (end?.termination !== 'timeout' || !before || before.pgn !== value.pgn) {
+  // A conceded loss needs no check, like a resignation.
+  if (
+    end?.termination !== 'timeout' ||
+    end.result !== 'loss' ||
+    !before ||
+    before.pgn !== value.pgn
+  ) {
     return null;
   }
   const keys = ['initialMs', 'incrementMs', 'remainingMs', 'movedAt'];
@@ -638,7 +655,7 @@ function writeEnd({ writer, onError }, entry, response) {
     ['timeout', 'resignation'].includes(response.end?.termination ?? '');
   const write =
     response.type === 'end'
-      ? writer.updateGame(entry.mine, response.fields)
+      ? writer.updateGame(entry.mine, { ...agreedFields(entry), ...response.fields })
       : offBoard
         ? writer.updateGame(entry.mine, {
             pgn: response.pgn,
@@ -656,15 +673,34 @@ function writeEnd({ writer, onError }, entry, response) {
  * @param {number} at
  */
 function clockOf(entry, at) {
-  const mine = entry.mine.value;
+  const agreed = agreedMine(entry).value;
+  // While my move is saved, the clocks already show the time it carries.
+  const mine =
+    entry.pending && entry.pendingClock
+      ? { ...agreed, fen: GameStatetoFEN(entry.pending.state), clock: entry.pendingClock }
+      : agreed;
   const theirs = entry.opponent?.value ?? null;
-  if (phase(entry) !== 'ended') {
+  const current = phase(entry);
+  if (current !== 'ended') {
     return clockState(mine, theirs, at);
   }
   const movedAts = [mine.clock?.movedAt, theirs?.clock?.movedAt].filter(Boolean);
   const lastMove = Math.max(0, ...movedAts.map((time) => Date.parse(/** @type {string} */ (time))));
   const state = clockState(mine, theirs, lastMove);
-  return state && { ...state, running: null, flagged: null };
+  if (!state) {
+    return null;
+  }
+  // #178: the side that ran out shows 0:00, not its time when the last move was made.
+  const ended = outcome(entry, (entry.pending ?? settled(entry)).state);
+  const loser =
+    ended?.termination === 'timeout' && ended.result !== 'draw'
+      ? ended.result === 'loss'
+        ? mine.color
+        : mine.color === 'white'
+          ? 'black'
+          : 'white'
+      : null;
+  return { ...state, ...(loser && { [loser]: 0 }), running: null, flagged: null };
 }
 
 /**
@@ -682,6 +718,7 @@ function createEntry({ gameId, opponentDid, myRecord }) {
     opponent: null,
     theirs: null,
     pending: null,
+    pendingClock: null,
     rejection: null,
     refused: null,
     judged: new Set(),
@@ -764,19 +801,52 @@ function isRejectedEnd(entry) {
 }
 
 /**
- * My record as the referee should see it: without a game end the opponent rejected.
+ * Whether the opponent rejected a move of mine: my record holds more moves than the agreed game.
+ *
+ * @param {Entry} entry
+ */
+function isRejectedMove(entry) {
+  const moves = entry.minePosition?.state.moveHistory.length ?? 0;
+  return entry.rejection !== null && moves > settled(entry).state.moveHistory.length;
+}
+
+/**
+ * My record as the opponent last accepted it, for the referee and the clocks (#178). A game end
+ * they rejected is taken off; it keeps its moves, as my client only writes an end at the agreed
+ * game. A move they rejected is taken back: the agreed game, and my clock from before the move,
+ * so it runs again from their last move. Without this, my record's extra move would make it look
+ * like their turn: their clock would run instead of mine, and their timeout claim would be
+ * rejected as leaving out my move.
  *
  * @param {Entry} entry
  * @returns {FetchedRecord}
  */
-function withoutRejectedEnd(entry) {
-  if (!isRejectedEnd(entry)) {
+function agreedMine(entry) {
+  if (!entry.rejection) {
     return entry.mine;
   }
   const value = { ...entry.mine.value, status: 'active' };
   delete value.termination;
   delete value.result;
+  if (isRejectedMove(entry)) {
+    Object.assign(value, agreedFields(entry));
+  }
   return { ...entry.mine, value };
+}
+
+/**
+ * The agreed game (`pgn` and `fen`) to write with a game end, and my clock from before a move
+ * the opponent rejected, so the end doesn't carry that move or its clock.
+ *
+ * @param {Entry} entry
+ */
+function agreedFields(entry) {
+  const position = settled(entry);
+  const fields = { pgn: position.pgn, fen: GameStatetoFEN(position.state) };
+  const clock = isRejectedMove(entry)
+    ? clockBeforeMove(entry.mine.value, entry.opponent?.value ?? null)
+    : undefined;
+  return clock ? { ...fields, clock } : fields;
 }
 
 /** @param {Entry} entry @returns {Phase} */

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CLOCK_TOLERANCE_MS, clockError, clockState, nextClock } from '../clock.js';
+import {
+  CLOCK_TOLERANCE_MS,
+  clockBeforeMove,
+  clockError,
+  clockState,
+  nextClock,
+} from '../clock.js';
 import { AFTER_E4, START_FEN } from './fakes.js';
 
 const AFTER_E4_E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
@@ -81,6 +87,42 @@ describe('nextClock', () => {
       remainingMs: INITIAL - 5_000 + INCREMENT,
       movedAt: at(5_000),
     });
+  });
+});
+
+describe('clockBeforeMove', () => {
+  it('is undefined for an untimed game', () => {
+    expect(clockBeforeMove(value('white', AFTER_E4, null), bobAtStart)).toBeUndefined();
+  });
+
+  it("gives White's first move back the full time, as her clock had not started", () => {
+    expect(clockBeforeMove(aliceAfterE4, bobAtStart)).toEqual({
+      initialMs: INITIAL,
+      incrementMs: INCREMENT,
+      remainingMs: INITIAL,
+    });
+  });
+
+  it('undoes nextClock(): the time since their move and the increment', () => {
+    const bobBefore = value('black', AFTER_E4, { remainingMs: 42_000, movedAt: at(-30_000) });
+    const bobMove = {
+      ...value('black', AFTER_E4_E5),
+      clock: nextClock(bobBefore, aliceAfterE4, T0 + 5_000),
+    };
+    expect(clockBeforeMove(bobMove, aliceAfterE4)).toEqual({
+      initialMs: INITIAL,
+      incrementMs: INCREMENT,
+      remainingMs: 42_000,
+    });
+  });
+
+  it("gives back no time when my device's clock was behind theirs", () => {
+    const bobBefore = value('black', AFTER_E4, { remainingMs: 42_000, movedAt: at(-30_000) });
+    const bobMove = {
+      ...value('black', AFTER_E4_E5),
+      clock: nextClock(bobBefore, aliceAfterE4, T0 - 3_000),
+    };
+    expect(clockBeforeMove(bobMove, aliceAfterE4)?.remainingMs).toBe(42_000);
   });
 });
 

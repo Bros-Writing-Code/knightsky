@@ -77,6 +77,34 @@ export function nextClock(myValue, theirValue, now) {
 }
 
 /**
+ * The clock my record had before its latest move, worked back from that move's clock: the
+ * reverse of nextClock(). For a move the opponent rejected, whose clock no longer counts; my clock
+ * then runs again from their last move. `movedAt` is left out: the time of my move before that is
+ * not in the record, and nothing needs it while I am to move. If the move was made in the
+ * tolerance after my time ran out, nextClock() wrote 0 and this gives back up to the tolerance.
+ *
+ * @param {GameValue} myValue my record, with the move
+ * @param {GameValue | null} theirValue their record the move answered
+ * @returns {Clock | undefined} undefined for an untimed game
+ */
+export function clockBeforeMove(myValue, theirValue) {
+  const clock = myValue.clock;
+  if (!clock) {
+    return undefined;
+  }
+  const { initialMs, incrementMs, remainingMs, movedAt } = clock;
+  const theirMovedAt = theirValue?.clock?.movedAt;
+  // My clock ran from their last move; before they moved at all (my first move as White), not.
+  // Not clamped at 0: if my device's clock was behind theirs, nextClock() added that time to my
+  // clock, and the negative time used takes it off again.
+  const used =
+    movedAt === undefined || theirMovedAt === undefined
+      ? 0
+      : Date.parse(movedAt) - Date.parse(theirMovedAt);
+  return { initialMs, incrementMs, remainingMs: Math.max(0, remainingMs - incrementMs + used) };
+}
+
+/**
  * Why the clock in the opponent's new move does not add up, or null if it does. Their
  * `remainingMs` must match their time at their `movedAt`, worked out from their previous record,
  * plus the increment. My record decides whether the game is timed: in a timed game every record

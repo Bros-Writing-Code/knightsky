@@ -467,3 +467,42 @@ test.describe('online play: running out of time (fake clock)', () => {
       });
   });
 });
+
+// #178: a rejected move must not stop my clock or start Bob's.
+test.describe('online play: running out of time after a rejected move (fake clock)', () => {
+  test('after Bob rejects my move, my clock runs again and I lose on time', async ({ page }) => {
+    // Steps: in a 1+0 game where I play Black, Bob played 1. e4 ten seconds ago. I answer 1...
+    // e5 and Bob's app rejects it; then let a minute pass without moving again.
+    // Expect: my clock runs again from Bob's move (his doesn't), so the page ends the game on
+    // time: it says "You lost: timeout.", my clock shows 0:00, and my record ends by timeout as
+    // a loss at the agreed position, without the rejected move.
+    await page.clock.install({ time: NOW });
+    const movedAt = new Date(NOW - 10_000).toISOString();
+    const { server, bob } = await openGame(page, {
+      color: 'black',
+      clock: BULLET,
+      theirs: (record) =>
+        atPgn(record, '1. e4', { clock: { ...BULLET, remainingMs: 60_000, movedAt } }),
+    });
+    const { status } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await clickSquares(page, 'e7e5');
+    await expect(status).toHaveText('Waiting for the opponent to move.');
+    server.write(`at://${BOB}/${REJECT}/${nextTid()}`, {
+      $type: REJECT,
+      subject: { uri: bob.mine.uri, cid: bob.mine.cid },
+      reason: 'badClock',
+      message: 'movedAt is not between my move and now',
+    });
+    await expect(status).toContainText('Your move was rejected: badClock');
+    await expect(page.locator('#opponent-status')).toHaveText('1:00');
+
+    await page.clock.fastForward('01:00');
+
+    await expect(status).toHaveText(/^You lost: timeout\./);
+    await expect(page.locator('#player-status')).toHaveText('0:00');
+    await expect
+      .poll(() => bob.mine.value)
+      .toMatchObject({ pgn: '1. e4', status: 'ended', termination: 'timeout', result: 'loss' });
+  });
+});

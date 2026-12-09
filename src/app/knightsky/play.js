@@ -397,6 +397,10 @@ function setUpChoices() {
     el('setup-heading').textContent = pvp ? 'Two players' : 'Play the computer';
   };
   el('bot-opponent').addEventListener('change', showOpponent);
+  // My games' "Two players on this device" opens the setup with it chosen (#260).
+  if (new URLSearchParams(location.search).get('opponent') === 'pvp') {
+    el('bot-opponent').value = 'pvp';
+  }
   showOpponent();
   el('bot-level').addEventListener('change', showElo);
   showElo();

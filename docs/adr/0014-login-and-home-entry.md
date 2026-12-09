@@ -1,6 +1,6 @@
 # ADR 0014: Use a root login entry and open My games after sign-in
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 - **Deciders:** UI team
 - **Related:** Issues #67 and #208, [ADR 0007](0007-atproto-oauth-sign-in.md), [Deployment](../deployment.md)

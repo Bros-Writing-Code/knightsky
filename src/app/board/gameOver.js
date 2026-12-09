@@ -58,10 +58,12 @@ export function createGameOverPanel() {
   }
 
   /**
-   * @param {{ result: string, reason: string, pgn: string, onRematch: () => void }} game
+   * @param {{ result: string, reason: string, pgn: string, onRematch: () => void,
+   *   returnFocus?: HTMLElement | null }} game - returnFocus: where focus goes when the panel
+   *   closes (#260); by default the element that had it before, if it can still take it.
    *   `result` is the headline ("White wins"), `reason` the detail ("by checkmate").
    */
-  function show({ result, reason, pgn, onRematch }) {
+  function show({ result, reason, pgn, onRematch, returnFocus = null }) {
     close();
     const previousFocus = /** @type {HTMLElement | null} */ (document.activeElement);
     const dialog = document.createElement('dialog');
@@ -75,9 +77,8 @@ export function createGameOverPanel() {
         return; // a newer panel is open (the 'close' event comes a moment later); it has focus
       }
       panel = null;
-      if (previousFocus?.isConnected) {
-        previousFocus.focus();
-      }
+      const target = [returnFocus, previousFocus].find(canTakeFocus);
+      target?.focus();
     });
 
     const title = document.createElement('h2');
@@ -125,4 +126,18 @@ function button(label, onClick) {
   element.textContent = label;
   element.addEventListener('click', onClick);
   return element;
+}
+
+/**
+ * Whether focus can go back to this element: still on the page, not disabled and not hidden
+ * (#260). A Resign button disabled by the game's end can't, so focus would be lost.
+ * @param {HTMLElement | null | undefined} element
+ * @returns {element is HTMLElement}
+ */
+export function canTakeFocus(element) {
+  return Boolean(
+    element?.isConnected &&
+    !(/** @type {HTMLButtonElement} */ (element).disabled) &&
+    !element.closest('[hidden]'),
+  );
 }

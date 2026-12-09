@@ -157,3 +157,18 @@ it('returns to sign in when this session is deleted, ignoring other sessions', a
   deleteSession(ALICE);
   expect(replace).toHaveBeenCalledWith('/');
 });
+
+it('links Edit profile to the account on bsky.app by handle, not an encoded DID (#259)', async () => {
+  await openSignedIn();
+  await vi.waitFor(() =>
+    expect(elements['edit-profile'].href).toBe('https://bsky.app/profile/alice.test'),
+  );
+});
+
+it('falls back to the plain DID when the profile cannot be loaded (#259)', async () => {
+  getProfile.mockRejectedValue(new Error('offline'));
+  await openSignedIn();
+  await vi.waitFor(() => expect(elements.bio.textContent).toBe('Bluesky profile unavailable.'));
+  expect(elements['edit-profile'].href).toBe(`https://bsky.app/profile/${ALICE}`);
+  expect(elements['edit-profile'].href).not.toContain('%3A');
+});

@@ -44,6 +44,15 @@ function download(name, content, type) {
 }
 
 /**
+ * The account's page on bsky.app, where its owner can edit the profile (#259). bsky.app takes a
+ * handle or a plain DID; an encoded one (`did%3Aplc%3A…`) shows "profile not found".
+ * @param {string} actor A handle or DID.
+ */
+export function blueskyProfileUrl(actor) {
+  return `https://bsky.app/profile/${actor.replace(/[^A-Za-z0-9.:_-]/g, encodeURIComponent)}`;
+}
+
+/**
  * Loads public Bluesky identity details. The DID remains usable if the lookup fails.
  * @param {string} did Signed-in account DID.
  */
@@ -52,12 +61,13 @@ async function loadIdentity(did) {
   player = did;
   el('did').textContent = did;
   el('name').textContent = did;
-  el('edit-profile').href = `https://bsky.app/profile/${encodeURIComponent(did)}`;
+  el('edit-profile').href = blueskyProfileUrl(did);
   try {
     const profile = await getProfile(did);
     player = profile.displayName || profile.handle;
     el('name').textContent = player;
     el('handle').textContent = `@${profile.handle}`;
+    el('edit-profile').href = blueskyProfileUrl(profile.handle);
     el('bio').textContent = profile.description || 'No bio yet.';
     showAvatar(el('avatar'), player, profile.avatar);
     // The top-right logo uses the handle, as on My games.

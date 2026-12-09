@@ -368,3 +368,11 @@ button {
   text-decoration: line-through;
   opacity: 0.7;
 }
+
+/* Wrappers for the computer-only choices (#260); they don't change the setup's layout. */
+.computer-choices {
+  display: contents;
+}
+.computer-choices[hidden] {
+  display: none;
+}

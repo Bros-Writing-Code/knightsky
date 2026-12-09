@@ -31,6 +31,7 @@ Since then the Play screen has replaced the demo page as the place to play (ADR 
   - `invite.spec.js`: opening an invitation link while signed out.
   - `signed-out.spec.js`: the sign-in page, pages that need an account, and the version in the footer.
 - Never reach a real server. Every spec file refuses requests that leave `127.0.0.1` (including Google Fonts), and a test that needs an outside answer, such as an invitation record, fakes it with `page.route`. A slow or failing outside service can't fail a test or hold up a deploy.
+- Don't wait for time to pass. A check that needs time to pass, such as a 1+0 game running out, fakes the page's clock with `page.clock` and skips ahead.
 - Keep what isn't covered yet, and why, in [`e2e/README.md`](../../e2e/README.md).
 - Drive the board the way a player does: click squares by position, and wait for the status line to change after each move.
 - Add a blocking `e2e` job to CI. Deploys wait for it, and a failure uploads the Playwright report.
@@ -46,6 +47,7 @@ Since then the Play screen has replaced the demo page as the place to play (ADR 
 
 - CI takes longer: every run installs Chromium and plays several games.
 - Faked answers can drift from the real servers. If plc.directory, a PDS or Bluesky's AppView changes what it returns, the tests keep passing against the old fake. (A change in what the app requests does fail the tests, because an unanswered request is refused.)
+- The fake clock only reaches the page. The computer runs in a worker that keeps real time, so a test waits for its reply before skipping ahead. It also can't recreate how a background tab slows the page's timers, so that part stays a hand check.
 - Sign-in is tested only up to where it would leave for the player's server: the form, an empty handle, and an unknown handle (with Bluesky's lookup faked). A successful sign-in is not tested on purpose: Playwright could drive Bluesky's sign-in page, but that needs a real account with its password in CI and Bluesky's servers up on every run, which breaks the no-real-server rule above.
 - Pages that need a signed-in player use a faked account (ADR 0018), which covers My games and the profile pictures. Online play and sending invites are not tested yet (see `e2e/README.md`).
 - Reading the board relies on chessground internals that are not a public API: the `cgKey` on each element, redrawing on the next animation frame, and hiding unused highlight squares with `display: none`. A chessground upgrade may break `e2e/board.js`.

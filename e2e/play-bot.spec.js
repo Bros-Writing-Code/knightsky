@@ -422,6 +422,69 @@ test.describe('guest game: moving and clocks', () => {
   });
 });
 
+/**
+ * A clock's time in seconds, read from the page: "9:58" is 598.
+ *
+ * @param {Page} page
+ * @param {'#player-status' | '#opponent-status'} clock my clock or the computer's
+ */
+async function clockSeconds(page, clock) {
+  const [minutes, seconds] = ((await page.locator(clock).textContent()) ?? '')
+    .split(':')
+    .map(Number);
+  return minutes * 60 + seconds;
+}
+
+// These tests fake the browser's clock with page.clock, so a minute passes in an instant instead
+// of being waited for. Time still flows normally until a test skips ahead. The computer runs in a
+// worker, which keeps real time, so each test waits for its reply before skipping ahead.
+test.describe('guest game: time passing (fake clock)', () => {
+  test('running out of time loses the game and freezes the board', async ({ page }) => {
+    // Steps: start a 1+0 game, play 1. e4 and wait for the computer's reply, then let a minute
+    // and a second pass without moving.
+    // Expect: my clock shows 0:00 and the computer's hasn't moved; the status says "Black wins on
+    // time.", the game-over panel says "on time", Resign is greyed out, and after closing the
+    // panel my pieces can't be picked up.
+    await page.clock.install();
+    await startGame(page, { time: '1+0' });
+    await playAndWaitForReply(page, 'e2e4');
+    const computerClock = (await page.locator('#opponent-status').textContent()) ?? '';
+
+    await page.clock.fastForward('01:01');
+
+    await expect(page.locator('#game-status')).toHaveText('Black wins on time.');
+    await expect(page.locator('#player-status')).toHaveText('0:00');
+    await expect(page.locator('#opponent-status')).toHaveText(computerClock);
+    await expect(gameOverPanel(page)).toContainText('on time');
+    await expect(page.locator('#resign')).toBeDisabled();
+
+    await page.keyboard.press('Escape');
+    await expect(gameOverPanel(page)).toBeHidden();
+    await clickSquare(page, 'd2');
+    expect(await markedSquares(page, 'move-dest')).toEqual([]);
+  });
+
+  test('time keeps running while I am away from the page', async ({ page }) => {
+    // Steps: start a 10+0 game, play 1. e4 and wait for the computer's reply, then let 30 seconds
+    // pass without touching the page, as if the tab were in the background.
+    // Expect: about 30 seconds are gone from my clock (30 or 31, as the clock rounds up), and the
+    // computer's clock hasn't changed, since it's my move.
+    // A real background tab also slows the page's timers; that part stays a hand check, but the
+    // clock works from the time of day, not from counting its timers, so the result is the same.
+    await page.clock.install();
+    await startGame(page, { time: '10+0' });
+    await playAndWaitForReply(page, 'e2e4');
+    const mine = await clockSeconds(page, '#player-status');
+    const computer = await clockSeconds(page, '#opponent-status');
+
+    await page.clock.fastForward('00:30');
+
+    await expect.poll(() => clockSeconds(page, '#player-status')).toBeLessThanOrEqual(mine - 30);
+    expect(await clockSeconds(page, '#player-status')).toBeGreaterThanOrEqual(mine - 31);
+    expect(await clockSeconds(page, '#opponent-status')).toBe(computer);
+  });
+});
+
 test.describe('guest game: settings', () => {
   test('Custom Elo shows a slider, names the strength, and is remembered with the time control', async ({
     page,

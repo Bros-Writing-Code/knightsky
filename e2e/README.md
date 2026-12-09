@@ -41,11 +41,6 @@ with the dev server, which serves `auth.js` as a file of its own.
   opponent, premoves on the opponent's turn, Offer draw and Accept draw, Resign, ending a game on
   time (#178), and no Undo, Hint, Custom Elo or New game.
 
-### Needs the fake clock
-
-- **Timeouts and a background tab against the computer:** a 1+0 game running out, and the clock
-  after 30 seconds in another tab. Playwright's `page.clock` can skip ahead instead of waiting.
-
 ## Left to hand-testing
 
 - Positions that depend on the computer's replies: en passant against it and threefold

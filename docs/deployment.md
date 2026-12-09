@@ -4,10 +4,11 @@ The app is currently deployed on GitHub Pages at <https://knightsky.app/>.
 
 ## How it works
 
-- For every PR, the `CI` workflow (`.github/workflows/ci.yaml`) runs seven jobs: `lint`, `format`, `test`, `e2e`, `build`, `typecheck`, and `code-reports`. PRs never deploy.
+- For every PR, the `CI` workflow (`.github/workflows/ci.yaml`) runs eight jobs: `lint`, `format`, `test`, `e2e`, `build`, `typecheck`, `code-reports`, and `a11y`. PRs never deploy.
 - For every push to `main`, the same jobs run again. The build is packed, and deployment waits for `lint`, `format`, `test`, `e2e`, `build`, and `typecheck` to pass.
 - `typecheck` checks JavaScript files marked `// @ts-check`.
 - `e2e` plays the demo in Chromium with Playwright (see [ADR 0011](adr/0011-playwright-e2e-tests.md)). On failure it uploads the Playwright report to the run.
+- `a11y` checks the built pages for WCAG 2 AA with pa11y-ci (see [ADR 0020](adr/0020-accessibility.md)). It is not a deployment prerequisite yet.
 - `code-reports` publishes reports for unused files, unused packages, and copied code to the workflow run's Summary page. Findings are advisory, and unused-export reports are disabled. Reporting tool failures fail the reporting job. This job is not a deployment prerequisite.
 - `SITE_URL` is the only place the site's URL lives. It's a repo variable (Settings → Secrets and variables → Actions → Variables). `vite.config.js` turns its path into Vite's `base`. It's unset locally, so dev serves from `/`.
 - The site uses a custom domain, so renaming the repo doesn't change its URL.

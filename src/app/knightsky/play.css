@@ -289,8 +289,7 @@ button {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.game-over,
-#promotion-dialog {
+.game-over {
   background: var(--play-surface);
   border: 1px solid var(--play-border);
   border-radius: 8px;
@@ -299,16 +298,14 @@ button {
 .game-over p {
   color: var(--play-text-secondary);
 }
-.game-over-actions button,
-#promotion-dialog button {
+.game-over-actions button {
   background: var(--play-surface-raised);
   border: 1px solid var(--play-control-border);
   border-radius: 8px;
   color: var(--play-text);
   cursor: pointer;
 }
-.game-over-actions button:hover,
-#promotion-dialog button:hover {
+.game-over-actions button:hover {
   border-color: var(--play-accent-light);
 }
 #board .promotion-picker button {
@@ -364,4 +361,18 @@ button {
   background: #c62828;
   border-color: #c62828;
   color: #fff;
+}
+
+/* Sound keeps its label; only aria-pressed changes, so show it struck through when off (#260). */
+#sound[aria-pressed='false'] {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+/* Wrappers for the computer-only choices (#260); they don't change the setup's layout. */
+.computer-choices {
+  display: contents;
+}
+.computer-choices[hidden] {
+  display: none;
 }

@@ -1,10 +1,18 @@
 // @ts-check
-// Board behaviour on the Play page's computer game that used to be tested only on the demo page
-// (demo.spec.js, removed with the demo): special moves, check, can't-move feedback, material,
-// the promotion picker, checkmate, the game-over panel's focus, and the Resign button's reset.
-// The computer is scripted (fakeBot.js), so each test plays a known line.
+// Board behaviour on the Play page that used to be tested only on the demo page (demo.spec.js,
+// removed with the demo): special moves, check, can't-move feedback, material, the promotion
+// picker, checkmate, the game-over panel's focus, the Resign button's reset, and two players on
+// one device. In computer games the computer is scripted (fakeBot.js), so each test plays a known
+// line.
 import { expect, test } from '@playwright/test';
-import { announcement, boardPieces, clickSquare, clickSquares, markedSquares } from './board.js';
+import {
+  announcement,
+  boardPieces,
+  clickMove,
+  clickSquare,
+  clickSquares,
+  markedSquares,
+} from './board.js';
 import { scriptBot } from './fakeBot.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
@@ -294,10 +302,13 @@ test.describe('computer game: endings', () => {
     await expect(panel).toContainText('checkmate');
   });
 
-  test('focus stays in the panel while it is open', async ({ page, context }) => {
+  test('focus stays in the panel, then goes to New game when it closes', async ({
+    page,
+    context,
+  }) => {
     // Steps: play 1. e4 and resign with two clicks, then Tab through the panel and press Esc.
-    // Expect: focus never leaves the panel's buttons, and Esc closes it. (The demo page also put
-    // focus back on Resign; on the Play page Resign is disabled once the game ends.)
+    // Expect: focus never leaves the panel's buttons, and Esc closes it and puts focus on New
+    // game, since Resign is disabled once the game ends (#260).
     await startGame(page, context, ['e7e5']);
     await play(page, ['e2e4']);
     const resign = page.locator('#resign');
@@ -318,6 +329,7 @@ test.describe('computer game: endings', () => {
 
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
+    await expect(page.locator('#new-game')).toBeFocused();
   });
 
   test('an unconfirmed Resign goes back after 3 seconds', async ({ page, context }) => {
@@ -334,5 +346,54 @@ test.describe('computer game: endings', () => {
     await resign.click();
     await expect(resign).toHaveText('Confirm resign?');
     await expect(page.locator('dialog.game-over')).toBeHidden();
+  });
+});
+
+/**
+ * Starts a game for two players on one device (#260), with no clock.
+ *
+ * @param {Page} page
+ */
+async function startTwoPlayers(page) {
+  await page.goto('/play.html?mode=bot');
+  await expect(page.locator('#game-status')).toHaveText('Choose settings to start.');
+  await page.locator('#bot-opponent').selectOption('pvp');
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await expect(page.locator('#game-status')).toHaveText('White to move');
+}
+
+test.describe('two players', () => {
+  test('neither side can move out of turn', async ({ page }) => {
+    // Steps: try to move a black pawn before White has moved, then play 1. e4; then try a second
+    // white move, d2-d4, and play 1... e5.
+    // Expect: neither out-of-turn move happens: the black e-pawn stays on e7 until Black's turn,
+    // and White's d-pawn stays on d2.
+    await startTwoPlayers(page);
+
+    await clickSquares(page, 'e7e5');
+    await clickMove(page, 'e2e4');
+    expect((await boardPieces(page)).e7).toBe('black pawn');
+
+    await clickSquares(page, 'd2d4');
+    await clickMove(page, 'e7e5');
+    const pieces = await boardPieces(page);
+    expect(pieces.d2).toBe('white pawn');
+    expect(pieces.d4).toBeUndefined();
+  });
+
+  test('threefold repetition is a draw', async ({ page }) => {
+    // Steps: both sides move a knight out and back twice: 1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6
+    // 4. Ng1 Ng8.
+    // Expect: the starting position has come up three times, so the game ends in a draw by
+    // threefold repetition.
+    await startTwoPlayers(page);
+
+    for (const move of ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1']) {
+      await clickMove(page, move);
+    }
+    await clickSquares(page, 'f6g8');
+
+    await expect(page.locator('dialog.game-over')).toBeVisible();
+    await expect(page.locator('dialog.game-over')).toContainText(/repetition/i);
   });
 });

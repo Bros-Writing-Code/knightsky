@@ -20,7 +20,8 @@ step with every shared change.
   `docs/specs/chessground-demo.md`. It stays in git history.
 - **Port the demo-only e2e coverage to the Play screen** in `e2e/play-board.spec.js`: castling,
   en passant, check and the can't-move feedback, material, the promotion picker, checkmate, the
-  game-over panel's focus, and Resign's reset.
+  game-over panel's focus, Resign's reset, and the two-player tests (moving out of turn,
+  threefold repetition) now that the Play screen has two players on one device (#261).
 - **Script the computer in those tests** with `e2e/fakeBot.js`, which serves a tiny UCI worker in
   place of Stockfish, so a test can play a known line.
 - **Show the version on the sign-in page's footer**, the page every player sees first.
@@ -35,10 +36,7 @@ step with every shared change.
 
 **Negative**
 
-- Player vs Player on one device is gone. Nobody uses it in the app, but it would have to be
-  rebuilt on the Play screen if wanted.
-- Tests that played both sides from the start (threefold repetition, out-of-turn moves) now rely
-  on the engine's unit tests; the e2e suite no longer checks them in a browser.
+- The demo's brown board and light theme are gone; the Play screen keeps its own look.
 - ADR 0004's demo-specific checklist and ADR 0017's "keep the demo" decision are history only.
 
 ## Alternatives considered
@@ -46,4 +44,4 @@ step with every shared change.
 | Option | Why not |
 | :--- | :--- |
 | Keep the demo page as a test page (ADR 0017) | Its online and bot code were copies of the Play screen's, with no e2e coverage of its online mode, so it cost upkeep without testing the real page. |
-| Rebuild Player vs Player on the Play screen first | Not needed for the course deadline; it can come back from git history if the team wants it. |
+| Rebuild Player vs Player on the Play screen first | #261 did this, so nothing the demo did is lost. |

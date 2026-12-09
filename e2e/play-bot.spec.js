@@ -558,14 +558,15 @@ test.describe('guest game: board display', () => {
   test('the opening name appears after the first move', async ({ page }) => {
     // Steps: start a game against Max and play 1. e4.
     // Expect: before any move there is no opening line; after 1. e4 the top of the moves card
-    // shows "B00 · King's Pawn Game" (checked while the computer still thinks, so its reply
+    // shows "Opening · King's Pawn Game" (checked while the computer still thinks, so its reply
     // can't change it).
     await startGame(page, { level: 'max' });
     await expect(page.locator('#game-opening')).toBeHidden();
 
     await clickSquares(page, 'e2e4');
 
-    await expect(page.locator('#game-opening')).toHaveText("B00 · King's Pawn Game");
+    await expect(page.locator('#game-opening')).toHaveText("Opening · King's Pawn Game");
+    await expect(page.locator('#game-opening')).toHaveAttribute('title', 'ECO code B00');
   });
 });
 

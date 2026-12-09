@@ -220,6 +220,81 @@ test.describe('online play: resign', () => {
   });
 });
 
+test.describe("online play: resigning on the other player's turn", () => {
+  test('when Bob moves and then resigns before I reply, I win', async ({ page }) => {
+    // Steps: after my 1. e4, Bob replies 1... e5, then resigns while it is my move, so his
+    // resignation holds a move my record doesn't have yet.
+    // Expect: the page says "You won: resignation." and writes no reject record, and my own
+    // record ends by resignation as a win, with Bob's last move in it.
+    const { server, bob } = await openGame(page, { color: 'white' });
+    const { status, gameOver } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await clickSquares(page, 'e2e4');
+    await expect(status).toHaveText('Waiting for the opponent to move.');
+    bob.play('e7e5');
+    await expect(status).toHaveText('Your move.');
+
+    bob.resign();
+
+    await expect(status).toHaveText('You won: resignation.');
+    await expect(gameOver.getByRole('heading')).toHaveText('You won');
+    await expect
+      .poll(() => bob.mine.value)
+      .toMatchObject({
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'win',
+      });
+    expect(server.list(PLAYER, REJECT)).toEqual([]);
+  });
+
+  test('when Bob rejects my resignation, the game goes on and I can resign again', async ({
+    page,
+  }) => {
+    // Steps: after my 1. e4, I resign while it is Bob's move. Bob's app rejects my resignation
+    // and he plays 1... e5. Then I resign again.
+    // Expect: after the rejection the game is in play again: the page shows the rejection, Bob's
+    // reply reaches the board and Resign works. My second resignation holds Bob's reply, and the
+    // game ends with "You lost".
+    const { server, bob } = await openGame(page, { color: 'white' });
+    const { status, resign, gameOver } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await clickSquares(page, 'e2e4');
+    await expect(status).toHaveText('Waiting for the opponent to move.');
+    await resign.click();
+    await resign.click();
+    await expect(gameOver.getByRole('heading')).toHaveText('You lost');
+    await expect.poll(() => bob.mine.value.status).toBe('ended');
+    await page.keyboard.press('Escape');
+
+    server.write(`at://${BOB}/${REJECT}/${nextTid()}`, {
+      $type: REJECT,
+      subject: { uri: bob.mine.uri, cid: bob.mine.cid },
+      reason: 'illegalMove',
+      message: 'Not on my board',
+    });
+    bob.play('e7e5');
+
+    await expect(status).toContainText('Your move was rejected: illegalMove — Not on my board.');
+    await expect.poll(async () => (await boardPieces(page)).e5).toBe('black pawn');
+    await expect(resign).toBeEnabled();
+
+    await resign.click();
+    await resign.click();
+
+    await expect(gameOver.getByRole('heading')).toHaveText('You lost');
+    await expect
+      .poll(() => bob.mine.value)
+      .toMatchObject({
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'loss',
+      });
+  });
+});
+
 test.describe('online play: draws', () => {
   test('my draw offer is saved, and ends the game when Bob accepts', async ({ page }) => {
     // Steps: in an accepted game where it is my move, click Offer draw; then Bob accepts.

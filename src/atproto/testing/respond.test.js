@@ -159,6 +159,22 @@ describe('respondToOpponent (#116, #118)', () => {
     });
   });
 
+  it('accepts a resignation that comes with their move (resigning on my turn)', () => {
+    // They played 1... e5, then resigned before I replied: my record has no e5 yet.
+    const resigned = (result) =>
+      theirs('1. e4 e5', { color: 'black', status: 'ended', termination: 'resignation', result });
+    expect(respondToOpponent(white('1. e4'), resigned('loss'))).toMatchObject({
+      type: 'move',
+      san: 'e5',
+      pgn: '1. e4 e5',
+      end: { status: 'ended', termination: 'resignation', result: 'win' },
+    });
+    expect(respondToOpponent(white('1. e4'), resigned('win'))).toMatchObject({
+      type: 'reject',
+      reason: 'illegalMove',
+    });
+  });
+
   it('accepts a draw acceptance or resignation that brings their record up to my last move', () => {
     // I moved 2. Nf3 and offered a draw; it's their turn. acceptDraw() and resign() write my
     // latest move into their record, so both records hold the same game.

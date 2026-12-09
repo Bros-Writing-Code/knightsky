@@ -641,7 +641,7 @@ describe('online Play screen', () => {
 
     async function withInvite(extra) {
       const page = await mounted(extra);
-      views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '' }));
+      views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '', openInvite: true }));
       options.onChange(inviteId, 'updated');
       page.select(inviteId);
       return page;
@@ -669,6 +669,18 @@ describe('online Play screen', () => {
       expect(allText(copyButton())).toBe('Copy again');
       expect(announcer.say).toHaveBeenCalledWith('Invite link copied.');
       expect(elements.get('online-message').textContent).toBe('');
+    });
+
+    it("shows no card for Bob's invite that I accepted before his record is read", async () => {
+      const page = await mounted();
+      const bobsInvite = 'at://did:plc:bob/app.knightsky.game/3kbob';
+      views.set(bobsInvite, view({ gameId: bobsInvite, phase: 'waiting', openInvite: false }));
+      options.onChange(bobsInvite, 'updated');
+      page.select(bobsInvite);
+      expect(card().hidden).toBe(true);
+      expect(allText(elements.get('online-games-list').children[0])).toContain(
+        'Accepted, starting…',
+      );
     });
 
     it('shows no card once the game has started or ended', async () => {
@@ -710,7 +722,14 @@ describe('online Play screen', () => {
   describe('cancel an open invite (#225)', () => {
     const inviteId = 'at://did:plc:alice/app.knightsky.game/3kinvite';
     const invite = (overrides = {}) =>
-      view({ gameId: inviteId, phase: 'waiting', pgn: '', canCancel: true, ...overrides });
+      view({
+        gameId: inviteId,
+        phase: 'waiting',
+        pgn: '',
+        canCancel: true,
+        openInvite: true,
+        ...overrides,
+      });
     const message = () => elements.get('online-message').textContent;
     const cancelButton = () =>
       findIn(elements.get('online-invite'), (node) => node.dataset?.cancelId);
@@ -1011,7 +1030,7 @@ describe('online clocks (#65)', () => {
       ground.set.mockClear();
       views.set(
         'game-new',
-        view({ gameId: 'game-new', myColor: 'white', phase: 'waiting', pgn: '' }),
+        view({ gameId: 'game-new', myColor: 'white', phase: 'waiting', pgn: '', openInvite: true }),
       );
       options.onChange('game-new', 'updated');
       expect(ground.set).toHaveBeenCalledWith({ orientation: 'white' });

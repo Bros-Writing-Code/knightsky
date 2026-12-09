@@ -260,7 +260,7 @@ test.describe("invites: accepting Bob's invitation while signed in", () => {
     // "Accept and play"; then Bob plays 1. e4.
     // Expect: the Play page opens with that game. The server holds my acceptance: a game record
     // where I play Black against Bob, pointing at his invitation. Bob's move then shows up and
-    // it is my move.
+    // it is my move. There is no "Not sent yet" invite card for his invite.
     const invitation = stored(
       `at://${BOB}/${GAME}/${nextTid()}`,
       newGame({ opponent: PLAYER, color: 'white' }),
@@ -281,6 +281,8 @@ test.describe("invites: accepting Bob's invitation while signed in", () => {
     });
     const status = page.locator('#game-status');
     await expect(status).toHaveText('Waiting for the opponent to move.');
+    // Bob's invite has no link for me to send, so it gets no invite card (#257).
+    await expect(inviteCard(page)).toBeHidden();
 
     // Bob's own copy of the app moves on his invitation record.
     new Opponent(server, mine.uri, invitation.uri).play('e2e4');

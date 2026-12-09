@@ -682,7 +682,11 @@ describe('createOnlineGames', () => {
       const myRecord = myInvite('mine-0', { challenge: { uri: BOB_URI, cid: 'bob-0' } });
       const game = { gameId: BOB_URI, opponentDid: BOB, myRecord, opponentRecord: null };
       report.onChange(BOB_URI, { type: 'added', game });
-      expect(games.get(BOB_URI)).toMatchObject({ phase: 'waiting', canCancel: false });
+      expect(games.get(BOB_URI)).toMatchObject({
+        phase: 'waiting',
+        canCancel: false,
+        openInvite: false,
+      });
       await expect(games.cancelInvite(BOB_URI)).resolves.toMatchObject({ ok: false });
       expect(writer.cancelInvite).not.toHaveBeenCalled();
     });
@@ -714,7 +718,11 @@ describe('createOnlineGames', () => {
         error: 'offline',
         code: 'NetworkError',
       });
-      expect(games.get(MY_URI)).toMatchObject({ phase: 'waiting', canCancel: true });
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'waiting',
+        canCancel: true,
+        openInvite: true,
+      });
       await expect(games.cancelInvite(MY_URI)).resolves.toEqual({ ok: true });
     });
 

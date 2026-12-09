@@ -27,7 +27,10 @@ function statusText(view, opponentName) {
     return 'Sending…';
   }
   if (view.phase === 'waiting') {
-    return `Waiting for ${firstWord(opponentName)}`;
+    // Waiting for an invite of theirs that I accepted means their game record isn't read yet.
+    return view.openInvite || view.refused
+      ? `Waiting for ${firstWord(opponentName)}`
+      : 'Accepted, starting…';
   }
   return RESULTS[view.outcome?.result] ?? 'Ended';
 }
@@ -159,7 +162,8 @@ function render(list) {
 function renderInviteCard(list, view) {
   const card = el('online-invite');
   list.copyButton = null;
-  if (view?.phase !== 'waiting') {
+  // Only my own invite has a link to send, not theirs that I accepted (PR 267 review).
+  if (!view?.openInvite) {
     if (list.copiedId && list.copiedId !== view?.gameId) {
       list.copiedId = '';
     }

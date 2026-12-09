@@ -154,17 +154,22 @@ test.describe('online play: rejected records', () => {
 test.describe('online play: the game list', () => {
   test('the game list names Bob and says whose move it is', async ({ page }) => {
     // Steps: open an accepted game against Bob where I play White, then play 1. e4.
-    // Expect: the game under "Your online games" is "Bob Example (@bob.bsky.social) · Your move",
-    // and "… · Their move" once my move is sent.
+    // Expect: the game under "Your online games" is read out as
+    // "Bob Example (@bob.bsky.social) · Correspondence · Your move", and "… · Their move" once my
+    // move is sent.
     await openGame(page, { color: 'white' });
     const list = page.locator('#online-games-list');
 
     await expect(
-      list.getByRole('button', { name: 'Bob Example (@bob.bsky.social) · Your move' }),
+      list.getByRole('button', {
+        name: 'Bob Example (@bob.bsky.social) · Correspondence · Your move',
+      }),
     ).toBeVisible();
     await clickSquares(page, 'e2e4');
     await expect(
-      list.getByRole('button', { name: 'Bob Example (@bob.bsky.social) · Their move' }),
+      list.getByRole('button', {
+        name: 'Bob Example (@bob.bsky.social) · Correspondence · Their move',
+      }),
     ).toBeVisible();
   });
 });
@@ -216,6 +221,111 @@ test.describe('online play: resign', () => {
         status: 'ended',
         termination: 'resignation',
         result: 'win',
+      });
+  });
+});
+
+test.describe('online play: rematch', () => {
+  test('Rematch saves a new invite to Bob, and says its link still has to be sent', async ({
+    page,
+  }) => {
+    // Steps: in an accepted game as White, resign (two clicks), then click Rematch on the
+    // game-over panel.
+    // Expect: a new invitation to Bob is saved where I play Black. The invite's card says
+    // "Rematch with Bob Example" and "Not sent yet", and Copy invite link has the focus (#257).
+    const { server } = await openGame(page, { color: 'white' });
+    const { status, resign, gameOver } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await resign.click();
+    await resign.click();
+    await expect(gameOver.getByRole('heading')).toHaveText('You lost');
+
+    await gameOver.getByRole('button', { name: 'Rematch' }).click();
+
+    const card = page.locator('#online-invite');
+    await expect(card).toContainText('Rematch with Bob Example');
+    await expect(card).toContainText('Not sent yet');
+    await expect(card.getByRole('button', { name: 'Copy invite link' })).toBeFocused();
+    await expect(page.locator('#online-message')).toHaveText('');
+    await expect
+      .poll(() => server.list(PLAYER).filter((r) => r.value.color === 'black'))
+      .toHaveLength(1);
+    const [rematch] = server.list(PLAYER).filter((r) => r.value.color === 'black');
+    expect(rematch.value).toMatchObject({ opponent: BOB, pgn: '', status: 'active' });
+  });
+});
+
+test.describe("online play: resigning on the other player's turn", () => {
+  test('when Bob moves and then resigns before I reply, I win', async ({ page }) => {
+    // Steps: after my 1. e4, Bob replies 1... e5, then resigns while it is my move, so his
+    // resignation holds a move my record doesn't have yet.
+    // Expect: the page says "You won: resignation." and writes no reject record, and my own
+    // record ends by resignation as a win, with Bob's last move in it.
+    const { server, bob } = await openGame(page, { color: 'white' });
+    const { status, gameOver } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await clickSquares(page, 'e2e4');
+    await expect(status).toHaveText('Waiting for the opponent to move.');
+    bob.play('e7e5');
+    await expect(status).toHaveText('Your move.');
+
+    bob.resign();
+
+    await expect(status).toHaveText('You won: resignation.');
+    await expect(gameOver.getByRole('heading')).toHaveText('You won');
+    await expect
+      .poll(() => bob.mine.value)
+      .toMatchObject({
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'win',
+      });
+    expect(server.list(PLAYER, REJECT)).toEqual([]);
+  });
+
+  test('when Bob rejects my resignation, the game goes on and I can resign again', async ({
+    page,
+  }) => {
+    // Steps: after my 1. e4, I resign while it is Bob's move. Bob's app rejects my resignation
+    // and he plays 1... e5. Then I resign again.
+    // Expect: after the rejection the game is in play again: the page shows the rejection, Bob's
+    // reply reaches the board and Resign works. My second resignation holds Bob's reply, and the
+    // game ends with "You lost".
+    const { server, bob } = await openGame(page, { color: 'white' });
+    const { status, resign, gameOver } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await clickSquares(page, 'e2e4');
+    await expect(status).toHaveText('Waiting for the opponent to move.');
+    await resign.click();
+    await resign.click();
+    await expect(gameOver.getByRole('heading')).toHaveText('You lost');
+    await expect.poll(() => bob.mine.value.status).toBe('ended');
+    await page.keyboard.press('Escape');
+
+    server.write(`at://${BOB}/${REJECT}/${nextTid()}`, {
+      $type: REJECT,
+      subject: { uri: bob.mine.uri, cid: bob.mine.cid },
+      reason: 'illegalMove',
+      message: 'Not on my board',
+    });
+    bob.play('e7e5');
+
+    await expect(status).toContainText('Your move was rejected: illegalMove — Not on my board.');
+    await expect.poll(async () => (await boardPieces(page)).e5).toBe('black pawn');
+    await expect(resign).toBeEnabled();
+
+    await resign.click();
+    await resign.click();
+
+    await expect(gameOver.getByRole('heading')).toHaveText('You lost');
+    await expect
+      .poll(() => bob.mine.value)
+      .toMatchObject({
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'loss',
       });
   });
 });

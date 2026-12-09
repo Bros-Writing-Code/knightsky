@@ -3,7 +3,7 @@
 - **Issue:** #210 (the look and feel came in #223)
 - **Status:** Draft
 - **Date:** 2026-12-07
-- **Related:** #188 (the first Play screen), the [Chessground demo spec](chessground-demo.md) (#12, #95), #139 (premoves), #116 (draws online), #179 (QoL in online games), [ADR 0017](../adr/0017-play-screen-replaces-the-demo-page.md) (the demo page)
+- **Related:** #188 (the first Play screen), the Chessground demo spec (#12, #95; removed with the demo page, see [ADR 0020](../adr/0020-remove-the-demo-page.md)), #139 (premoves), #116 (draws online), #179 (QoL in online games), [ADR 0017](../adr/0017-play-screen-replaces-the-demo-page.md) (the demo page)
 
 ## What we're building
 
@@ -55,7 +55,7 @@ online games** above the cards, and the buttons are Flip board, Offer draw and R
 | `src/app/knightsky/onlinePage.js` | Online mode: the game list (with Copy invite link and Cancel invite for open invites), the selected game, moves, premoves and draws through the online games store |
 | `src/app/knightsky/board.js` | The Chessground board with the Play screen's settings |
 | `src/app/board/` | Shared with the demo: premove queue, promotion picker, material, coordinates, sounds, announcer, game-over panel, confirm button, king alert, shortcuts |
-| `src/app/chessground-demo/` | Reused from the demo: the game adapter, clock, time controls, bot strength, hint, low-time warning, end-of-game text |
+| `src/app/game/` | The game adapter, clock, time controls, bot strength, hint, low-time warning, end-of-game text |
 
 ## Premoves
 
@@ -71,10 +71,11 @@ the queue. The queue lives in `src/app/board/premoves.js` and is used in both mo
   the engine for the premove queue.
 - Each PR of the #210 stack (#215, #216, #218, #220) lists the steps used to hand-test it in
   `npm run dev`, and what happened.
-- The browser checklist below, moved here from the [Chessground demo spec](chessground-demo.md)
+- The browser checklist below, moved here from the Chessground demo spec
   and changed for the Play screen (#210). It has no Player vs Player items, as the Play screen
-  plays the computer or an online game. The decision about the demo page is in
-  [ADR 0017](../adr/0017-play-screen-replaces-the-demo-page.md).
+  plays the computer or an online game. The decisions about the demo page are in
+  [ADR 0017](../adr/0017-play-screen-replaces-the-demo-page.md) and
+  [ADR 0020](../adr/0020-remove-the-demo-page.md).
 
 **Browser checklist** (`npm run dev`, `/play.html?mode=bot` unless an item says otherwise). Each
 line starts from a new game, at Easy and 10+0 unless it says otherwise.
@@ -172,6 +173,9 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
       computer.
 - [ ] Game-over panel (#260): after Resign, closing the panel puts focus on New game, not on the
       disabled Resign.
+- [ ] Type a move (#80): under the board, typing `e4`, `Nf3`, `O-O` or `e2e4` and pressing Enter
+      plays it, against the computer, with two players and online; an illegal move says so, and typing an F in the
+      box doesn't flip the board.
 
 ## What is left
 

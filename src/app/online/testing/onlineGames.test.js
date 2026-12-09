@@ -225,6 +225,36 @@ describe('createOnlineGames', () => {
     );
   });
 
+  it('accepts a resignation that comes with their move, and records it with that move', () => {
+    const { games, writer, change } = accepted();
+    change('opponentUpdated', myInvite('mine-1', { pgn: '1. e4' }), bobRecord('bob-0'));
+    change(
+      'opponentUpdated',
+      myInvite('mine-1', { pgn: '1. e4' }),
+      bobRecord('bob-1', {
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'loss',
+      }),
+    );
+    expect(writer.reject).not.toHaveBeenCalled();
+    expect(games.get(MY_URI)).toMatchObject({
+      phase: 'ended',
+      pgn: '1. e4 e5',
+      outcome: { termination: 'resignation', result: 'win' },
+    });
+    expect(writer.updateGame).toHaveBeenCalledWith(
+      expect.objectContaining({ cid: 'mine-1' }),
+      expect.objectContaining({
+        pgn: '1. e4 e5',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'win',
+      }),
+    );
+  });
+
   it('records my loss in my record when the opponent checkmates me', () => {
     const { games, writer, change } = setup();
     change(
@@ -475,6 +505,67 @@ describe('createOnlineGames', () => {
       expect(games.get(MY_URI)).toMatchObject({ ...ENDED, pgn: '', rejection: null });
     });
 
+    it('a rejected resignation puts the game back in play, and I can resign again', async () => {
+      const { games, writer, change } = accepted();
+      await games.move(MY_URI, 'e2e4');
+      await games.resign(MY_URI);
+      const resigned = myInvite('mine-2', {
+        pgn: '1. e4',
+        status: 'ended',
+        termination: 'resignation',
+        result: 'loss',
+      });
+      const rejection = {
+        uri: uri(BOB, 'app.knightsky.reject', '3kr'),
+        cid: 'r',
+        value: { subject: { uri: resigned.uri, cid: resigned.cid }, reason: 'illegalMove' },
+      };
+      // Bob replied before his rejection arrived; with my game over, his move was not shown.
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5' });
+      change('opponentUpdated', resigned, reply);
+      expect(games.get(MY_URI).phase).toBe('ended');
+
+      change('rejected', resigned, reply, rejection);
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'myTurn',
+        pgn: '1. e4 e5',
+        outcome: null,
+        rejection: { reason: 'illegalMove' },
+      });
+
+      await expect(games.resign(MY_URI)).resolves.toEqual({ ok: true });
+      expect(writer.resign).toHaveBeenLastCalledWith(
+        expect.objectContaining({ cid: 'mine-2' }),
+        expect.objectContaining({ pgn: '1. e4 e5' }),
+      );
+      expect(games.get(MY_URI)).toMatchObject({ ...ENDED, rejection: null });
+    });
+
+    it("keeps a rejection of my resignation that arrives before the write's response", async () => {
+      const { games, writer, change } = accepted();
+      const resigned = myInvite('mine-1', {
+        status: 'ended',
+        termination: 'resignation',
+        result: 'loss',
+      });
+      /** @type {(record: any) => void} */
+      let respond = () => {};
+      writer.resign.mockImplementationOnce(() => new Promise((resolve) => (respond = resolve)));
+      const resigning = games.resign(MY_URI);
+      change('myRecordUpdated', resigned, bobRecord('bob-0'));
+      change('rejected', resigned, bobRecord('bob-0'), {
+        uri: uri(BOB, 'app.knightsky.reject', '3kr'),
+        cid: 'r',
+        value: { subject: { uri: resigned.uri, cid: resigned.cid }, reason: 'illegalMove' },
+      });
+      respond(resigned);
+      await resigning;
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'myTurn',
+        rejection: { reason: 'illegalMove' },
+      });
+    });
+
     it('writes the agreed position when the opponent is ahead of my record', async () => {
       const { games, writer, change } = accepted();
       await games.move(MY_URI, 'e2e4');
@@ -591,7 +682,11 @@ describe('createOnlineGames', () => {
       const myRecord = myInvite('mine-0', { challenge: { uri: BOB_URI, cid: 'bob-0' } });
       const game = { gameId: BOB_URI, opponentDid: BOB, myRecord, opponentRecord: null };
       report.onChange(BOB_URI, { type: 'added', game });
-      expect(games.get(BOB_URI)).toMatchObject({ phase: 'waiting', canCancel: false });
+      expect(games.get(BOB_URI)).toMatchObject({
+        phase: 'waiting',
+        canCancel: false,
+        openInvite: false,
+      });
       await expect(games.cancelInvite(BOB_URI)).resolves.toMatchObject({ ok: false });
       expect(writer.cancelInvite).not.toHaveBeenCalled();
     });
@@ -623,7 +718,11 @@ describe('createOnlineGames', () => {
         error: 'offline',
         code: 'NetworkError',
       });
-      expect(games.get(MY_URI)).toMatchObject({ phase: 'waiting', canCancel: true });
+      expect(games.get(MY_URI)).toMatchObject({
+        phase: 'waiting',
+        canCancel: true,
+        openInvite: true,
+      });
       await expect(games.cancelInvite(MY_URI)).resolves.toEqual({ ok: true });
     });
 

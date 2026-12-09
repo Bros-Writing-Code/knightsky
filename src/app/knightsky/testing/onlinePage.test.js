@@ -27,6 +27,7 @@ class Element extends EventTarget {
     this.dataset = {};
     this.hidden = false;
     this.textContent = '';
+    this.style = {};
     const classes = new Set();
     this.classList = {
       add: (name) => classes.add(name),
@@ -36,8 +37,8 @@ class Element extends EventTarget {
   focus() {
     document.activeElement = this;
   }
-  append(element) {
-    this.children.push(element);
+  append(...elements) {
+    this.children.push(...elements);
   }
   replaceChildren(...children) {
     this.children = children;
@@ -74,6 +75,26 @@ const view = (overrides = {}) => ({
   timeControl: null,
   ...overrides,
 });
+
+/** All text in a fake element and its children, as a browser's textContent would give. */
+const allText = (node) =>
+  typeof node === 'string' ? node : node.textContent + node.children.map(allText).join('');
+/** The first element under `node` (itself included) that `test` accepts. */
+const findIn = (node, test) => {
+  if (typeof node === 'string') {
+    return undefined;
+  }
+  if (test(node)) {
+    return node;
+  }
+  for (const child of node.children) {
+    const found = findIn(child, test);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -178,7 +199,7 @@ describe('online Play screen', () => {
 
     await vi.waitFor(() => {
       const [item] = elements.get('online-games-list').children;
-      expect(item.children[0].textContent).toContain('@bob.example');
+      expect(allText(item)).toContain('@bob.example');
     });
     expect(elements.get('online-connection').textContent).toBe('Connection lost. Reconnecting…');
     options.onReconnect();
@@ -613,29 +634,57 @@ describe('online Play screen', () => {
     });
   });
 
-  describe('copy an open invite link again (#224)', () => {
+  describe('copy an open invite link again (#224, #257)', () => {
     const inviteId = 'at://did:plc:alice/app.knightsky.game/3kinvite';
-    const items = () => elements.get('online-games-list').children;
-    const copyButton = (item) => item.children.find((child) => child.dataset.copyId);
+    const card = () => elements.get('online-invite');
+    const copyButton = () => findIn(card(), (node) => node.dataset?.copyId);
 
-    it('lets me copy the link of an invite that is not accepted yet', async () => {
-      const writeText = vi.fn(async () => {});
-      vi.stubGlobal('navigator', { clipboard: { writeText } });
-      await mounted();
-      views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '' }));
+    async function withInvite(extra) {
+      const page = await mounted(extra);
+      views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '', openInvite: true }));
       options.onChange(inviteId, 'updated');
-      const [item] = items();
-      expect(item.children[0].textContent).toContain('Invite not accepted yet');
-      const copy = copyButton(item);
-      expect(copy.textContent).toBe('Copy invite link');
-      copy.dispatchEvent(new Event('click'));
-      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(inviteLink(inviteId)));
-      expect(elements.get('online-message').textContent).toBe('Invite link copied.');
-      expect(copyButton(items()[0]).textContent).toBe('Copied');
+      page.select(inviteId);
+      return page;
+    }
+
+    it('shows the selected invite as not sent yet, with Copy invite link', async () => {
+      await withInvite();
+      const [item] = elements.get('online-games-list').children;
+      expect(allText(item)).toContain('Waiting for did:plc:bob');
+      expect(card().hidden).toBe(false);
+      expect(allText(card())).toContain('Invite to did:plc:bob');
+      expect(allText(card())).toContain('Not sent yet');
+      expect(allText(copyButton())).toBe('Copy invite link');
     });
 
-    it('shows no copy button once the game has started or ended', async () => {
-      await mounted();
+    it('copies the link, then says to send it', async () => {
+      const writeText = vi.fn(async () => {});
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      const announcer = { say: vi.fn() };
+      await withInvite({ announcer });
+      copyButton().dispatchEvent(new Event('click'));
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(inviteLink(inviteId)));
+      expect(allText(card())).toContain('Link copied! Now send it to did:plc:bob');
+      expect(allText(card())).not.toContain('Not sent yet');
+      expect(allText(copyButton())).toBe('Copy again');
+      expect(announcer.say).toHaveBeenCalledWith('Invite link copied.');
+      expect(elements.get('online-message').textContent).toBe('');
+    });
+
+    it("shows no card for Bob's invite that I accepted before his record is read", async () => {
+      const page = await mounted();
+      const bobsInvite = 'at://did:plc:bob/app.knightsky.game/3kbob';
+      views.set(bobsInvite, view({ gameId: bobsInvite, phase: 'waiting', openInvite: false }));
+      options.onChange(bobsInvite, 'updated');
+      page.select(bobsInvite);
+      expect(card().hidden).toBe(true);
+      expect(allText(elements.get('online-games-list').children[0])).toContain(
+        'Accepted, starting…',
+      );
+    });
+
+    it('shows no card once the game has started or ended', async () => {
+      const page = await mounted();
       views.set('game-a', view({ phase: 'myTurn' }));
       views.set(
         'game-b',
@@ -646,34 +695,44 @@ describe('online Play screen', () => {
         }),
       );
       options.onChange('game-a', 'updated');
-      for (const item of items()) {
-        expect(copyButton(item)).toBeUndefined();
+      for (const id of ['game-a', 'game-b']) {
+        page.select(id);
+        expect(card().hidden).toBe(true);
       }
+      const chips = elements.get('online-games-list').children.map(allText);
+      expect(chips[0]).toContain('Your move');
+      expect(chips[1]).toContain('You won');
     });
 
     it('shows the link to copy by hand when the clipboard cannot be used', async () => {
       vi.stubGlobal('navigator', {
         clipboard: { writeText: vi.fn(async () => Promise.reject(new Error('denied'))) },
       });
-      await mounted();
-      views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '' }));
-      options.onChange(inviteId, 'updated');
-      copyButton(items()[0]).dispatchEvent(new Event('click'));
+      await withInvite();
+      copyButton().dispatchEvent(new Event('click'));
       await vi.waitFor(() =>
         expect(elements.get('online-message').textContent).toBe(
           `Copy this invite link: ${inviteLink(inviteId)}`,
         ),
       );
+      expect(allText(card())).toContain('Not sent yet');
     });
   });
 
   describe('cancel an open invite (#225)', () => {
     const inviteId = 'at://did:plc:alice/app.knightsky.game/3kinvite';
     const invite = (overrides = {}) =>
-      view({ gameId: inviteId, phase: 'waiting', pgn: '', canCancel: true, ...overrides });
+      view({
+        gameId: inviteId,
+        phase: 'waiting',
+        pgn: '',
+        canCancel: true,
+        openInvite: true,
+        ...overrides,
+      });
     const message = () => elements.get('online-message').textContent;
-    const cancelButton = (item = elements.get('online-games-list').children[0]) =>
-      item?.children.find((child) => child.dataset.cancelId);
+    const cancelButton = () =>
+      findIn(elements.get('online-invite'), (node) => node.dataset?.cancelId);
     const click = () => cancelButton().dispatchEvent(new Event('click'));
     /** What the store does when an invite is cancelled. */
     const drop = () => {
@@ -681,10 +740,13 @@ describe('online Play screen', () => {
       options.onChange(inviteId, 'updated');
     };
 
-    async function withInvite(extra) {
+    async function withInvite(extra, { select = true } = {}) {
       const page = await mounted(extra);
       views.set(inviteId, invite());
       options.onChange(inviteId, 'updated');
+      if (select) {
+        page.select(inviteId); // the card with Cancel invite is the selected invite's (#257)
+      }
       return page;
     }
 
@@ -747,8 +809,7 @@ describe('online Play screen', () => {
     });
 
     it('resets the page when the selected invite is dropped, here or in another tab', async () => {
-      const page = await withInvite();
-      page.select(inviteId);
+      await withInvite();
       expect(location.searchParams.get('game')).toBe(inviteId);
       drop();
       expect(location.searchParams.has('game')).toBe(false);
@@ -768,7 +829,7 @@ describe('online Play screen', () => {
 
     it('keeps waiting for the game in the URL while other games change', async () => {
       vi.stubGlobal('location', new URL('https://example.test/play.html?game=game-a'));
-      await withInvite();
+      await withInvite({}, { select: false });
       drop();
       expect(location.searchParams.get('game')).toBe('game-a');
       expect(elements.get('game-status').textContent).toBe('Waiting for the selected game…');
@@ -942,6 +1003,7 @@ describe('online clocks (#65)', () => {
     });
 
     it('Rematch invites the same opponent with the colours swapped and the same clock', async () => {
+      mocks.profile.mockResolvedValue({ handle: 'bob.test', displayName: 'Bob' });
       const gameOver = fakePanel();
       const timeControl = { initialMs: 300_000, incrementMs: 3_000 };
       // The new invite usually reaches the store only after sendInvite() returns.
@@ -960,18 +1022,22 @@ describe('online clocks (#65)', () => {
         expect(store.sendInvite).toHaveBeenCalledWith('did:plc:bob', 'white', timeControl),
       );
       await vi.waitFor(() => expect(location.searchParams.get('game')).toBe('game-new'));
-      expect(elements.get('online-message').textContent).toBe(
-        'Rematch invite sent. Use Copy invite link to send it to your opponent.',
-      );
+      // #257: nothing has reached Bob yet. The notice says nothing; the invite's card says it
+      // is not sent, once the invite reaches the store.
+      expect(elements.get('online-message').textContent).toBe('');
       expect(gameOver.close).toHaveBeenCalled();
 
       ground.set.mockClear();
       views.set(
         'game-new',
-        view({ gameId: 'game-new', myColor: 'white', phase: 'waiting', pgn: '' }),
+        view({ gameId: 'game-new', myColor: 'white', phase: 'waiting', pgn: '', openInvite: true }),
       );
       options.onChange('game-new', 'updated');
       expect(ground.set).toHaveBeenCalledWith({ orientation: 'white' });
+      const card = elements.get('online-invite');
+      expect(allText(card)).toContain('Rematch with Bob');
+      expect(allText(card)).toContain('Not sent yet');
+      expect(allText(document.activeElement)).toBe('Copy invite link');
     });
 
     it('looks up my name when the page starts, so Copy PGN has it the first time', async () => {

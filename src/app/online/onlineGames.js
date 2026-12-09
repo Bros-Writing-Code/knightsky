@@ -43,6 +43,7 @@ const START = /** @type {Position} */ ({
  *   drawOffered: boolean,
  *   canResign: boolean,
  *   canCancel: boolean,
+ *   openInvite: boolean,
  *   rejection: { reason: string, message?: string } | null,
  *   refused: RejectReason | null,
  *   error: CodedError | null,
@@ -280,16 +281,23 @@ function handleChange(store, gameId, { game, rejection }) {
     myCids.add(game.myRecord.cid);
     setMine(entry, game.myRecord);
   }
+  // Set before refereeing: a rejected game end of mine doesn't count, so their record is
+  // refereed against my record without it.
+  const endWasRejected = isRejectedEnd(entry);
+  if (rejection?.value.subject.cid === entry.mine.cid) {
+    entry.rejection = rejection;
+  }
+  // Their record already seen while my end stood got no real check (my game was over), so it is
+  // refereed again now that the end is rejected.
+  const again = !endWasRejected && isRejectedEnd(entry);
   const kind = game.opponentRecord
     ? referee(
         { myDid, writer, onError: (id, error) => handleError(store, id, error), now },
         entry,
         game.opponentRecord,
+        again,
       )
     : 'updated';
-  if (rejection?.value.subject.cid === entry.mine.cid) {
-    entry.rejection = rejection;
-  }
   onChange(gameId, kind);
 }
 
@@ -369,7 +377,7 @@ async function resignGame(store, gameId) {
     store.myCids.add(record.cid);
     entry.mine = record;
     entry.minePosition = position;
-    entry.rejection = null; // the new record replaces the rejected one (compare setMine)
+    clearOldRejection(entry); // the new record replaces the rejected one (compare setMine)
     result = /** @type {const} */ ({ ok: true });
   } catch (error) {
     const coded = asCodedError(error);
@@ -451,7 +459,7 @@ async function writeMine(store, gameId, entry, position, write) {
     store.myCids.add(record.cid);
     entry.mine = record;
     entry.minePosition = position;
-    entry.rejection = null;
+    clearOldRejection(entry);
   } catch (error) {
     entry.error = asCodedError(error);
   }
@@ -535,10 +543,12 @@ function claimTimeout(store, gameId, at) {
  *   now: () => number }} ctx
  * @param {Entry} entry
  * @param {FetchedRecord} record
+ * @param {boolean} [again] referee it even if it was refereed before
  * @returns {'moved' | 'updated'} `moved` if it added a move that passed
  */
-function referee({ myDid, writer, onError, now }, entry, record) {
-  if (record.cid === entry.opponent?.cid || entry.judged.has(record.cid)) {
+function referee({ myDid, writer, onError, now }, entry, record, again = false) {
+  const seen = record.cid === entry.opponent?.cid || entry.judged.has(record.cid);
+  if (seen && !again) {
     return 'updated';
   }
   entry.judged.add(record.cid);
@@ -549,7 +559,7 @@ function referee({ myDid, writer, onError, now }, entry, record) {
     return 'updated';
   }
   // respondToOpponent returns none for a record still one move behind mine (waiting for a reply).
-  const response = respondToOpponent(entry.mine, record, now());
+  const response = respondToOpponent(withoutRejectedEnd(entry), record, now());
   // #65: a new move's clock must add up (ADR 0016). Only a move is checked: a resign or draw
   // offer keeps the old movedAt. With no earlier accepted record (e.g. on page load) there is
   // nothing to check it against. respondToOpponent compares with my record, so a draw offer
@@ -618,14 +628,18 @@ function changedClockInClaim(entry, value, response) {
  * @param {Extract<import('../../atproto/respond.js').Response, { type: 'move' | 'end' }>} response
  */
 function writeEnd({ writer, onError }, entry, response) {
-  if (entry.mine.value.status === 'ended') {
+  if (entry.mine.value.status === 'ended' && !isRejectedEnd(entry)) {
     return;
   }
-  // A timeout after their move (#178) isn't on the board, so postMove() would not write it.
+  // A timeout (#178) or resignation after their move isn't on the board, so postMove() would not
+  // write it.
+  const offBoard =
+    response.type === 'move' &&
+    ['timeout', 'resignation'].includes(response.end?.termination ?? '');
   const write =
     response.type === 'end'
       ? writer.updateGame(entry.mine, response.fields)
-      : response.end?.termination === 'timeout'
+      : offBoard
         ? writer.updateGame(entry.mine, {
             pgn: response.pgn,
             fen: GameStatetoFEN(response.state),
@@ -698,7 +712,8 @@ function setMine(entry, record) {
  * @returns {Position}
  */
 function settled(entry) {
-  const mine = entry.rejection ? null : entry.minePosition;
+  // A rejected game end keeps its moves: my client only writes an end at the settled position.
+  const mine = entry.rejection && !isRejectedEnd(entry) ? null : entry.minePosition;
   const theirs = entry.theirs;
   if (!mine || !theirs) {
     return mine ?? theirs ?? START;
@@ -715,7 +730,7 @@ function settled(entry) {
  */
 function outcome(entry, state) {
   const mine = entry.mine.value;
-  if (mine.status === 'ended') {
+  if (mine.status === 'ended' && !entry.rejection) {
     return { termination: mine.termination, result: mine.result };
   }
   const theirs = entry.opponent && endFieldsFromOpponent(entry.opponent.value);
@@ -724,6 +739,44 @@ function outcome(entry, state) {
   }
   const ended = gameEndFields(state, mine.color);
   return ended && { termination: ended.termination, result: ended.result };
+}
+
+/**
+ * After my write, a rejection of an older version of my record no longer applies. A rejection of
+ * the new version stays: its echo and the rejection can arrive before the write's response.
+ *
+ * @param {Entry} entry
+ */
+function clearOldRejection(entry) {
+  if (entry.rejection?.value.subject.cid !== entry.mine.cid) {
+    entry.rejection = null;
+  }
+}
+
+/**
+ * Whether the opponent rejected my record that ends the game (e.g. my resignation). The game then
+ * goes on as if I had not ended it, like a rejected move.
+ *
+ * @param {Entry} entry
+ */
+function isRejectedEnd(entry) {
+  return entry.rejection !== null && entry.mine.value.status === 'ended';
+}
+
+/**
+ * My record as the referee should see it: without a game end the opponent rejected.
+ *
+ * @param {Entry} entry
+ * @returns {FetchedRecord}
+ */
+function withoutRejectedEnd(entry) {
+  if (!isRejectedEnd(entry)) {
+    return entry.mine;
+  }
+  const value = { ...entry.mine.value, status: 'active' };
+  delete value.termination;
+  delete value.result;
+  return { ...entry.mine, value };
 }
 
 /** @param {Entry} entry @returns {Phase} */
@@ -800,6 +853,7 @@ function view(entry) {
       drawState(entry.mine.value, entry.opponent.value) === 'theyOffered',
     canResign: canResign(entry),
     canCancel: canCancel(entry),
+    openInvite: isOpenInvite(entry),
     rejection: rejection ? { reason: rejection.reason, message: rejection.message } : null,
     refused: entry.refused,
     error: entry.error,

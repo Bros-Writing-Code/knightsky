@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # pa11y-ci's Puppeteer downloads Chrome on every npm ci. Runners already have Chrome.
+  PUPPETEER_SKIP_DOWNLOAD: true
+
 concurrency:
   # PRs share a group per branch, so a new push cancels the outdated run.
   # Pushes to main use the unique run_id, so every merge gets its own full run.
@@ -154,6 +158,24 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+
+  # Report only for now: not a required check, and deploy does not wait for it. #78 brought it to
+  # 0 errors; once it passes here, add it to deploy's needs and the required checks (ADR 0020).
+  a11y:
+    runs-on: ubuntu-latest
+    env:
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+      # Job-wide: the build, the preview server and .pa11yci.cjs all read it and must agree.
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run a11y
 
   deploy:
     needs: [lint, format, test, e2e, build, typecheck] # deploy only if all blocking checks passed

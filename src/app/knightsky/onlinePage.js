@@ -1,7 +1,6 @@
 import { getProfile, initAuth, onSessionDeleted } from '../../atproto/auth.js';
-import { createRecordWriter, inviteLink } from '../../atproto/records.js';
+import { createRecordWriter } from '../../atproto/records.js';
 import { opposite } from '../../shared/colors.js';
-import { createConfirmButton } from '../board/confirmButton.js';
 import { resultToken } from '../board/gameOver.js';
 import { soundForMove } from '../board/sounds.js';
 import { clockText } from '../game/clock.js';
@@ -9,6 +8,7 @@ import { createOnlineGames } from '../online/onlineGames.js';
 import { loadAvatar } from './avatar.js';
 import { renderMoveList } from './moveList.js';
 import { onlineGameView, timeControlText } from './onlineGameView.js';
+import { createOnlineList } from './onlineList.js';
 
 const el = (id) => document.getElementById(id);
 /** What the page says while no game is selected. */
@@ -43,13 +43,10 @@ class OnlinePage {
     this.resignConfirm = resignConfirm ?? { reset() {} };
     /** Reads the armed Cancel invite button out (#225), as for Resign (#196). */
     this.announcer = announcer ?? { say() {} };
-    /** The Cancel invite button of each invite that can be cancelled, by game ID (#225). */
-    this.cancelButtons = new Map();
+    /** The "Your online games" list, with its Copy and Cancel invite buttons (#224, #225). */
+    this.list = createOnlineList(this, this.announcer);
     /** The game whose resignation is being saved (#117), so its Resign button waits. */
     this.resigningId = '';
-    /** The open invite whose link was just copied (#224), and what the list says about it. */
-    this.copiedId = '';
-    this.listNotice = '';
     /** The page's premove queue (#139): my pieces stay movable on the opponent's turn. */
     this.premoves = premoves;
     this.selectedId = new URLSearchParams(location.search).get('game') || '';
@@ -82,7 +79,7 @@ class OnlinePage {
               : `@${profile.handle}`,
           );
           if (this.store) {
-            this.renderList();
+            this.list.render();
             this.renderPlayers(this.store.get(this.selectedId));
           }
         })
@@ -140,144 +137,6 @@ class OnlinePage {
         this.store.claimTimeout(game.gameId);
       }
     }
-  }
-
-  renderList() {
-    const list = el('online-games-list');
-    const focused = document.activeElement?.dataset ?? {};
-    const games = this.store?.list() ?? [];
-    const cancelButtons = new Map();
-    list.replaceChildren();
-    for (const view of games) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.gameId = view.gameId;
-      const phase =
-        view.phase === 'myTurn'
-          ? 'Your move'
-          : view.phase === 'theirTurn'
-            ? 'Their move'
-            : view.phase === 'waiting'
-              ? 'Invite not accepted yet'
-              : view.phase;
-      button.textContent = `${this.nameOf(view.opponentDid)} · ${phase}`;
-      if (view.gameId === this.selectedId) {
-        button.setAttribute('aria-current', 'true');
-      }
-      button.addEventListener('click', () => this.select(view.gameId));
-      const item = document.createElement('li');
-      item.append(button);
-      if (view.phase === 'waiting') {
-        item.append(this.copyInviteButton(view));
-      }
-      if (view.canCancel) {
-        // The same element across redraws, so a redraw doesn't undo the first click.
-        const cancel = this.cancelButtons.get(view.gameId) ?? this.cancelInviteButton(view.gameId);
-        // A title, not an aria-label: that would hide the confirm label from screen readers.
-        cancel.title = `Invite to ${this.nameOf(view.opponentDid)}`;
-        cancelButtons.set(view.gameId, cancel);
-        item.append(cancel);
-      }
-      list.append(item);
-    }
-    this.cancelButtons = cancelButtons; // forgets the buttons of invites that can't be cancelled
-    this.restoreFocus(list, focused);
-    if (games.length) {
-      el('online-message').textContent = this.listNotice;
-    }
-  }
-
-  /** Focuses the redrawn button that stands for the one focused before, given its dataset. */
-  restoreFocus(list, { gameId, copyId, cancelId }) {
-    const find = (name, id) => list.querySelector(`[data-${name}-id="${CSS.escape(id)}"]`);
-    if (copyId) {
-      find('copy', copyId)?.focus();
-    } else if (gameId || cancelId) {
-      // While a cancel (#225) is being saved its button is gone, so the game itself gets the focus;
-      // once the game is dropped, the first one in the list does.
-      const same = this.cancelButtons.get(cancelId) ?? find('game', gameId ?? cancelId);
-      (same ?? list.querySelector('button'))?.focus();
-    }
-  }
-
-  /**
-   * #224: a button that copies an open invite's link again, e.g. after the invite dialog was
-   * closed. The link is rebuilt from the game ID, the same one the dialog showed.
-   */
-  copyInviteButton(view) {
-    const copy = document.createElement('button');
-    copy.type = 'button';
-    copy.className = 'copy-invite';
-    copy.dataset.copyId = view.gameId;
-    copy.textContent = this.copiedId === view.gameId ? 'Copied' : 'Copy invite link';
-    copy.setAttribute('aria-label', `Copy the invite link for ${this.nameOf(view.opponentDid)}`);
-    copy.addEventListener('click', () => void this.copyInvite(view.gameId));
-    return copy;
-  }
-
-  /** Copies an open invite's link; if the clipboard can't be used, shows the link to copy. */
-  async copyInvite(gameId) {
-    let link;
-    try {
-      link = inviteLink(gameId);
-    } catch {
-      this.showListNotice('This game has no invite link.');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(link);
-      this.copiedId = gameId;
-      this.showListNotice('Invite link copied.');
-      clearTimeout(this.copiedTimer);
-      this.copiedTimer = setTimeout(() => {
-        this.copiedId = '';
-        this.showListNotice('');
-      }, 2000);
-    } catch {
-      this.showListNotice(`Copy this invite link: ${link}`);
-    }
-  }
-
-  /** #225: a two-click button that cancels an invite nobody accepted yet. */
-  cancelInviteButton(gameId) {
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'cancel-invite';
-    cancel.dataset.cancelId = gameId;
-    createConfirmButton(cancel, {
-      label: 'Cancel invite',
-      confirmLabel: 'Confirm cancel?',
-      onArm: () => this.announcer.say('Confirm cancel? Press again to cancel the invite.'),
-      onConfirm: () => void this.cancelInvite(gameId),
-    });
-    return cancel;
-  }
-
-  /** Cancels an invite (#225). onChange() takes the game off the page; this only says how it went. */
-  async cancelInvite(gameId) {
-    const source = this.store;
-    if (!source) {
-      return;
-    }
-    // The timer of a link copied a moment ago would otherwise clear these messages.
-    const notify = (text) => {
-      clearTimeout(this.copiedTimer);
-      this.copiedId = '';
-      this.showListNotice(text);
-    };
-    notify('Cancelling the invite…');
-    const result = await source.cancelInvite(gameId);
-    if (source !== this.store) {
-      return; // signed out meanwhile
-    }
-    notify(result.ok ? 'Invite cancelled.' : `Could not cancel the invite: ${result.error}.`);
-  }
-
-  /** A message under "Your online games" (a status region, so screen readers hear it). */
-  showListNotice(text) {
-    this.listNotice = text;
-    el('online-message').textContent = text;
-    this.renderList();
   }
 
   renderGame(view) {
@@ -395,11 +254,11 @@ class OnlinePage {
       return;
     }
     if (!result.ok) {
-      this.showListNotice(`Could not send the rematch: ${result.error}.`);
+      this.list.notify(`Could not send the rematch: ${result.error}.`);
       return;
     }
     this.open(result.gameId);
-    this.showListNotice('Rematch invite sent. Use Copy invite link to send it to your opponent.');
+    this.list.notify('Rematch invite sent. Use Copy invite link to send it to your opponent.');
   }
 
   /** Resign (#117) is enabled while the game is going on and no resignation is being saved. */
@@ -538,7 +397,7 @@ class OnlinePage {
     this.scheduled = null;
     this.ground.set({ orientation: view.myColor });
     this.renderGame(view);
-    this.renderList();
+    this.list.render();
   }
 
   /**
@@ -558,7 +417,7 @@ class OnlinePage {
     url.searchParams.set('game', id);
     history.replaceState(history.state, '', url);
     el('game-status').textContent = 'Waiting for the selected game…';
-    this.renderList();
+    this.list.render();
   }
 
   onChange(id) {
@@ -574,7 +433,7 @@ class OnlinePage {
       }
       this.renderGame(view);
     }
-    this.renderList();
+    this.list.render();
   }
 
   /** Back to no game selected, when the selected invite was cancelled here or in another tab. */
@@ -726,7 +585,7 @@ class OnlinePage {
       el('game-status').textContent = this.selectedId
         ? 'Waiting for the selected game…'
         : CHOOSE_GAME;
-      this.renderList();
+      this.list.render();
     } catch {
       if (generation !== this.lifecycle) {
         return;

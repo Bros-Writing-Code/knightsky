@@ -341,7 +341,7 @@ The tests drive the real `@atcute/jetstream` client with a fake WebSocket and a 
 
 ## Auth Tests
 
-[auth.test.js](./testing/auth.test.js) tests `getProfile` with a mocked `fetch`: a successful lookup (and the request URL), an HTTP error, and a network failure. The OAuth redirect flow needs a real browser and PDS, so it is checked by hand (see the browser checklist in the [demo spec](../../docs/specs/chessground-demo.md)).
+[auth.test.js](./testing/auth.test.js) tests `getProfile` with a mocked `fetch`: a successful lookup (and the request URL), an HTTP error, and a network failure. The OAuth redirect flow needs a real browser and PDS, so it is checked by hand (see the browser checklist in the [Play screen spec](../../docs/specs/play-screen.md)).
 
 ## Lexicon Tests
 

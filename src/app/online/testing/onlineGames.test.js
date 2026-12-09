@@ -916,6 +916,18 @@ describe('createOnlineGames', () => {
       expect(writer.postMove).toHaveBeenCalledTimes(1);
     });
 
+    it('refuses my move as soon as my clock reads 0, before the tolerance', async () => {
+      const { games, writer, change, time } = timedGame();
+      await games.move(MY_URI, 'e2e4');
+      const reply = bobRecord('bob-1', { pgn: '1. e4 e5', clock: timed(at(0), 182000) });
+      change('opponentUpdated', myInvite(), reply);
+      time.now = START + 182000; // 0:00, but the opponent can't claim for 2 s yet
+
+      expect(games.clock(MY_URI)).toMatchObject({ white: 0, running: 'white', flagged: null });
+      expect(await games.move(MY_URI, 'g1f3')).toEqual({ ok: false, error: 'You ran out of time' });
+      expect(writer.postMove).toHaveBeenCalledTimes(1);
+    });
+
     it('#178: claims a win once the opponent runs out of time', async () => {
       const { games, writer, time } = timedGame();
       time.now = START + 5000;

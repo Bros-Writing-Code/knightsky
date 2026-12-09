@@ -28,6 +28,15 @@ export const START_PIECES = (() => {
  * @returns {Promise<{ x: number, y: number }>} The square's centre in page pixels.
  */
 async function squareCenter(page, square) {
+  // Chessground caches the board's position and forgets it on the page's next scroll event,
+  // which the browser sends with the next animation frame. Clicking a button below the board
+  // scrolls the page, so a board click right after it would land on the square the cached
+  // position points to, a few rows off. Waiting two frames lets the scroll event come first.
+  await page.evaluate(async () => {
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextFrame();
+    await nextFrame();
+  });
   const board = page.locator('cg-board');
   const box = await board.boundingBox();
   if (!box) {

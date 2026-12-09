@@ -158,15 +158,17 @@ const FINISHED = [
  *
  * @param {import('@playwright/test').Page} page
  * @param {{ records?: StoredRecord[], reachable?: boolean }} [server]
+ * @returns the fake server
  */
 async function openProfile(page, server) {
-  await signInAsPlayer(page, server);
+  const fake = await signInAsPlayer(page, server);
   await answerProfiles(page, {
     [PLAYER]: { handle: 'ali.bsky.social', displayName: 'Zoe Quinn' },
     [BOB]: { handle: 'bob.bsky.social', displayName: 'Bob Example' },
   });
   await page.goto(PROFILE);
   await expect(page.getByRole('heading', { name: 'Zoe Quinn' })).toBeVisible();
+  return fake;
 }
 
 /**
@@ -299,11 +301,11 @@ test.describe('Profile: downloads and Refresh', () => {
     // Steps: open the Profile page with one finished game, then add a second one to the
     // player's server and press Refresh.
     // Expect: Games goes from 1 to 2 and the table gets a second row, without reloading the page.
-    const records = [FINISHED[1]];
-    await openProfile(page, { records });
+    const server = await openProfile(page, { records: [FINISHED[1]] });
     await expect(counts(page).total).toHaveText('1');
 
-    records.push(FINISHED[0]);
+    // Straight into the server's store, without a Jetstream event, so only Refresh can find it.
+    server.records.set(FINISHED[0].uri, FINISHED[0]);
     await page.getByRole('button', { name: 'Refresh' }).click();
 
     await expect(counts(page).total).toHaveText('2');

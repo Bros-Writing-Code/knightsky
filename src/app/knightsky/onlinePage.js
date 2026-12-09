@@ -258,7 +258,10 @@ class OnlinePage {
       return;
     }
     this.open(result.gameId);
-    this.list.notify('Rematch invite sent. Use Copy invite link to send it to your opponent.');
+    // #257: the invite only reaches the opponent once the player sends them its link.
+    this.list.notify(
+      `Rematch invite ready. Send ${this.nameOf(view.opponentDid)} its link with Copy invite link.`,
+    );
   }
 
   /** Resign (#117) is enabled while the game is going on and no resignation is being saved. */

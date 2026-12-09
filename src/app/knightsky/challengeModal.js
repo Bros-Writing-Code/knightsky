@@ -37,8 +37,10 @@ const CLOSE_ICON =
   '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6L6 18"></path></svg>';
 const SEARCH_ICON =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>';
-const CHECK_ICON =
-  '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>';
+const COPY_ICON =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V6a2 2 0 0 1 2-2h9"></path></svg>';
+const MESSAGE_ICON =
+  '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><path d="M8 10h.01"></path><path d="M12 10h.01"></path><path d="M16 10h.01"></path></svg>';
 
 /**
  * An element whose content is a fixed SVG from this file, never player text.
@@ -70,15 +72,18 @@ function segment(name, value, checked, label, sub) {
   return el('label', { class: 'segment' }, [input, ...text]);
 }
 
+/** The letter shown in a player's avatar. @param {string} name */
+function initialOf(name) {
+  return (name.replace(/^@/, '').charAt(0) || '?').toUpperCase();
+}
+
 /**
  * @param {Choice} person
  * @param {boolean} checked
  * @param {string} detail second line, e.g. the handle
  */
 function personOption(person, checked, detail) {
-  const initial = el('span', { class: 'avatar', 'aria-hidden': 'true' }, [
-    (person.name.replace(/^@/, '').charAt(0) || '?').toUpperCase(),
-  ]);
+  const initial = el('span', { class: 'avatar', 'aria-hidden': 'true' }, [initialOf(person.name)]);
   initial.style.background = avatarColor(person.handle);
   return el('label', { class: 'person' }, [
     el('input', {
@@ -197,31 +202,66 @@ function paceSection() {
   return { node, select };
 }
 
-/** The view after sending: what was sent, the invite link, and what to do next. */
-function sentView() {
-  const title = el('strong', { class: 'sent-title', tabindex: '-1' });
+/**
+ * #257: the step after the invite is created. Nothing reaches the opponent until the player
+ * sends them the link, so this view says so and makes copying the link its one main action.
+ */
+function linkView() {
+  const avatar = el('span', { class: 'avatar', 'aria-hidden': 'true' });
+  const name = el('strong');
+  const terms = el('span');
+  const title = el('strong', { class: 'step-title', tabindex: '-1' }, ['Copy this invite link...']);
   const text = el('p');
   const linkInput = /** @type {HTMLInputElement} */ (
-    el('input', { type: 'text', readonly: true, class: 'link-input', 'aria-label': 'Invite link' })
+    el('input', { id: 'challenge-link', type: 'text', readonly: true, class: 'link-input' })
   );
-  const linkHelp = el('p', { class: 'muted small' });
-  const copy = el('button', { type: 'button', class: 'button' }, ['Copy link']);
+  const copyLabel = el('span', {}, ['Copy invite link']);
+  const copy = el('button', { type: 'button', class: 'button primary copy-button' }, [
+    withIcon('span', { class: 'button-icon' }, COPY_ICON),
+    copyLabel,
+  ]);
+  const node = el('div', { class: 'challenge-step' }, [
+    el('div', { class: 'invite-summary' }, [
+      avatar,
+      el('span', { class: 'player-text' }, [name, terms]),
+      el('span', { class: 'not-sent' }, ['Not sent yet']),
+    ]),
+    el('div', { class: 'step-heading' }, [title, text]),
+    el('div', { class: 'field' }, [
+      el('label', { for: 'challenge-link', class: 'field-label' }, ['Invite link']),
+      linkInput,
+    ]),
+    copy,
+  ]);
+  node.hidden = true;
+  return { node, avatar, name, terms, title, text, linkInput, copy, copyLabel };
+}
+
+/** #257: shown once the link is copied. It says what to do with the link. */
+function copiedView() {
+  const title = el('strong', { class: 'step-title', tabindex: '-1' });
+  const text = el('p');
+  const linkInput = /** @type {HTMLInputElement} */ (
+    el('input', {
+      type: 'text',
+      readonly: true,
+      class: 'link-input',
+      'aria-label': 'Copied invite link',
+    })
+  );
+  const copy = el('button', { type: 'button', class: 'button' }, ['Copy again']);
   copy.addEventListener('click', () => copyLink(linkInput, copy));
   const again = el('button', { type: 'button', class: 'button' }, ['Challenge someone else']);
   const done = el('button', { type: 'button', class: 'button primary' }, ['Done']);
-  const node = el('div', { class: 'challenge-sent' }, [
-    withIcon('span', { class: 'sent-icon' }, CHECK_ICON),
+  const node = el('div', { class: 'challenge-copied' }, [
+    withIcon('span', { class: 'copied-icon' }, MESSAGE_ICON),
     title,
     text,
-    el('div', { class: 'share' }, [
-      el('span', { class: 'field-label' }, ['Invite link']),
-      linkHelp,
-      el('div', { class: 'share-row' }, [linkInput, copy]),
-    ]),
+    el('div', { class: 'share-row' }, [linkInput, copy]),
     el('div', { class: 'actions' }, [again, done]),
   ]);
   node.hidden = true;
-  return { node, title, text, linkInput, linkHelp, copy, again, done };
+  return { node, title, text, linkInput, copy, again, done };
 }
 
 /** Every element the modal updates after it is built. */
@@ -229,6 +269,7 @@ function buildParts() {
   const opponent = opponentSection();
   const pace = paceSection();
   const error = el('p', { class: 'challenge-error', role: 'alert' });
+  const hint = el('p', { class: 'muted small' });
   const cancel = el('button', { type: 'button', class: 'button' }, ['Cancel']);
   const send = /** @type {HTMLButtonElement} */ (
     el('button', { type: 'submit', class: 'button primary' })
@@ -238,11 +279,22 @@ function buildParts() {
       opponent.node,
       colorSection(),
       pace.node,
+      hint,
       error,
       el('div', { class: 'actions' }, [cancel, send]),
     ])
   );
-  return { form, opponent, pace, error, cancel, send, sent: sentView() };
+  return {
+    form,
+    opponent,
+    pace,
+    hint,
+    error,
+    cancel,
+    send,
+    link: linkView(),
+    copied: copiedView(),
+  };
 }
 
 /**
@@ -252,11 +304,12 @@ function buildParts() {
  */
 
 /**
- * Builds the form and the "Challenge sent" view (one shown at a time) and wires them up.
+ * Builds the form and the two steps after it (#257): copy the invite link, then send it. One is
+ * shown at a time.
  *
  * @param {ChallengeServices} services
  * @param {HTMLDialogElement} dialog
- * @param {HTMLElement} title the modal's heading, which says when the challenge is sent
+ * @param {HTMLElement} title the modal's heading, which names the step
  * @returns {HTMLElement[]}
  */
 function challengeViews(services, dialog, title) {
@@ -276,19 +329,28 @@ function challengeViews(services, dialog, title) {
   });
   parts.form.addEventListener('submit', (event) => {
     event.preventDefault();
-    submit(state, parts, services).then((sent) => {
-      if (sent) {
-        title.textContent = 'Challenge sent';
+    submit(state, parts, services).then((created) => {
+      if (created) {
+        title.textContent = 'One More Step...';
       }
     });
   });
   parts.cancel.addEventListener('click', () => dialog.close());
-  parts.sent.done.addEventListener('click', () => dialog.close());
-  parts.sent.again.addEventListener('click', () => {
+  parts.link.copy.addEventListener('click', async () => {
+    if (await copyLink(parts.link.linkInput, parts.link.copyLabel)) {
+      title.textContent = 'Link copied!';
+      parts.copied.copy.textContent = 'Copy again';
+      parts.link.node.hidden = true;
+      parts.copied.node.hidden = false;
+      parts.copied.title.focus();
+    }
+  });
+  parts.copied.done.addEventListener('click', () => dialog.close());
+  parts.copied.again.addEventListener('click', () => {
     title.textContent = 'Challenge a player';
     state.picked = null;
     parts.opponent.query.value = '';
-    parts.sent.node.hidden = true;
+    parts.copied.node.hidden = true;
     parts.form.hidden = false;
     draw(state, parts, true);
     parts.opponent.query.focus();
@@ -303,7 +365,7 @@ function challengeViews(services, dialog, title) {
       draw(state, parts, true);
     });
   draw(state, parts, true);
-  return [parts.form, parts.sent.node];
+  return [parts.form, parts.link.node, parts.copied.node];
 }
 
 /**
@@ -336,9 +398,11 @@ function draw(state, parts, people) {
     drawPeople(state, parts);
   }
   const opponent = chosen(state, parts);
-  parts.send.textContent = opponent
-    ? `Send challenge to ${firstName(opponent.name)}`
-    : 'Pick an opponent';
+  const first = opponent ? firstName(opponent.name) : null;
+  parts.send.textContent = first ? `Create invite for ${first}` : 'Pick an opponent';
+  parts.hint.textContent = first
+    ? `Next you get a link to send ${first}. Nothing reaches ${first} until you send it.`
+    : 'Next you get a link to send your opponent. Nothing reaches them until you send it.';
 }
 
 /** @param {State} state @param {Parts} parts */
@@ -362,7 +426,7 @@ function drawPeople(state, parts) {
 }
 
 /**
- * Sends the challenge and shows the result. Resolves true once it is sent.
+ * Creates the invite and shows its link. Resolves true once it is created.
  *
  * @param {State} state
  * @param {Parts} parts
@@ -385,7 +449,7 @@ async function submit(state, parts, services) {
     return false;
   }
   parts.send.disabled = true;
-  parts.send.textContent = 'Sending…';
+  parts.send.textContent = 'Creating…';
   const outcome = await sendTo(services, opponent, terms);
   parts.send.disabled = false;
   if (!outcome.ok) {
@@ -393,16 +457,22 @@ async function submit(state, parts, services) {
     draw(state, parts, false);
     return false;
   }
-  const { sent } = parts;
+  const { link, copied } = parts;
   const { player } = outcome;
-  sent.title.textContent = `Challenge sent to ${player.name}`;
-  sent.text.textContent = `You play ${terms.color === 'white' ? 'White' : 'Black'} · ${label}. The game shows up in your list as soon as they accept.`;
-  sent.linkHelp.textContent = `Send this link to @${player.handle}. Only they can accept with it.`;
-  sent.linkInput.value = outcome.link;
-  sent.copy.textContent = 'Copy link';
+  const first = firstName(player.name);
+  link.avatar.textContent = initialOf(player.name);
+  link.avatar.style.background = avatarColor(player.handle);
+  link.name.textContent = player.name;
+  link.terms.textContent = `You play ${terms.color === 'white' ? 'White' : 'Black'} · ${label}`;
+  link.text.textContent = `Game created. ${first} won't see your challenge until you send them this link.`;
+  link.linkInput.value = outcome.link;
+  link.copyLabel.textContent = 'Copy invite link';
+  copied.title.textContent = `...Now send it to ${first}`;
+  copied.text.textContent = `Paste the link in a message to @${player.handle}: a DM, a text or an email. The game shows up in My games as soon as ${first} accepts.`;
+  copied.linkInput.value = outcome.link;
   parts.form.hidden = true;
-  sent.node.hidden = false;
-  sent.title.focus();
+  link.node.hidden = false;
+  link.title.focus();
   return true;
 }
 
@@ -430,15 +500,18 @@ async function sendTo(services, opponent, { color, clock }) {
 
 /**
  * Copies the invite link; if the browser refuses, selects it so the player can copy it.
+ * Resolves true when the link is on the clipboard.
  * @param {HTMLInputElement} input
- * @param {HTMLElement} button
+ * @param {HTMLElement} label the text that says how it went
  */
-async function copyLink(input, button) {
+async function copyLink(input, label) {
   try {
     await navigator.clipboard.writeText(input.value);
-    button.textContent = 'Copied';
+    label.textContent = 'Copied';
+    return true;
   } catch {
     input.select();
-    button.textContent = 'Press Ctrl+C to copy';
+    label.textContent = 'Press Ctrl+C to copy';
+    return false;
   }
 }

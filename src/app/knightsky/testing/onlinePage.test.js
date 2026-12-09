@@ -942,6 +942,7 @@ describe('online clocks (#65)', () => {
     });
 
     it('Rematch invites the same opponent with the colours swapped and the same clock', async () => {
+      mocks.profile.mockResolvedValue({ handle: 'bob.test', displayName: 'Bob' });
       const gameOver = fakePanel();
       const timeControl = { initialMs: 300_000, incrementMs: 3_000 };
       // The new invite usually reaches the store only after sendInvite() returns.
@@ -960,8 +961,9 @@ describe('online clocks (#65)', () => {
         expect(store.sendInvite).toHaveBeenCalledWith('did:plc:bob', 'white', timeControl),
       );
       await vi.waitFor(() => expect(location.searchParams.get('game')).toBe('game-new'));
+      // #257: nothing has reached Bob yet, so the notice must not say the invite was sent.
       expect(elements.get('online-message').textContent).toBe(
-        'Rematch invite sent. Use Copy invite link to send it to your opponent.',
+        'Rematch invite ready. Send Bob (@bob.test) its link with Copy invite link.',
       );
       expect(gameOver.close).toHaveBeenCalled();
 

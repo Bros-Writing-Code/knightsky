@@ -1,6 +1,6 @@
 # ADR 0003: Functional chess engine architecture over piece subclasses
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-07
 - **Deciders:** Engine team (Keanu, Russel, Congke)
 - **Related:** ADR 0002 – Chess board representation using 0x88 indexing

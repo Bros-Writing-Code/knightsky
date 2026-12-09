@@ -185,6 +185,10 @@ function startCard(onChallenge) {
     el('a', { class: 'start-option', href: '../play.html?mode=bot' }, [
       el('strong', {}, ['Play the computer']),
     ]),
+    // Two players taking turns on one board (#260), from the same Play screen.
+    el('a', { class: 'start-option', href: '../play.html?mode=bot&opponent=pvp' }, [
+      el('strong', {}, ['Two players on this device']),
+    ]),
     note,
   ]);
 }

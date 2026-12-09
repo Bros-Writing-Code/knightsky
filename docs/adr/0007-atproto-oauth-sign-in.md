@@ -1,6 +1,6 @@
 # ADR 0007: Sign in with AT Protocol OAuth as a browser-only public client
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-21
 - **Deciders:** ATProto team
 - **Related:** [Deployment](../deployment.md), ADR 0006

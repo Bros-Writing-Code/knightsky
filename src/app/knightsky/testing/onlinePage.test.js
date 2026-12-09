@@ -59,7 +59,7 @@ class Element extends EventTarget {
   }
 }
 
-let elements, views, options, store, ground, dialog;
+let elements, views, options, store, ground, picker;
 const view = (overrides = {}) => ({
   gameId: 'game-a',
   opponentDid: 'did:plc:bob',
@@ -113,7 +113,21 @@ beforeEach(() => {
     return store;
   });
   ground = { set: vi.fn(), cancelMove: vi.fn() };
-  dialog = new Element();
+  // A fake of the board's promotion picker (#260): open until a choice or close().
+  picker = {
+    open: false,
+    finish: null,
+    ask: vi.fn(() => {
+      picker.open = true;
+      return new Promise((resolve) => {
+        picker.finish = (choice) => {
+          picker.open = false;
+          resolve(choice);
+        };
+      });
+    }),
+    close: vi.fn(() => picker.finish?.(null)),
+  };
 });
 /** Every page mounted by a test, stopped afterwards so its clock timer ends with the test. */
 let pages = [];
@@ -124,7 +138,7 @@ afterEach(() => {
 });
 
 async function mounted(extra = {}) {
-  const page = mountOnlinePage({ ground, dialog, ...extra });
+  const page = mountOnlinePage({ ground, promotionPicker: picker, ...extra });
   pages.push(page);
   await vi.waitFor(() => expect(options).toBeDefined());
   return page;
@@ -216,6 +230,23 @@ describe('online Play screen', () => {
     );
   });
 
+  it("asks with the board's promotion picker, as against the computer (#260)", async () => {
+    const page = await mounted();
+    views.set(
+      'game-a',
+      view({ myColor: 'white', pgn: '1. a4 h5 2. a5 h4 3. a6 h3 4. axb7 hxg2', phase: 'myTurn' }),
+    );
+    store.move.mockResolvedValue({ ok: true });
+    page.select('game-a');
+    const pending = page.move('b7', 'a8');
+    expect(picker.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ square: 'a8', color: 'white' }),
+    );
+    picker.finish('n');
+    await pending;
+    expect(store.move).toHaveBeenCalledWith('game-a', 'b7a8n');
+  });
+
   it('cancels a pending promotion when the game changes', async () => {
     const page = await mounted();
     views.set(
@@ -224,7 +255,7 @@ describe('online Play screen', () => {
     );
     page.select('game-a');
     const pending = page.move('b7', 'a8');
-    expect(dialog.open).toBe(true);
+    expect(picker.open).toBe(true);
     views.set(
       'game-a',
       view({
@@ -236,7 +267,7 @@ describe('online Play screen', () => {
     );
     options.onChange('game-a', 'updated');
     await pending;
-    expect(dialog.open).toBe(false);
+    expect(picker.open).toBe(false);
     expect(store.move).not.toHaveBeenCalled();
   });
 
@@ -404,7 +435,7 @@ describe('online Play screen', () => {
       store.move.mockResolvedValue({ ok: true });
       page.select('game-a');
       await vi.waitFor(() => expect(store.move).toHaveBeenCalledWith('game-a', 'b7a8q'));
-      expect(dialog.open).not.toBe(true);
+      expect(picker.open).not.toBe(true);
     });
 
     it('drops the queue when the game ends or I switch games', async () => {

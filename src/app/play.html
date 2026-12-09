@@ -58,25 +58,34 @@
         </section>
         <section id="bot-setup" class="bot-setup" hidden aria-labelledby="setup-heading">
           <h2 id="setup-heading">Play the computer</h2>
-          <label for="bot-level">Difficulty</label>
-          <select id="bot-level">
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
-            <option value="max">Max</option>
-            <option value="elo">Custom Elo</option>
+          <label for="bot-opponent">Opponent</label>
+          <select id="bot-opponent">
+            <option value="computer">Computer</option>
+            <option value="pvp">Two players on this device</option>
           </select>
-          <label id="bot-elo-label" for="bot-elo" hidden
-            >Elo ≈<output id="bot-elo-value" for="bot-elo"></output
-          ></label>
-          <input id="bot-elo" type="range" hidden />
+          <div id="computer-choices" class="computer-choices">
+            <label for="bot-level">Difficulty</label>
+            <select id="bot-level">
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+              <option value="max">Max</option>
+              <option value="elo">Custom Elo</option>
+            </select>
+            <label id="bot-elo-label" for="bot-elo" hidden
+              >Elo ≈<output id="bot-elo-value" for="bot-elo"></output
+            ></label>
+            <input id="bot-elo" type="range" hidden />
+          </div>
           <label for="bot-time">Time control</label>
           <select id="bot-time"></select>
-          <label for="bot-color">Your color</label>
-          <select id="bot-color">
-            <option value="white">White</option>
-            <option value="black">Black</option>
-          </select>
+          <div id="color-choice" class="computer-choices">
+            <label for="bot-color">Your color</label>
+            <select id="bot-color">
+              <option value="white">White</option>
+              <option value="black">Black</option>
+            </select>
+          </div>
           <button id="start-game" type="button">Start game</button>
         </section>
         <section class="player-card" aria-label="Opponent">
@@ -127,6 +136,7 @@
         </section>
         <div class="actions">
           <button id="flip-board" type="button">Flip board</button>
+          <button id="sound" type="button" aria-pressed="true">Sound</button>
           <button id="undo" type="button" hidden>Undo</button>
           <button id="hint" type="button" hidden>Hint</button>
           <button id="offer-draw" type="button" disabled>Offer draw</button>
@@ -135,14 +145,6 @@
         </div>
       </aside>
     </main>
-    <dialog id="promotion-dialog" aria-labelledby="promotion-title">
-      <h2 id="promotion-title">Promote pawn to</h2>
-      <form method="dialog">
-        <button value="q">Queen</button><button value="r">Rook</button
-        ><button value="b">Bishop</button><button value="n">Knight</button
-        ><button value="">Cancel</button>
-      </form>
-    </dialog>
     <script type="module" src="./knightsky/play.js"></script>
   </body>
 </html>

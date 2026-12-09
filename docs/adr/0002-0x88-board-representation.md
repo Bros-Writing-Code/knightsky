@@ -1,6 +1,6 @@
 # ADR 0002: Chess board representation using 0x88 indexing
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-07
 - **Deciders:** Engine team (Keanu, Russel, Congke)
 - **Related:** Chess engine architecture and move generation

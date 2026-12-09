@@ -163,6 +163,16 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
       result and Copy PGN. Rematch sends a new invite to the same opponent with the colours swapped
       and opens it (needs two accounts).
 - [ ] Online: there is no Undo, Hint, Custom Elo or New game.
+- [ ] Two players (#260): on My games, Two players on this device opens the setup with it already
+      chosen (or choose Opponent → Two players on this device). Difficulty and colour are
+      hidden; White and Black move in turn on one board, Undo takes back one move, there is no
+      Hint, and the cards say Player 1 (White) and Player 2 (Black).
+- [ ] Sound (#260): the Sound button turns move sounds off (struck through) and on again, in both
+      modes, and stays as set after a reload in the same tab.
+- [ ] Promotion online (#260): promoting in an online game uses the board's picker, as against the
+      computer.
+- [ ] Game-over panel (#260): after Resign, closing the panel puts focus on New game, not on the
+      disabled Resign.
 
 ## What is left
 

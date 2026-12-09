@@ -43,6 +43,7 @@ const START = /** @type {Position} */ ({
  *   drawOffered: boolean,
  *   canResign: boolean,
  *   canCancel: boolean,
+ *   sentByMe: boolean,
  *   rejection: { reason: string, message?: string } | null,
  *   refused: RejectReason | null,
  *   error: CodedError | null,
@@ -800,6 +801,8 @@ function view(entry) {
       drawState(entry.mine.value, entry.opponent.value) === 'theyOffered',
     canResign: canResign(entry),
     canCancel: canCancel(entry),
+    // Whether I sent this invite (#257), so the page can say who is waiting for whom.
+    sentByMe: entry.mine.uri === entry.gameId,
     rejection: rejection ? { reason: rejection.reason, message: rejection.message } : null,
     refused: entry.refused,
     error: entry.error,

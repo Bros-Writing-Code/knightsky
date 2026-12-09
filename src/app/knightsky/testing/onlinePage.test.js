@@ -587,6 +587,18 @@ describe('online Play screen', () => {
     const items = () => elements.get('online-games-list').children;
     const copyButton = (item) => item.children.find((child) => child.dataset.copyId);
 
+    it('says an invite from them that I accepted is starting, with no link to copy (#257)', async () => {
+      await mounted();
+      views.set(
+        inviteId,
+        view({ gameId: inviteId, phase: 'waiting', pgn: '', sentByMe: false, canCancel: false }),
+      );
+      options.onChange(inviteId, 'updated');
+      const [item] = items();
+      expect(item.children[0].textContent).toContain('Accepted, starting the game…');
+      expect(copyButton(item)).toBeUndefined();
+    });
+
     it('lets me copy the link of an invite that is not accepted yet', async () => {
       const writeText = vi.fn(async () => {});
       vi.stubGlobal('navigator', { clipboard: { writeText } });
@@ -594,7 +606,7 @@ describe('online Play screen', () => {
       views.set(inviteId, view({ gameId: inviteId, phase: 'waiting', pgn: '' }));
       options.onChange(inviteId, 'updated');
       const [item] = items();
-      expect(item.children[0].textContent).toContain('Invite not accepted yet');
+      expect(item.children[0].textContent).toContain('Invite sent, waiting for them');
       const copy = copyButton(item);
       expect(copy.textContent).toBe('Copy invite link');
       copy.dispatchEvent(new Event('click'));

@@ -112,14 +112,14 @@ test.describe('invites: on the Play page', () => {
   test('Copy invite link copies the link to the game', async ({ page, context }) => {
     // Steps: open the Play page with an invite to Bob he hasn't accepted, and click
     // "Copy invite link".
-    // Expect: the game says "Invite not accepted yet", the list says "Invite link copied.", and
+    // Expect: the game says "Invite sent, waiting for them", the list says "Invite link copied.", and
     // the clipboard holds the sign-in page's link with ?game=<the invite's address>.
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const invite = myInvite();
     await signInAsPlayer(page, { records: [invite] });
     await answerPlayers(page);
     await page.goto(playUrl(invite));
-    await expect(onlineList(page)).toContainText('Invite not accepted yet');
+    await expect(onlineList(page)).toContainText('Invite sent, waiting for them');
 
     await onlineList(page)
       .getByRole('button', { name: /^Copy the invite link for/ })
@@ -167,7 +167,7 @@ test.describe('invites: cancelling elsewhere', () => {
     await answerPlayers(other);
     await page.goto(playUrl(invite));
     await other.goto(playUrl(invite));
-    await expect(onlineList(other)).toContainText('Invite not accepted yet');
+    await expect(onlineList(other)).toContainText('Invite sent, waiting for them');
 
     const cancel = onlineList(page).locator('.cancel-invite');
     await cancel.click();
@@ -197,7 +197,7 @@ test.describe('invites: cancelling elsewhere', () => {
       json(route, { records: [] }),
     );
     await page.goto(playUrl(invite));
-    await expect(onlineList(page)).toContainText('Invite not accepted yet');
+    await expect(onlineList(page)).toContainText('Invite sent, waiting for them');
 
     const cancel = onlineList(page).locator('.cancel-invite');
     await cancel.click();

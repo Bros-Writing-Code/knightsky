@@ -16,6 +16,15 @@ const NO_TIME_LIMIT = 'Correspondence · no time limit';
 /** The game-over panel's headline for my result (#179), as the status line words it. */
 const HEADLINES = { win: 'You won', loss: 'You lost', draw: 'Draw' };
 
+/**
+ * What a game not started yet is waiting for (#257): my invite, for them to accept; theirs, which
+ * I accepted, for the game to load.
+ * @param {{ sentByMe?: boolean }} view
+ */
+export function waitingLabel(view) {
+  return view.sentByMe === false ? 'Accepted, starting the game…' : 'Invite sent, waiting for them';
+}
+
 class OnlinePage {
   constructor({
     ground,
@@ -157,7 +166,7 @@ class OnlinePage {
           : view.phase === 'theirTurn'
             ? 'Their move'
             : view.phase === 'waiting'
-              ? 'Invite not accepted yet'
+              ? waitingLabel(view)
               : view.phase;
       button.textContent = `${this.nameOf(view.opponentDid)} · ${phase}`;
       if (view.gameId === this.selectedId) {
@@ -166,7 +175,8 @@ class OnlinePage {
       button.addEventListener('click', () => this.select(view.gameId));
       const item = document.createElement('li');
       item.append(button);
-      if (view.phase === 'waiting') {
+      if (view.phase === 'waiting' && view.sentByMe !== false) {
+        // Only my own invite has a link worth sending (#257).
         item.append(this.copyInviteButton(view));
       }
       if (view.canCancel) {

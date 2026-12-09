@@ -1,6 +1,6 @@
 # ADR 0017: The Play screen replaces the demo page as the place to play
 
-- **Status:** Accepted
+- **Status:** Accepted; the demo page part superseded by [ADR 0020](0020-remove-the-demo-page.md)
 - **Date:** 2026-12-07
 - **Deciders:** Russel, Congke
 - **Related:** #210, #188, #12, #95, #179, [Play screen spec](../specs/play-screen.md), [Chessground demo spec](../specs/chessground-demo.md), [ADR 0004](0004-chessground-demo-testing.md)

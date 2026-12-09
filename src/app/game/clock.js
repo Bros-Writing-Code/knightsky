@@ -115,3 +115,16 @@ export function createClock({ initialSeconds, incrementSeconds = 0, now }) {
     },
   };
 }
+
+/**
+ * A clock's time as m:ss, rounded up to the next second, e.g. 251000 -> "4:11". Never negative.
+ *
+ * @param {number} ms
+ * @returns {string}
+ */
+export function clockText(ms) {
+  const totalSeconds = Math.max(0, Math.ceil(ms / MS_PER_SECOND));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  return `${minutes}:${seconds}`;
+}

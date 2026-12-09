@@ -60,15 +60,16 @@ async function squareCenter(page, square) {
  * then wait until the app has taken the move.
  *
  * Waiting on the board is not enough: chessground moves the piece at once but
- * tells main.js a moment later (setTimeout). Until main.js calls syncBoard, no
- * colour may move, so a click in that gap is ignored. The status line changes
- * only after main.js has played the move, so wait for that instead.
+ * tells the page a moment later (setTimeout), and a click in that gap is
+ * ignored. The status line changes only after the page has played the move, so
+ * wait for that instead. For two players on the Play screen, where the status
+ * line names the side to move after every move.
  *
  * @param {Page} page
  * @param {string} uci - e.g. "e2e4"
  */
 export async function clickMove(page, uci) {
-  const status = page.locator('#status');
+  const status = page.locator('#game-status');
   const before = await status.textContent();
   await clickSquares(page, uci);
   await expect(status, `move ${uci} to be played`).not.toHaveText(before ?? '');

@@ -12,6 +12,7 @@ import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
+import { parseTypedMove } from '../board/typedMove.js';
 import {
   ELO_STEP,
   clampElo,
@@ -315,6 +316,26 @@ function onSelect(square) {
   sounds.play('refused');
   announcer.say(refusedMessage(reason));
 }
+/** Plays a move typed in the box under the board (#80), as if it was made on the board. */
+el('typed-move').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = el('typed-move-input');
+  const botState = isBot ? controller?.snapshot() : null;
+  const fen = isBot ? botState?.active && botState.game.fen() : onlinePage?.currentGame?.fen();
+  if (!fen) {
+    el('typed-move-error').textContent = 'Start or choose a game first.';
+    return;
+  }
+  const typed = parseTypedMove(fen, input.value);
+  if (!typed.ok) {
+    el('typed-move-error').textContent = typed.message;
+    return;
+  }
+  el('typed-move-error').textContent = '';
+  input.value = '';
+  void onMove(typed.from, typed.to);
+});
+
 async function onMove(from, to) {
   if (!isBot) {
     await onlinePage?.move(from, to);

@@ -376,3 +376,40 @@ button {
 .computer-choices[hidden] {
   display: none;
 }
+
+/* Type a move (#80): keyboard play under the board. */
+.typed-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.typed-move label {
+  color: var(--play-text-secondary);
+}
+.typed-move input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--play-control-border);
+  border-radius: 8px;
+  background: var(--play-surface-raised);
+  color: var(--play-text);
+  font: inherit;
+}
+.typed-move button {
+  padding: 6px 14px;
+  border: 1px solid var(--play-control-border);
+  border-radius: 8px;
+  background: var(--play-surface-raised);
+  color: var(--play-text);
+  font: inherit;
+  cursor: pointer;
+}
+.typed-move-error {
+  flex-basis: 100%;
+  margin: 0;
+  min-height: 1.2em;
+  color: var(--play-text-secondary);
+}

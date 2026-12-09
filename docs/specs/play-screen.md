@@ -172,6 +172,9 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
       computer.
 - [ ] Game-over panel (#260): after Resign, closing the panel puts focus on New game, not on the
       disabled Resign.
+- [ ] Type a move (#80): under the board, typing `e4`, `Nf3`, `O-O` or `e2e4` and pressing Enter
+      plays it, against the computer, with two players and online; an illegal move says so, and typing an F in the
+      box doesn't flip the board.
 
 ## What is left
 

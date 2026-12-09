@@ -7,8 +7,8 @@ that leave the dev server are refused, or answered by the test.
 
 | File | What it covers |
 | :--- | :--- |
-| `demo.spec.js` | The Chessground demo in Player vs Player: special moves, endings, resign, the game-over panel, promotion, flip and settings |
 | `play-bot.spec.js` | The game against the computer on the Play screen |
+| `play-board.spec.js` | Board behaviour on the Play screen: in a computer game with scripted replies, castling, en passant, check and can't-move feedback, material, the promotion picker, checkmate, the game-over panel's focus and Resign's reset; with two players, moving out of turn and threefold repetition |
 | `signed-out.spec.js` | The sign-in form, and pages that send signed-out visitors to sign in |
 | `invite.spec.js` | Opening an invitation link while signed out |
 | `my-games.spec.js` | My games while signed in: the profile picture, the live and correspondence lists, live clocks, and loading problems |
@@ -17,6 +17,7 @@ that leave the dev server are refused, or answered by the test.
 | `online-play.spec.js` | Online games on the Play page: moves both ways, rejected records both ways, the game list, Resign, draw offers both ways, declining by moving, and running out of time both ways |
 | `board.js` | Helpers for reading and moving pieces on the board |
 | `signedIn.js` | The faked signed-in account (see below) |
+| `fakeBot.js` | A scripted stand-in for Stockfish, so a computer game follows a known line |
 | `fakeServer.js` | The fake server and Jetstream feed behind the signed-in account (see below) |
 | `games.js` | Game records, and Bob, the opponent the tests play |
 

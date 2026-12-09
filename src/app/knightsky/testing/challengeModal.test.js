@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { TIME_CONTROLS } from '../../chessground-demo/timeControl.js';
+import { TIME_CONTROLS } from '../../game/timeControl.js';
 import { openChallengeModal } from '../challengeModal.js';
 
 // Only the DOM operations used by the modal; services remain fake, as in onlinePage.test.js.

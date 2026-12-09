@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TIME_CONTROLS, timeControl } from '../../chessground-demo/timeControl.js';
+import { TIME_CONTROLS, timeControl } from '../../game/timeControl.js';
 import {
   challengeTerms,
   defaultForm,

@@ -2,7 +2,8 @@
 // DOM for the Challenge a player modal (design/claude-design-artifacts/ChallengeModal.dc.html).
 // The logic lives in challengeModel.js; the account side comes in as ChallengeServices, so this
 // file only draws the form and reports what happened.
-import { TIME_CONTROLS } from '../chessground-demo/timeControl.js';
+import { TIME_CONTROLS } from '../game/timeControl.js';
+import { avatarColor } from './avatar.js';
 import {
   challengeTerms,
   defaultForm,
@@ -12,7 +13,7 @@ import {
   paceLabel,
   updateForm,
 } from './challengeModel.js';
-import { avatarColor, el } from './myGames.js';
+import { el } from './dom.js';
 
 /**
  * @typedef {import('./challengeModel.js').Player} Player

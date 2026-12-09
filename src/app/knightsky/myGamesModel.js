@@ -1,6 +1,7 @@
 // @ts-check
 // Pure logic for the My games screen: sorting, paging and board squares.
 // No DOM here, so it runs under plain Vitest (no jsdom in this project).
+import { clockText } from '../game/clock.js';
 
 /**
  * The opponent shown on a game card.
@@ -130,10 +131,7 @@ export function formatClock(ms) {
   if (ms === null) {
     return '—';
   }
-  const totalSeconds = Math.max(0, Math.ceil(ms / MS_PER_SECOND));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = String(totalSeconds % 60).padStart(2, '0');
-  return `${minutes}:${seconds}`;
+  return clockText(ms);
 }
 
 /**

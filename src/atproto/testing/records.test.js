@@ -1,7 +1,7 @@
 import { Lexicons, ValidationError } from '@atproto/lexicon';
 import { FetchRequestError } from '@atproto/oauth-client-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TIME_CONTROLS } from '../../app/chessground-demo/timeControl.js';
+import { TIME_CONTROLS } from '../../app/game/timeControl.js';
 import { challengeTerms, defaultForm } from '../../app/knightsky/challengeModel.js';
 import { appendMove, createGame, replayPGN } from '../../engine/index.js';
 import { clockState, nextClock } from '../clock.js';

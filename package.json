@@ -1,6 +1,6 @@
 {
   "name": "chess-using-at-protocol",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "description": "",
   "main": "index.js",
   "directories": {
@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "dev": "vite",
     "build": "vite build",
+    "a11y": "node scripts/a11y.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p tsconfig.json",
@@ -48,6 +49,7 @@
     "globals": "^17.14.0",
     "jscpd": "5.4.3",
     "knip": "6.46.1",
+    "pa11y-ci": "5.0.0",
     "prettier": "3.9.10",
     "stockfish": "19.0.1",
     "typescript": "6.0.3",

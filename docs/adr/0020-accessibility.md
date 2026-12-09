@@ -1,4 +1,4 @@
-# ADR 0007: Accessibility target and automated checks with pa11y-ci
+# ADR 0020: Accessibility target and automated checks with pa11y-ci
 
 - **Status:** Proposed
 - **Date:** 2026-11-19

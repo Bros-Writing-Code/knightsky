@@ -166,6 +166,131 @@ function deadline(ms, message) {
 }
 
 /**
+ * One running Stockfish instance and everything tied to it.
+ * @typedef {Object} Engine
+ * @property {Transport} io
+ * @property {Array<(line: string) => boolean>} waiters
+ * @property {Promise<never>} crashed - Rejects if the engine reports an error.
+ * @property {Promise<void>} ready - Resolves after the UCI handshake.
+ */
+
+/**
+ * Resolves with the first line from `target` that `match` accepts. `cancel`
+ * removes the waiter if the caller gives up.
+ *
+ * @param {Engine} target
+ * @param {(line: string) => boolean} match
+ * @returns {Promise<string> & { cancel: () => void }}
+ */
+function waitFor(target, match) {
+  /** @type {(line: string) => boolean} */
+  let waiter = () => false;
+  const promise = new Promise((resolve) => {
+    waiter = (line) => {
+      if (!match(line)) {
+        return false;
+      }
+      resolve(line);
+      return true;
+    };
+    target.waiters.push(waiter);
+  });
+  return Object.assign(promise, {
+    cancel: () => {
+      target.waiters = target.waiters.filter((w) => w !== waiter);
+    },
+  });
+}
+
+/**
+ * Starts a fresh Stockfish and its UCI handshake.
+ * @param {() => Transport} createTransport
+ * @returns {Engine}
+ */
+function startEngine(createTransport) {
+  const io = createTransport();
+  /** @type {(error: Error) => void} */
+  let fail = () => {};
+  /** @type {Engine} */
+  const fresh = {
+    io,
+    waiters: [],
+    crashed: new Promise((_, reject) => {
+      fail = reject;
+    }),
+    ready: Promise.resolve(),
+  };
+  fresh.crashed.catch(() => {}); // only observed while a request is running
+
+  io.listen((line) => {
+    // Hand each line to the first waiter that wants it.
+    const index = fresh.waiters.findIndex((wants) => wants(line));
+    if (index !== -1) {
+      fresh.waiters.splice(index, 1);
+    }
+  });
+  io.onError?.((error) => fail(error));
+
+  // UCI handshake: "uci" → "uciok", then "isready" → "readyok".
+  const handshake = (async () => {
+    const uciok = waitFor(fresh, (line) => line === 'uciok');
+    io.send('uci');
+    await uciok;
+    const readyok = waitFor(fresh, (line) => line === 'readyok');
+    io.send('isready');
+    await readyok;
+  })();
+  const limit = deadline(STARTUP_TIMEOUT_MS, 'Stockfish failed to start in time');
+  fresh.ready = Promise.race([handshake, fresh.crashed, limit.promise]).finally(limit.cancel);
+
+  return fresh;
+}
+
+/**
+ * One search on a ready engine.
+ * @param {Engine} current
+ * @param {string} fen
+ * @param {{ options: string[], movetime: number }} settings
+ * @returns {Promise<string>}
+ */
+async function searchMove(current, fen, { options, movetime }) {
+  const answer = waitFor(current, (line) => BESTMOVE.test(line));
+  options.forEach((option) => current.io.send(option));
+  current.io.send(`position fen ${fen}`);
+  current.io.send(`go movetime ${movetime}`);
+
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let stopTimer;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let failTimer;
+  const timedOut = new Promise((_, reject) => {
+    stopTimer = setTimeout(() => {
+      current.io.send('stop'); // ask for its best move so far
+      failTimer = setTimeout(
+        () => reject(new Error('Stockfish did not answer in time')),
+        FAIL_GRACE_MS,
+      );
+    }, movetime + STOP_GRACE_MS);
+  });
+
+  try {
+    const line = await Promise.race([answer, timedOut, current.crashed]);
+    const move = /** @type {RegExpMatchArray} */ (line.match(BESTMOVE))[1];
+    if (move === '(none)') {
+      throw new Error('Stockfish has no legal move (game over)');
+    }
+    if (!UCI_MOVE.test(move)) {
+      throw new Error(`Unexpected Stockfish move: ${move}`);
+    }
+    return move;
+  } finally {
+    clearTimeout(stopTimer);
+    clearTimeout(failTimer);
+    answer.cancel();
+  }
+}
+
+/**
  * Creates a Stockfish opponent. Requests are answered one at a time, in the
  * order they were made.
  *
@@ -182,86 +307,9 @@ function deadline(ms, message) {
  *   game.move(uci);                                          // engine validates it
  */
 export function createStockfishBot({ createTransport = () => createWorkerTransport() } = {}) {
-  /**
-   * One running Stockfish instance and everything tied to it.
-   * @typedef {Object} Engine
-   * @property {Transport} io
-   * @property {Array<(line: string) => boolean>} waiters
-   * @property {Promise<never>} crashed - Rejects if the engine reports an error.
-   * @property {Promise<void>} ready - Resolves after the UCI handshake.
-   */
-
   /** @type {Engine | null} */
   let engine = null;
   let terminated = false;
-
-  /**
-   * Resolves with the first line from `target` that `match` accepts. `cancel`
-   * removes the waiter if the caller gives up.
-   *
-   * @param {Engine} target
-   * @param {(line: string) => boolean} match
-   * @returns {Promise<string> & { cancel: () => void }}
-   */
-  function waitFor(target, match) {
-    /** @type {(line: string) => boolean} */
-    let waiter = () => false;
-    const promise = new Promise((resolve) => {
-      waiter = (line) => {
-        if (!match(line)) {
-          return false;
-        }
-        resolve(line);
-        return true;
-      };
-      target.waiters.push(waiter);
-    });
-    return Object.assign(promise, {
-      cancel: () => {
-        target.waiters = target.waiters.filter((w) => w !== waiter);
-      },
-    });
-  }
-
-  /** Starts a fresh Stockfish and its UCI handshake. */
-  function start() {
-    const io = createTransport();
-    /** @type {(error: Error) => void} */
-    let fail = () => {};
-    /** @type {Engine} */
-    const fresh = {
-      io,
-      waiters: [],
-      crashed: new Promise((_, reject) => {
-        fail = reject;
-      }),
-      ready: Promise.resolve(),
-    };
-    fresh.crashed.catch(() => {}); // only observed while a request is running
-
-    io.listen((line) => {
-      // Hand each line to the first waiter that wants it.
-      const index = fresh.waiters.findIndex((wants) => wants(line));
-      if (index !== -1) {
-        fresh.waiters.splice(index, 1);
-      }
-    });
-    io.onError?.((error) => fail(error));
-
-    // UCI handshake: "uci" → "uciok", then "isready" → "readyok".
-    const handshake = (async () => {
-      const uciok = waitFor(fresh, (line) => line === 'uciok');
-      io.send('uci');
-      await uciok;
-      const readyok = waitFor(fresh, (line) => line === 'readyok');
-      io.send('isready');
-      await readyok;
-    })();
-    const limit = deadline(STARTUP_TIMEOUT_MS, 'Stockfish failed to start in time');
-    fresh.ready = Promise.race([handshake, fresh.crashed, limit.promise]).finally(limit.cancel);
-
-    return fresh;
-  }
 
   /** Throws away the current Stockfish; the next request starts a new one. */
   function discard() {
@@ -271,50 +319,6 @@ export function createStockfishBot({ createTransport = () => createWorkerTranspo
     engine.waiters = [];
     engine.io.terminate();
     engine = null;
-  }
-
-  /**
-   * One search on a ready engine.
-   * @param {Engine} current
-   * @param {string} fen
-   * @param {{ options: string[], movetime: number }} settings
-   * @returns {Promise<string>}
-   */
-  async function search(current, fen, { options, movetime }) {
-    const answer = waitFor(current, (line) => BESTMOVE.test(line));
-    options.forEach((option) => current.io.send(option));
-    current.io.send(`position fen ${fen}`);
-    current.io.send(`go movetime ${movetime}`);
-
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let stopTimer;
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let failTimer;
-    const timedOut = new Promise((_, reject) => {
-      stopTimer = setTimeout(() => {
-        current.io.send('stop'); // ask for its best move so far
-        failTimer = setTimeout(
-          () => reject(new Error('Stockfish did not answer in time')),
-          FAIL_GRACE_MS,
-        );
-      }, movetime + STOP_GRACE_MS);
-    });
-
-    try {
-      const line = await Promise.race([answer, timedOut, current.crashed]);
-      const move = /** @type {RegExpMatchArray} */ (line.match(BESTMOVE))[1];
-      if (move === '(none)') {
-        throw new Error('Stockfish has no legal move (game over)');
-      }
-      if (!UCI_MOVE.test(move)) {
-        throw new Error(`Unexpected Stockfish move: ${move}`);
-      }
-      return move;
-    } finally {
-      clearTimeout(stopTimer);
-      clearTimeout(failTimer);
-      answer.cancel();
-    }
   }
 
   /**
@@ -329,12 +333,12 @@ export function createStockfishBot({ createTransport = () => createWorkerTranspo
       throw new Error('Stockfish was terminated');
     }
     if (!engine) {
-      engine = start();
+      engine = startEngine(createTransport);
     }
     const current = engine;
     try {
       await current.ready;
-      return await search(current, fen, settings);
+      return await searchMove(current, fen, settings);
     } catch (error) {
       const message = /** @type {Error} */ (error).message;
       // A finished game is a normal answer; anything else means this engine is unreliable.
@@ -345,7 +349,10 @@ export function createStockfishBot({ createTransport = () => createWorkerTranspo
     }
   }
 
-  /** Chain of requests, so concurrent calls never mix up their answers. */
+  /**
+   * Chain of requests, so concurrent calls never mix up their answers.
+   * @type {Promise<string | void>}
+   */
   let queue = Promise.resolve();
 
   return {

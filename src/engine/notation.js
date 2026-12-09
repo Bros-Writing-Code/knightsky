@@ -70,7 +70,15 @@
  * ─────────────────────────────────────────────────────────────────────────
  */
 
-import { sqIndex, sqName, fromSquare, toSquare, toIndex, emptyBoard } from './0x88helper.js';
+import {
+  sqIndex,
+  sqName,
+  fromSquare,
+  toSquare,
+  toIndex,
+  emptyBoard,
+  isValidSquare,
+} from './0x88helper.js';
 
 /** @typedef {import('./types.js').Move} Move */
 /** @typedef {import('./types.js').GameState} GameState */
@@ -101,15 +109,7 @@ export function moveToUCI(move) {
   // Validate coordinates before conversion. fromSquare() itself
   // does not necessarily reject coordinates outside 0-7.
   for (const square of [move.from, move.to]) {
-    if (
-      !square ||
-      !Number.isInteger(square.row) ||
-      !Number.isInteger(square.col) ||
-      square.row < 0 ||
-      square.row > 7 ||
-      square.col < 0 ||
-      square.col > 7
-    ) {
+    if (!isValidSquare(square)) {
       throw new Error('Invalid move coordinates.');
     }
   }
@@ -166,17 +166,13 @@ export function UCItoMove(uci) {
 /* ─────────────────────────── FEN conversions ─────────────────────────── */
 
 /**
- * Converts a GameState into Forsyth-Edwards Notation (FEN).
+ * Serializes a 0x88 board into FEN piece placement.
  *
- * Iterates over the 64 valid squares in rank order, ignoring
- * the padding cells in the 0x88 board.
- *
- * @param {GameState} state - Game state to serialize.
- * @returns {string} Six-field FEN representation.
- * @throws {Error} If the game state contains invalid FEN data.
+ * @param {GameState['board']} board
+ * @returns {string}
  */
-export function GameStatetoFEN(state) {
-  if (!Array.isArray(state.board) || state.board.length !== 128) {
+function serializePlacement(board) {
+  if (!Array.isArray(board) || board.length !== 128) {
     throw new Error('GameState must contain a 128-cell board.');
   }
 
@@ -187,7 +183,7 @@ export function GameStatetoFEN(state) {
     let emptyCount = 0;
 
     for (let col = 0; col < 8; col++) {
-      const piece = state.board[toIndex(row, col)];
+      const piece = board[toIndex(row, col)];
 
       if (piece === null) {
         emptyCount++;
@@ -213,15 +209,20 @@ export function GameStatetoFEN(state) {
     if (emptyCount > 0) {
       rank += emptyCount;
     }
+
     ranks.push(rank);
   }
 
-  if (state.currentTurn !== 'w' && state.currentTurn !== 'b') {
-    throw new Error('Invalid current turn.');
-  }
+  return ranks.join('/');
+}
 
-  const rights = state.castlingRights;
-
+/**
+ * Serializes castling rights into FEN notation.
+ *
+ * @param {GameState['castlingRights']} rights
+ * @returns {string}
+ */
+function serializeCastlingRights(rights) {
   if (
     !rights ||
     typeof rights.wKingside !== 'boolean' ||
@@ -232,44 +233,78 @@ export function GameStatetoFEN(state) {
     throw new Error('Invalid castling rights.');
   }
 
-  let castling = '';
-  if (rights.wKingside) {
-    castling += 'K';
-  }
-  if (rights.wQueenside) {
-    castling += 'Q';
-  }
-  if (rights.bKingside) {
-    castling += 'k';
-  }
-  if (rights.bQueenside) {
-    castling += 'q';
-  }
-  if (!castling) {
-    castling = '-';
+  const castling =
+    (rights.wKingside ? 'K' : '') +
+    (rights.wQueenside ? 'Q' : '') +
+    (rights.bKingside ? 'k' : '') +
+    (rights.bQueenside ? 'q' : '');
+
+  return castling || '-';
+}
+
+/**
+ * Serializes an en passant target into FEN notation.
+ *
+ * @param {number|null} target
+ * @param {Color} turn
+ * @returns {string}
+ */
+function serializeEnPassant(target, turn) {
+  if (target === null) {
+    return '-';
   }
 
-  let ep = '-';
-  if (state.enPassantTarget !== null) {
-    ep = sqName(state.enPassantTarget);
-    // Validate that the target rank matches the active player's turn direction
-    const expectedRank = state.currentTurn === 'w' ? '6' : '3';
-    if (ep[1] !== expectedRank) {
-      throw new Error('En passant target conflicts with active player turn rank.');
-    }
+  const ep = sqName(target);
+  const expectedRank = turn === 'w' ? '6' : '3';
+
+  if (ep[1] !== expectedRank) {
+    throw new Error('En passant target conflicts with active player turn rank.');
   }
 
+  return ep;
+}
+
+/**
+ * Validates the numeric FEN move counters.
+ *
+ * @param {number} halfmove
+ * @param {number} fullmove
+ */
+function validateMoveCounters(halfmove, fullmove) {
   if (
-    !Number.isSafeInteger(state.halfmoveClock) ||
-    state.halfmoveClock < 0 ||
-    !Number.isSafeInteger(state.fullmoveNumber) ||
-    state.fullmoveNumber < 1
+    !Number.isSafeInteger(halfmove) ||
+    halfmove < 0 ||
+    !Number.isSafeInteger(fullmove) ||
+    fullmove < 1
   ) {
     throw new Error('Invalid move counters.');
   }
+}
+
+/**
+ * Converts a GameState into Forsyth-Edwards Notation (FEN).
+ *
+ * Iterates over the 64 valid squares in rank order, ignoring
+ * the padding cells in the 0x88 board.
+ *
+ * @param {GameState} state - Game state to serialize.
+ * @returns {string} Six-field FEN representation.
+ * @throws {Error} If the game state contains invalid FEN data.
+ */
+export function GameStatetoFEN(state) {
+  const placement = serializePlacement(state.board);
+
+  if (state.currentTurn !== 'w' && state.currentTurn !== 'b') {
+    throw new Error('Invalid current turn.');
+  }
+
+  const castling = serializeCastlingRights(state.castlingRights);
+  const ep = serializeEnPassant(state.enPassantTarget, state.currentTurn);
+
+  validateMoveCounters(state.halfmoveClock, state.fullmoveNumber);
 
   return [
-    ranks.join('/'),
+    placement,
     state.currentTurn,
     castling,
     ep,
@@ -279,29 +314,12 @@ export function GameStatetoFEN(state) {
 }
 
 /**
- * Converts a FEN string into a GameState.
+ * Parses FEN piece placement into a 0x88 board.
  *
- * Creates a new 128-cell board and populates its valid squares.
- * FEN does not include game history, so historical fields are
- * initialized as empty arrays.
- *
- * This function validates FEN syntax, not full chess legality.
- *
- * @param {string} fen - Six-field FEN string.
- * @returns {GameState} Parsed game state.
- * @throws {Error} If the FEN string is malformed.
+ * @param {string} placement
+ * @returns {GameState['board']}
  */
-export function FENtoGameState(fen) {
-  if (typeof fen !== 'string') {
-    throw new Error('FEN must be a string.');
-  }
-
-  const fields = fen.trim().split(/\s+/);
-  if (fields.length !== 6) {
-    throw new Error('FEN must contain exactly six fields.');
-  }
-
-  const [placement, turn, castling, ep, halfmove, fullmove] = fields;
+function parsePlacement(placement) {
   const ranks = placement.split('/');
 
   if (ranks.length !== 8) {
@@ -343,36 +361,86 @@ export function FENtoGameState(fen) {
     }
   }
 
-  if (turn !== 'w' && turn !== 'b') {
-    throw new Error('Invalid active player.');
-  }
+  return board;
+}
 
+/**
+ * Parses FEN castling rights.
+ *
+ * @param {string} castling
+ * @returns {GameState['castlingRights']}
+ */
+function parseCastlingRights(castling) {
   if (!/^(?:-|K?Q?k?q?)$/.test(castling) || castling === '') {
     throw new Error('Invalid castling rights.');
   }
 
-  const castlingRights = {
+  return {
     wKingside: castling.includes('K'),
     wQueenside: castling.includes('Q'),
     bKingside: castling.includes('k'),
     bQueenside: castling.includes('q'),
   };
+}
 
-  /** @type {number|null} */
-  let enPassantTarget = null;
-
-  if (ep !== '-') {
-    if (!/^[a-h][36]$/.test(ep)) {
-      throw new Error('Invalid en passant target.');
-    }
-
-    const expectedRank = turn === 'w' ? '6' : '3';
-    if (ep[1] !== expectedRank) {
-      throw new Error('En passant target conflicts with active player.');
-    }
-
-    enPassantTarget = sqIndex(ep);
+/**
+ * Parses a FEN en passant target.
+ *
+ * @param {string} ep
+ * @param {Color} turn
+ * @returns {number|null}
+ */
+function parseEnPassant(ep, turn) {
+  if (ep === '-') {
+    return null;
   }
+
+  if (!/^[a-h][36]$/.test(ep)) {
+    throw new Error('Invalid en passant target.');
+  }
+
+  const expectedRank = turn === 'w' ? '6' : '3';
+
+  if (ep[1] !== expectedRank) {
+    throw new Error('En passant target conflicts with active player.');
+  }
+
+  return sqIndex(ep);
+}
+
+/**
+ * Converts a FEN string into a GameState.
+ *
+ * Creates a new 128-cell board and populates its valid squares.
+ * FEN does not include game history, so historical fields are
+ * initialized as empty arrays.
+ *
+ * This function validates FEN syntax, not full chess legality.
+ *
+ * @param {string} fen - Six-field FEN string.
+ * @returns {GameState} Parsed game state.
+ * @throws {Error} If the FEN string is malformed.
+ */
+export function FENtoGameState(fen) {
+  if (typeof fen !== 'string') {
+    throw new Error('FEN must be a string.');
+  }
+
+  const fields = fen.trim().split(/\s+/);
+
+  if (fields.length !== 6) {
+    throw new Error('FEN must contain exactly six fields.');
+  }
+
+  const [placement, turn, castling, ep, halfmove, fullmove] = fields;
+  const board = parsePlacement(placement);
+
+  if (turn !== 'w' && turn !== 'b') {
+    throw new Error('Invalid active player.');
+  }
+
+  const castlingRights = parseCastlingRights(castling);
+  const enPassantTarget = parseEnPassant(ep, turn);
 
   if (!/^\d+$/.test(halfmove) || !/^\d+$/.test(fullmove)) {
     throw new Error('Invalid move counters.');
@@ -381,17 +449,11 @@ export function FENtoGameState(fen) {
   const halfmoveClock = Number(halfmove);
   const fullmoveNumber = Number(fullmove);
 
-  if (
-    !Number.isSafeInteger(halfmoveClock) ||
-    !Number.isSafeInteger(fullmoveNumber) ||
-    fullmoveNumber < 1
-  ) {
-    throw new Error('Invalid move counters.');
-  }
+  validateMoveCounters(halfmoveClock, fullmoveNumber);
 
   return {
     board,
-    currentTurn: /** @type {Color} */ (turn),
+    currentTurn: turn,
     castlingRights,
     enPassantTarget,
     halfmoveClock,

@@ -12,7 +12,14 @@ export default defineConfig([
   // src/bot/assets is a minified third-party Stockfish build.
   // .delta/ holds the git worktrees of Delta agents inside a local checkout;
   // without this, linting from the checkout also lints duplicate repo copies.
-  globalIgnores(['**/dist/', '**/coverage/', 'src/bot/assets/', '**/.delta/']),
+  // design/claude-design-artifacts is generated Claude Design output with a bundled React runtime.
+  globalIgnores([
+    '**/dist/',
+    '**/coverage/',
+    'src/bot/assets/',
+    '**/.delta/',
+    'design/claude-design-artifacts/',
+  ]),
   {
     files: ['**/*.{js,mjs}'],
     extends: [js.configs.recommended],
@@ -91,7 +98,13 @@ export default defineConfig([
   },
   {
     // Tests and tooling run in Node, not the browser.
-    files: ['**/*.test.js', '**/testing/**/*.js', '*.config.js', 'scripts/**/*.js'],
+    files: [
+      '**/*.test.js',
+      '**/testing/**/*.js',
+      '*.config.js',
+      'benchmarks/**/*.js',
+      'scripts/**/*.js',
+    ],
     languageOptions: { globals: { ...globals.node } },
   },
 ]);

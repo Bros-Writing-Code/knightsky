@@ -1,0 +1,16 @@
+{
+  "entry": [
+    "src/app/chessground-demo/main.js",
+    "src/**/*.test.js",
+    "e2e/**/*.spec.js",
+    "*.config.js"
+  ],
+  "project": ["src/**/*.js", "e2e/**/*.js", "*.config.js"],
+  "ignore": ["src/bot/assets/**", "**/.delta/**"],
+  "rules": {
+    "files": "warn",
+    "dependencies": "warn",
+    "devDependencies": "warn",
+    "optionalPeerDependencies": "warn"
+  }
+}

@@ -1,0 +1,367 @@
+@import './siteHeader.css';
+
+:root {
+  --play-page-bg: #0f0b1a;
+  --play-text: #eeeaf7;
+  --play-text-secondary: #c6beda;
+  --play-text-muted: #a89dc0;
+  --play-surface: #181227;
+  --play-surface-raised: #201833;
+  --play-divider: #1f1830;
+  --play-border: #2c2242;
+  --play-control-border: #6e6285;
+  --play-primary-bg: #54409a;
+  --play-accent: #a98bff;
+  --play-accent-light: #b9a2ff;
+  --play-focus-ring: #d8ccff;
+  --play-board-light: #e6e0f2;
+  --play-board-dark: #7d6aae;
+  --play-board-ink: #211531;
+
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
+  background: var(--play-page-bg);
+  color: var(--play-text);
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  font: inherit;
+}
+.play-layout {
+  max-width: 1280px;
+  margin: auto;
+  padding: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 32px;
+}
+.board-section {
+  flex: 0 1 640px;
+  min-width: 0;
+  width: 100%;
+}
+#board {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--play-border);
+}
+#board cg-board {
+  background-color: var(--play-board-light);
+  background-image: conic-gradient(
+    var(--play-board-dark) 25%,
+    var(--play-board-light) 0 50%,
+    var(--play-board-dark) 0 75%,
+    var(--play-board-light) 0
+  );
+  background-size: 25% 25%;
+}
+#board .board-coordinates {
+  --on-light: #43366a;
+  --on-dark: #000;
+}
+#board square.last-move {
+  background-color: color-mix(in srgb, var(--play-accent-light) 50%, transparent);
+}
+#board square.selected {
+  background-color: var(--play-accent);
+  box-shadow: inset 0 0 0 2px var(--play-board-ink);
+}
+#board square.move-dest {
+  background: radial-gradient(var(--play-board-ink) 21%, transparent 22%);
+}
+#board square.oc.move-dest {
+  background: radial-gradient(transparent 79%, var(--play-board-ink) 80%);
+}
+#board square.move-dest:is(:hover, .hover) {
+  box-shadow: inset 0 0 0 2px var(--play-board-ink);
+}
+.board-status {
+  color: var(--play-text-muted);
+  font-size: 14px;
+}
+.game-panel {
+  flex: 1 1 340px;
+  max-width: 420px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.player-card,
+.moves-card,
+.bot-setup,
+.online-games {
+  background: var(--play-surface);
+  border: 1px solid var(--play-border);
+  border-radius: 14px;
+}
+.online-games {
+  padding: 16px 18px;
+}
+.online-games h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.online-games p {
+  color: var(--play-text-secondary);
+  font-size: 14px;
+}
+#online-connection:empty {
+  margin: 0;
+}
+.online-games a {
+  color: var(--play-focus-ring);
+  text-decoration: underline;
+}
+.online-games ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.online-games button {
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  color: var(--play-text);
+  background: var(--play-surface-raised);
+  border: 1px solid var(--play-control-border);
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.online-games button[aria-current='true'] {
+  border-color: var(--play-accent-light);
+}
+.bot-setup {
+  padding: 16px 18px;
+  display: grid;
+  gap: 8px;
+}
+.bot-setup[hidden],
+.actions button[hidden] {
+  display: none;
+}
+.bot-setup h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.bot-setup select,
+.bot-setup button {
+  font: inherit;
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid var(--play-control-border);
+  background: var(--play-surface-raised);
+  color: var(--play-text);
+}
+.bot-setup button {
+  cursor: pointer;
+  background: var(--play-primary-bg);
+}
+.move-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 1fr;
+  padding: 6px 18px;
+}
+.move-row:last-child {
+  background: var(--play-surface-raised);
+}
+.player-card {
+  padding: 16px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.player-card-self {
+  background: var(--play-surface-raised);
+  border-color: var(--play-primary-bg);
+}
+.avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #6b4e9e;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-weight: 600;
+}
+.avatar-self {
+  background: #4b3a8a;
+}
+.player-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.player-info > span,
+.player-status,
+.moves-heading span {
+  color: var(--play-text-muted);
+  font-size: 13px;
+}
+.player-info .material {
+  color: var(--play-text-secondary);
+}
+.moves-card {
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+}
+.moves-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--play-divider);
+}
+.moves-heading h1 {
+  margin: 0;
+  font-size: 15px;
+}
+#move-list {
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+  overflow-y: auto;
+  max-height: 320px;
+  font-family: monospace;
+}
+/* The opening name (#147), between the heading and the moves. */
+.moves-opening {
+  margin: 0;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--play-divider);
+  color: var(--play-accent-light);
+  font-size: 13px;
+}
+.moves-empty {
+  margin: 16px 18px;
+  color: var(--play-text-muted);
+  font-size: 14px;
+}
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.actions button {
+  min-height: 44px;
+  padding: 6px;
+  border: 1px solid var(--play-control-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--play-text);
+  cursor: pointer;
+}
+.actions .resign {
+  border-color: #b04e63;
+  color: #ff9aa8;
+}
+.actions button.confirming {
+  background: var(--play-primary-bg);
+  border-color: var(--play-accent);
+  color: var(--play-text);
+}
+.actions .resign.confirming {
+  background: #c62828;
+  border-color: #c62828;
+  color: #fff;
+}
+.actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.game-over,
+#promotion-dialog {
+  background: var(--play-surface);
+  border: 1px solid var(--play-border);
+  border-radius: 8px;
+  color: var(--play-text);
+}
+.game-over p {
+  color: var(--play-text-secondary);
+}
+.game-over-actions button,
+#promotion-dialog button {
+  background: var(--play-surface-raised);
+  border: 1px solid var(--play-control-border);
+  border-radius: 8px;
+  color: var(--play-text);
+  cursor: pointer;
+}
+.game-over-actions button:hover,
+#promotion-dialog button:hover {
+  border-color: var(--play-accent-light);
+}
+#board .promotion-picker button {
+  background: var(--play-accent-light);
+}
+#board .promotion-picker button:hover,
+#board .promotion-picker button:focus-visible {
+  background: var(--play-focus-ring);
+}
+#board .promotion-picker button:focus-visible {
+  outline: 2px solid var(--play-primary-bg);
+  outline-offset: -2px;
+}
+#board .promotion-picker button.cancel {
+  background: var(--play-surface-raised);
+  color: var(--play-text);
+}
+#board .promotion-picker button.cancel:hover,
+#board .promotion-picker button.cancel:focus-visible {
+  background: var(--play-primary-bg);
+}
+:focus-visible {
+  outline: 2px solid var(--play-focus-ring);
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .play-layout {
+    padding: 20px 16px;
+    gap: 20px;
+  }
+  .game-panel {
+    flex-basis: 100%;
+    max-width: 640px;
+  }
+}
+/* An open invite's "Copy invite link" (#224) and "Cancel invite" (#225) sit under its game. */
+.online-games li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px;
+}
+.online-games li > :first-child {
+  grid-column: 1 / -1;
+}
+.online-games button.copy-invite,
+.online-games button.cancel-invite {
+  justify-self: start;
+  width: auto;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.online-games button.confirming {
+  background: #c62828;
+  border-color: #c62828;
+  color: #fff;
+}

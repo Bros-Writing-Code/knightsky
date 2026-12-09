@@ -14,15 +14,22 @@
 export { START_FEN, createGame, getPiece, toGrid, replayMoves } from './game.js';
 
 // Moves
-export { legalMovesFrom, legalMoves, isValidMove } from './game.js';
+export { legalMovesFrom, legalMoves, isValidMove, whyNoMoves } from './game.js';
 export { applyMove } from './gameState.js';
 
 // Game status
 export { isInCheck, getGameStatus } from './gameState.js';
+export { materialCount } from './game.js';
 
 // Notation
 // To load a position from a FEN, use createGame(fen): it also sets the status.
 export { GameStatetoFEN, moveToUCI, UCItoMove } from './notation.js';
+
+// PGN, the move history format of AT game records (moves inside the engine stay UCI)
+export { toSAN, fromSAN, replayPGN, appendMove, nextMove, formatPGN } from './pgn.js';
+
+// Openings: load the book lazily, then detectOpening(pgn, book) or openingAfterMoves(ucis, book)
+export { detectOpening, openingAfterMoves, loadOpeningBook } from './openings.js';
 
 // Debugging only: printBoard(state.board) prints an ASCII board
 export { printBoard } from './0x88helper.js';

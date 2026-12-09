@@ -1,0 +1,40 @@
+/* The friend leaderboard on Profile. profile.css draws the panel and the basic table. */
+.leaderboard {
+  margin-top: 26px;
+}
+.leaderboard p {
+  margin: 4px 0 10px;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+#leaderboard-status {
+  padding: 16px;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+.leaderboard td:nth-child(2) {
+  /* Long display names and DIDs wrap instead of widening the table, which is nowrap. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.leaderboard td:first-child,
+.leaderboard th:first-child {
+  width: 2.5em;
+  color: var(--muted);
+}
+.leaderboard td:nth-child(3),
+.leaderboard td:nth-child(4),
+.leaderboard th:nth-child(3),
+.leaderboard th:nth-child(4) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.leaderboard tr.me td {
+  color: var(--accent-soft);
+  font-weight: 600;
+}
+.leaderboard small {
+  display: block;
+  margin-top: 12px;
+  color: var(--muted);
+}

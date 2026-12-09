@@ -127,6 +127,7 @@
         </section>
         <div class="actions">
           <button id="flip-board" type="button">Flip board</button>
+          <button id="sound" type="button" aria-pressed="true">Sound</button>
           <button id="undo" type="button" hidden>Undo</button>
           <button id="hint" type="button" hidden>Hint</button>
           <button id="offer-draw" type="button" disabled>Offer draw</button>
@@ -135,14 +136,6 @@
         </div>
       </aside>
     </main>
-    <dialog id="promotion-dialog" aria-labelledby="promotion-title">
-      <h2 id="promotion-title">Promote pawn to</h2>
-      <form method="dialog">
-        <button value="q">Queen</button><button value="r">Rook</button
-        ><button value="b">Bishop</button><button value="n">Knight</button
-        ><button value="">Cancel</button>
-      </form>
-    </dialog>
     <script type="module" src="./knightsky/play.js"></script>
   </body>
 </html>

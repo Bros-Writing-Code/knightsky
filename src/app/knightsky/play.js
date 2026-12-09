@@ -39,7 +39,6 @@ const isBot = new URLSearchParams(location.search).get('mode') === 'bot';
 let controller;
 let onlinePage;
 let gameVersion = 0;
-const dialog = el('promotion-dialog');
 const boardElement = el('board');
 const ground = createBoard(boardElement, {
   viewOnly: false,
@@ -92,6 +91,15 @@ function flipBoard() {
 }
 el('flip-board').setAttribute('aria-keyshortcuts', 'F');
 el('flip-board').addEventListener('click', flipBoard);
+// Sound on or off, remembered for the session, as on the demo page (#260).
+function renderSoundButton() {
+  el('sound').setAttribute('aria-pressed', String(!sounds.isMuted()));
+}
+el('sound').addEventListener('click', () => {
+  sounds.setMuted(!sounds.isMuted());
+  renderSoundButton();
+});
+renderSoundButton();
 document.addEventListener('keydown', (event) => {
   if (isShortcut(event, 'f') && !el('flip-board').disabled) {
     flipBoard();
@@ -259,6 +267,7 @@ function showGameOver({ game, active, end, humanColor, level }) {
     reason: end.reason,
     pgn: game.pgn(resultToken(end.winner), players),
     onRematch: () => startGame(opposite(humanColor), level),
+    returnFocus: el('new-game'), // not the Resign just pressed (#260)
   });
 }
 
@@ -437,7 +446,7 @@ if (isBot) {
   ground.set({ premovable: { enabled: true } });
   onlinePage = mountOnlinePage({
     ground,
-    dialog,
+    promotionPicker,
     premoves,
     resignConfirm,
     announcer,

@@ -1,6 +1,6 @@
 # ADR 0010: Store for online games
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-01 (updated 2026-12-05 to use `respondToOpponent`)
 - **Deciders:** Atproto and UI teams
 - **Related:** #62, [ADR 0001](0001-move-record-format.md), [ADR 0008](0008-multi-game-listener.md), [`src/app/online/`](../../src/app/online/), [`src/atproto/respond.js`](../../src/atproto/respond.js)

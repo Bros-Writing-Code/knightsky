@@ -34,7 +34,6 @@ const isBot = new URLSearchParams(location.search).get('mode') === 'bot';
 let controller;
 let onlinePage;
 let gameVersion = 0;
-const dialog = el('promotion-dialog');
 const boardElement = el('board');
 const ground = createBoard(boardElement, {
   viewOnly: false,
@@ -87,6 +86,15 @@ function flipBoard() {
 }
 el('flip-board').setAttribute('aria-keyshortcuts', 'F');
 el('flip-board').addEventListener('click', flipBoard);
+// Sound on or off, remembered for the session, as on the demo page (#260).
+function renderSoundButton() {
+  el('sound').setAttribute('aria-pressed', String(!sounds.isMuted()));
+}
+el('sound').addEventListener('click', () => {
+  sounds.setMuted(!sounds.isMuted());
+  renderSoundButton();
+});
+renderSoundButton();
 document.addEventListener('keydown', (event) => {
   if (isShortcut(event, 'f') && !el('flip-board').disabled) {
     flipBoard();
@@ -133,15 +141,27 @@ function render(state) {
     playPremove(taken);
   }
   renderExtras(state);
+  const turnName = game.turn() === 'white' ? 'White' : 'Black';
+  const moveText = state.pvp ? `${turnName} to move` : 'Your move';
   el('game-status').textContent =
     result ||
-    (thinking ? 'Computer is thinking…' : active ? 'Your move' : 'Choose settings to start.');
-  el('opponent-name').textContent = 'Computer';
-  const strength = opponentLabel(level, state.elo).replace(/^vs (Bot )?/, '');
-  el('opponent-detail').textContent = `${strength} · ${humanColor === 'white' ? 'Black' : 'White'}`;
-  el('player-detail').textContent = humanColor === 'white' ? 'White' : 'Black';
-  el('opponent-status').textContent = time(clock.remaining(opposite(humanColor)));
-  el('player-status').textContent = time(clock.remaining(humanColor));
+    (thinking ? 'Computer is thinking…' : active ? moveText : 'Choose settings to start.');
+  const bottom = bottomColor(state);
+  if (state.pvp) {
+    el('opponent-name').textContent = 'Player 2';
+    el('opponent-detail').textContent = 'Black';
+    el('player-name').textContent = 'Player 1';
+    el('player-detail').textContent = 'White';
+  } else {
+    el('player-name').textContent = 'You';
+    el('opponent-name').textContent = 'Computer';
+    const strength = opponentLabel(level, state.elo).replace(/^vs (Bot )?/, '');
+    el('opponent-detail').textContent =
+      `${strength} · ${humanColor === 'white' ? 'Black' : 'White'}`;
+    el('player-detail').textContent = humanColor === 'white' ? 'White' : 'Black';
+  }
+  el('opponent-status').textContent = time(clock.remaining(opposite(bottom)));
+  el('player-status').textContent = time(clock.remaining(bottom));
   el('resign').disabled = !active;
   renderMoveList(el('move-list'), el('moves-empty'), pgn);
   showGameOver(state);
@@ -184,17 +204,23 @@ boardElement.addEventListener('contextmenu', (event) => {
   }
 });
 
+/** The colour at the bottom: mine against the computer, White for two players (#260). */
+function bottomColor({ pvp, humanColor }) {
+  return pvp ? 'white' : humanColor;
+}
+
 /** Undo, Hint, captured pieces and the opening name against the computer (#210). */
-function renderExtras({ game, active, thinking, humanColor }) {
+function renderExtras({ game, active, thinking, humanColor, pvp }) {
   el('undo').hidden = false;
   el('undo').disabled = !controller.canUndo();
   const myTurn = active && !thinking && game.turn() === humanColor;
-  el('hint').hidden = false;
+  el('hint').hidden = pvp; // no computer to ask with two players (#260)
   el('hint').disabled = !myTurn || hintThinking;
   el('hint').textContent = hintLabel(hintsUsed, hintThinking);
   const summary = capturedSummary(game.states());
-  renderMaterial(el('player-material'), summary[humanColor]);
-  renderMaterial(el('opponent-material'), summary[opposite(humanColor)]);
+  const bottom = bottomColor({ pvp, humanColor });
+  renderMaterial(el('player-material'), summary[bottom]);
+  renderMaterial(el('opponent-material'), summary[opposite(bottom)]);
   const opening = openingBook && openingAfterMoves(game.moves(), openingBook);
   el('game-opening').textContent = opening ? `${opening.eco} · ${opening.name}` : '';
   el('game-opening').hidden = !opening; // no empty strip once out of the book
@@ -240,19 +266,24 @@ function playSounds({ game, active, result }) {
 }
 
 /** The game-over panel (#150) once per game: result, reason, Rematch and Copy PGN. */
-function showGameOver({ game, active, end, humanColor, level }) {
+function showGameOver(state) {
+  const { game, active, end, humanColor, level } = state;
   if (active || !end || shownEnd) {
     return;
   }
   shownEnd = true;
   const bot = `Computer (${el('bot-level').selectedOptions[0]?.textContent ?? level})`;
-  const players =
-    humanColor === 'white' ? { white: 'You', black: bot } : { white: bot, black: 'You' };
+  const players = state.pvp
+    ? { white: 'Player 1', black: 'Player 2' }
+    : humanColor === 'white'
+      ? { white: 'You', black: bot }
+      : { white: bot, black: 'You' };
   gameOverPanel.show({
     result: end.result,
     reason: end.reason,
     pgn: game.pgn(resultToken(end.winner), players),
     onRematch: () => startGame(opposite(humanColor), level),
+    returnFocus: el('new-game'), // not the Resign just pressed (#260)
   });
 }
 
@@ -314,7 +345,8 @@ function startGame(color, level) {
   const chosenTime = timeControl(el('bot-time').value);
   saveElo(storage, elo);
   saveTimeControl(storage, chosenTime.id);
-  el('game-format').textContent = `Computer · ${chosenTime.label}`;
+  const pvp = el('bot-opponent').value === 'pvp';
+  el('game-format').textContent = `${pvp ? 'Two players' : 'Computer'} · ${chosenTime.label}`;
   hintsUsed = 0;
   lowTimeWarner.reset();
   ground.setAutoShapes([]);
@@ -328,10 +360,12 @@ function startGame(color, level) {
   shownEnd = false;
   el('bot-color').value = color;
   el('bot-level').value = level;
-  ground.set({ orientation: color });
+  ground.set({ orientation: pvp ? 'white' : color });
   el('bot-setup').hidden = true;
   el('new-game').hidden = false;
-  controller.start(color, level, { elo, timeControl: chosenTime });
+  el('opponent-avatar-placeholder').hidden = !pvp;
+  el('bot-avatar').hidden = pvp;
+  controller.start(color, level, { elo, timeControl: chosenTime, pvp });
 }
 
 /** The time-control and Elo choices (#153, #141), remembered for the session. */
@@ -350,6 +384,18 @@ function setUpChoices() {
     el('bot-elo').hidden = el('bot-elo-label').hidden = el('bot-level').value !== 'elo';
   };
   elo.addEventListener('input', showElo);
+  // Two players on one device (#260) need no difficulty or colour.
+  const showOpponent = () => {
+    const pvp = el('bot-opponent').value === 'pvp';
+    el('computer-choices').hidden = el('color-choice').hidden = pvp;
+    el('setup-heading').textContent = pvp ? 'Two players' : 'Play the computer';
+  };
+  el('bot-opponent').addEventListener('change', showOpponent);
+  // My games' "Two players on this device" opens the setup with it chosen (#260).
+  if (new URLSearchParams(location.search).get('opponent') === 'pvp') {
+    el('bot-opponent').value = 'pvp';
+  }
+  showOpponent();
   el('bot-level').addEventListener('change', showElo);
   showElo();
 }
@@ -381,9 +427,10 @@ if (isBot) {
   el('opponent-name').textContent = 'Computer';
   controller = createBotGame({
     onChange: render,
-    onTick: ({ clock, humanColor }) => {
-      el('opponent-status').textContent = time(clock.remaining(opposite(humanColor)));
-      el('player-status').textContent = time(clock.remaining(humanColor));
+    onTick: ({ clock, humanColor, pvp }) => {
+      const bottom = bottomColor({ pvp, humanColor });
+      el('opponent-status').textContent = time(clock.remaining(opposite(bottom)));
+      el('player-status').textContent = time(clock.remaining(bottom));
       if (lowTimeWarner.check(clock.remaining, [humanColor]).length > 0) {
         sounds.play('lowTime'); // only my clock, once under 10 s (#149)
       }
@@ -431,7 +478,7 @@ if (isBot) {
   ground.set({ premovable: { enabled: true } });
   onlinePage = mountOnlinePage({
     ground,
-    dialog,
+    promotionPicker,
     premoves,
     resignConfirm,
     announcer,

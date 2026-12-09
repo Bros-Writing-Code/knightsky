@@ -13,8 +13,12 @@ that leave the dev server are refused, or answered by the test.
 | `invite.spec.js` | Opening an invitation link while signed out |
 | `my-games.spec.js` | My games while signed in: the profile picture, the live and correspondence lists, live clocks, and loading problems |
 | `profile.spec.js` | The Profile page while signed in: the pictures, the finished games and their counts, downloads, Refresh, the player's data, and Sign out |
+| `online-invites.spec.js` | Sending a challenge from My games, the opponent accepting it, Copy invite link, Cancel invite (in one tab and another, and after the opponent accepted), and accepting an invitation while signed in |
+| `online-play.spec.js` | Online games on the Play page: moves both ways, rejected records both ways, the game list, Resign, draw offers both ways, declining by moving, and running out of time both ways |
 | `board.js` | Helpers for reading and moving pieces on the board |
 | `signedIn.js` | The faked signed-in account (see below) |
+| `fakeServer.js` | The fake server and Jetstream feed behind the signed-in account (see below) |
+| `games.js` | Game records, and Bob, the opponent the tests play |
 
 ## The faked signed-in account
 
@@ -22,24 +26,34 @@ A real sign-in sends the browser to the player's server to type a password, so t
 tests use `signedIn.js` instead. It swaps in a stand-in for `src/atproto/auth.js` whose
 `initAuth()` returns a session for a made-up account, and it answers every request that session
 makes: the account lookup, a fake server holding the game records each test chooses, and the Bluesky
-profiles. The live-update connection (Jetstream) opens but sends nothing. Signing out is remembered 
+profiles. The live-update connection (Jetstream) goes to the fake server's feed. Signing out is remembered 
 for the tab, so the next page finds nobody signed in. The rest of the app runs as it does for a real 
 player.
 
-The fake server only answers reads, so it can't test anything that writes a record. It works only
-with the dev server, which serves `auth.js` as a file of its own.
+This works only with the dev server, which serves `auth.js` as a file of its own.
+
+## The fake server and the opponent
+
+`fakeServer.js` is one server for every player's records ([ADR 0019](../docs/adr/0019-fake-server-accepts-writes-e2e.md)).
+It answers reads, and the signed-in player's `createRecord`, `putRecord` and `deleteRecord`,
+with `swapRecord` checked as a real server does. Every change goes out on the fake Jetstream feed
+to each open page, so the page hears its own writes and the opponent's moves the way it would for
+real. `signInAsPlayer` returns the server: a test reads what the page wrote with `server.get()`,
+`server.list()` and `server.writes`, and passes the same server to a second page for a second
+tab. To change the server without telling the pages, set `server.records` directly.
+
+`games.js` builds game records and plays Bob, the opponent: `Opponent.accept()`, `play()`,
+`offerDraw()`, `acceptDraw()` and `resign()` write Bob's own record, with positions from our
+engine. The page checks each of Bob's records as it would a real opponent's.
 
 ## Not covered yet
 
-### Needs a fake server that accepts writes
-
-- **Invites (#224, #225):** sending an invite, Copy invite link, Cancel invite with two clicks, the
-  invite leaving the list in other tabs, and opening a cancelled invite's link.
-- **Accepting an invitation:** signing in from the invitation page and landing in the game.
-- **Online play** (`/play.html`, the "Online" items of the
-  [Play screen checklist](../docs/specs/play-screen.md)): the game list, moves reaching the
-  opponent, premoves on the opponent's turn, Offer draw and Accept draw, Resign, ending a game on
-  time (#178), and no Undo, Hint, Custom Elo or New game.
+- **Opening a cancelled invite's link while signed in** (only signed out is covered), and
+  **signing in from the invitation page**, which leaves for the player's real server.
+- **Premoves on the opponent's turn**, and that Undo, Hint, Custom Elo and New game are hidden in
+  online games (the "Online" items of the [Play screen checklist](../docs/specs/play-screen.md)).
+- **Rematch** from the game-over panel of an online game.
+- **Server problems during play:** rate limits, a write that fails, and the feed reconnecting.
 
 ## Left to hand-testing
 

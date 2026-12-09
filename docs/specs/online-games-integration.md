@@ -23,7 +23,7 @@ Background: [ADR 0001](../adr/0001-move-record-format.md) (record format), [ADR 
 | `src/atproto/records.js` | How to write my records | Whose turn it is, legality |
 | `src/atproto/respond.js` | Whether an opponent record is acceptable, and what to do about it | Network, state |
 | `src/app/online/onlineGames.js` | Each game's agreed position, my latest record | DOM |
-| `src/app/chessground-demo/main.js` | DOM, board | Records |
+| `src/app/knightsky/onlinePage.js`, `onlineList.js` | DOM, board | Records |
 
 ## Rules that hold everywhere
 

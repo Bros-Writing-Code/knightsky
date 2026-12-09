@@ -2,15 +2,29 @@
 import { createStockfishBot } from '../../bot/stockfish.js';
 import { appendMove } from '../../engine/index.js';
 import { parseUci } from '../board/uci.js';
-import { botLevel } from '../chessground-demo/botStrength.js';
-import { createClock } from '../chessground-demo/clock.js';
-import { createGame } from '../chessground-demo/game.js';
-import { describeEnd, statusLine } from '../chessground-demo/gameEnd.js';
-import { HINT_LEVEL } from '../chessground-demo/hint.js';
+import { botLevel } from '../game/botStrength.js';
+import { createClock } from '../game/clock.js';
+import { createGame } from '../game/game.js';
+import { describeEnd, statusLine } from '../game/gameEnd.js';
+import { HINT_LEVEL } from '../game/hint.js';
 
 function snapshot(ctx) {
-  const { game, clock, active, thinking, humanColor, level, elo, lastMove, pgn, result, end } = ctx;
-  return { game, clock, active, thinking, humanColor, level, elo, lastMove, pgn, result, end };
+  const { game, clock, active, thinking, humanColor, level, elo, lastMove, pgn, result, end, pvp } =
+    ctx;
+  return {
+    game,
+    clock,
+    active,
+    thinking,
+    humanColor,
+    level,
+    elo,
+    lastMove,
+    pgn,
+    result,
+    end,
+    pvp,
+  };
 }
 
 function notify(ctx) {
@@ -60,6 +74,9 @@ function play(ctx, uci) {
     return;
   }
   ctx.clock.start(ctx.game.turn());
+  if (ctx.pvp) {
+    ctx.humanColor = ctx.game.turn(); // two players on one device: whoever is to move (#260)
+  }
   notify(ctx);
   if (ctx.game.turn() !== ctx.humanColor) {
     void botMove(ctx);
@@ -94,6 +111,9 @@ function undoPlies(ctx) {
   if (!ctx.active) {
     return 0;
   }
+  if (ctx.pvp) {
+    return ctx.game.moves().length > 0 ? 1 : 0; // the last move, whoever made it (#260)
+  }
   const plies = ctx.thinking ? 1 : 2;
   const firstMine = ctx.humanColor === 'white' ? 1 : 2;
   return ctx.game.moves().length - plies >= firstMine - 1 ? plies : 0;
@@ -116,6 +136,9 @@ function undo(ctx) {
     ctx.pgn = /** @type {{ value: { pgn: string } }} */ (appendMove(ctx.pgn, uci)).value.pgn;
   }
   ctx.lastMove = ctx.game.lastMove();
+  if (ctx.pvp) {
+    ctx.humanColor = ctx.game.turn();
+  }
   ctx.clock.start(ctx.humanColor);
   notify(ctx);
 }
@@ -137,13 +160,15 @@ async function hint(ctx) {
  * @param {any} ctx
  * @param {'white' | 'black'} color
  * @param {string} level - 'easy' … 'max', or 'elo' for a custom strength (#141).
- * @param {{ elo?: number, timeControl?: { initialSeconds: number, incrementSeconds: number } }} [options]
+ * @param {{ elo?: number, timeControl?: { initialSeconds: number, incrementSeconds: number },
+ *   pvp?: boolean }} [options] - pvp: two players on one device, no computer (#260).
  */
 function start(ctx, color, level, options = {}) {
-  const { elo, timeControl } = options;
+  const { elo, timeControl, pvp = false } = options;
   Object.assign(ctx, {
     generation: ctx.generation + 1,
-    humanColor: color,
+    humanColor: pvp ? 'white' : color,
+    pvp,
     level,
     elo,
     game: createGame(),
@@ -158,7 +183,7 @@ function start(ctx, color, level, options = {}) {
   });
   ctx.clock.reset(timeControl);
   notify(ctx);
-  if (color === 'black') {
+  if (!pvp && color === 'black') {
     void botMove(ctx);
   }
 }
@@ -176,13 +201,15 @@ export function createBotGame({ onChange, onError, onTick }) {
     active: false,
     thinking: false,
     humanColor: 'white',
+    /** Two players on one device (#260): no computer, and the side to move plays. */
+    pvp: false,
     level: 'easy',
     /** @type {number | undefined} */
     elo: undefined,
     lastMove: undefined,
     pgn: '',
     result: '',
-    /** @type {import('../chessground-demo/gameEnd.js').GameEnd | null} How it ended, for the panel. */
+    /** @type {import('../game/gameEnd.js').GameEnd | null} How it ended, for the panel. */
     end: null,
     /** @type {'white' | 'black' | null} */
     timeLoser: null,

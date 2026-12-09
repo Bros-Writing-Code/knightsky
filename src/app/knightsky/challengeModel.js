@@ -2,7 +2,7 @@
 // Logic for the Challenge a player modal: time controls, the terms an invite is sent with, and
 // the labels. No DOM here, so it can be unit tested; challengeModal.js draws it.
 
-import { TIME_CONTROLS, timeControl } from '../chessground-demo/timeControl.js';
+import { TIME_CONTROLS, timeControl } from '../game/timeControl.js';
 
 /**
  * @typedef {'white' | 'black'} PlayerColor

@@ -1,6 +1,6 @@
 import { read, write } from '@lichess-org/chessground/fen';
 import { describe, expect, it, vi } from 'vitest';
-import { loadGame } from '../../chessground-demo/game.js';
+import { loadGame } from '../../game/game.js';
 import { MAX_PREMOVES, castlingMove, createPremoveQueue, makeMove } from '../premoves.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';

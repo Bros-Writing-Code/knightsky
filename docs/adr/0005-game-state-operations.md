@@ -1,6 +1,6 @@
 # ADR 0005: Game state evaluation and move application
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-13
 - **Scope:** Engine game-state operations in `src/engine/gameState.js`
 

@@ -1,4 +1,4 @@
-import { loadGame } from '../chessground-demo/game.js';
+import { loadGame } from '../game/game.js';
 
 const PHASES = {
   waiting: 'Waiting for the opponent to accept.',
@@ -55,16 +55,6 @@ export function onlineGameView(view, clock = null) {
     movableColor: view.phase === 'myTurn' && !flagged ? view.myColor : undefined,
     flagged,
   };
-}
-
-/**
- * A clock's time as m:ss, rounded up to the next second (#65).
- *
- * @param {number} ms
- */
-export function clockText(ms) {
-  const seconds = Math.ceil(ms / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 /**

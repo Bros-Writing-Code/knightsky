@@ -1,5 +1,7 @@
 // @ts-check
 // DOM for the My games screen. The logic lives in myGamesModel.js; this file only draws it.
+import { avatarColor } from './avatar.js';
+import { el } from './dom.js';
 import {
   CORRESPONDENCE_PER_PAGE,
   DEFAULT_MAX_CORRESPONDENCE_PAGES,
@@ -18,38 +20,7 @@ import {
 const GLYPHS = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 /** @type {Record<string, string>} */
 const PIECE_NAMES = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
-const AVATAR_COLORS = ['#6B4E9E', '#8A5A2B', '#436B28', '#2F6A7A', '#7A2F4F', '#3D5A99', '#8A3D6B'];
 const TICK_MS = 1000;
-
-/**
- * Creates an element with attributes and children.
- * @param {string} tag
- * @param {Record<string, string | boolean>} [attrs] `false` leaves the attribute out.
- * @param {(Node | string)[]} [children]
- * @returns {HTMLElement}
- */
-export function el(tag, attrs = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value !== false) {
-      node.setAttribute(key, value === true ? '' : value);
-    }
-  }
-  node.append(...children);
-  return node;
-}
-
-/**
- * Picks a stable avatar colour from a handle, so a player keeps their colour.
- * @param {string} handle
- */
-export function avatarColor(handle) {
-  let hash = 0;
-  for (const char of handle) {
-    hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  }
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
-}
 
 /** @param {import('./myGamesModel.js').Opponent} opponent */
 function avatar(opponent) {
@@ -213,6 +184,10 @@ function startCard(onChallenge) {
     // The Play screen's game against the computer (#210, ADR 0017).
     el('a', { class: 'start-option', href: '../play.html?mode=bot' }, [
       el('strong', {}, ['Play the computer']),
+    ]),
+    // Two players taking turns on one board (#260), from the same Play screen.
+    el('a', { class: 'start-option', href: '../play.html?mode=bot&opponent=pvp' }, [
+      el('strong', {}, ['Two players on this device']),
     ]),
     note,
   ]);

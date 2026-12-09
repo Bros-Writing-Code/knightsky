@@ -1,6 +1,6 @@
 # ADR 0013: Engine design decisions and public API contract
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-03
 - **Deciders:** Engine team (Russel, Congke, Keanu)
 - **Related:** [Issue #26](https://github.com/Bros-Writing-Code/knightsky/issues/26), [ADR 0001](0001-move-record-format.md) (record format), [ADR 0002](0002-0x88-board-representation.md) (board), [ADR 0003](0003-functional-move-generation.md) (functional design), [ADR 0005](0005-game-state-operations.md) (`applyMove`), [ADR 0009](0009-jsdoc-typechecking-and-code-reports.md) (type checking), [engine README](../../src/engine/README.md)

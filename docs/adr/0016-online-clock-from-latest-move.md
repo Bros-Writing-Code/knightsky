@@ -1,6 +1,6 @@
 # ADR 0016: Work out online clocks from each player's latest move
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
 - **Deciders:** Adarsh, Russel
 - **Related:** #64, #65, #178, ADR 0001, [src/atproto/clock.js](../../src/atproto/clock.js)

@@ -1,6 +1,6 @@
 # ADR 0001: Game record format on ATproto (PGN + FEN)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-22
 - **Deciders:** Engine team (Keanu, Russel, Congke), AT team (James)
 - **Related:** [Lexicon Definition](../../src/atproto/lexicons/app/knightsky/) and [AT Protocol README](../../src/atproto/README.md)

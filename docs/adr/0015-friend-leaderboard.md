@@ -1,6 +1,6 @@
 # ADR 0015: Rank friends by Elo from games both players' records confirm, with no backend
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-04
 - **Deciders:** Russel
 - **Related:** #70, #74, ADR 0001, ADR 0012, [src/atproto/README.md](../../src/atproto/README.md)

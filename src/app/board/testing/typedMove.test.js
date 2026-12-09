@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { START_FEN } from '../../../engine/index.js';
-import { parseTypedMove } from '../typedMove.js';
+import { parseTypedMove, typedMoveBlocked } from '../typedMove.js';
 
 describe('parseTypedMove (#80)', () => {
   it('reads SAN and UCI', () => {
@@ -56,5 +56,21 @@ describe('parseTypedMove (#80)', () => {
     expect(parseTypedMove(START_FEN, 'e2e5').ok).toBe(false);
     expect(parseTypedMove(START_FEN, 'hello').ok).toBe(false);
     expect(parseTypedMove(START_FEN, '  ').ok).toBe(false);
+  });
+});
+
+describe('typedMoveBlocked (#266 review)', () => {
+  it('lets a move through on my turn, with no game or thinking in the way', () => {
+    expect(typedMoveBlocked({ started: true, myTurn: true })).toBe('');
+  });
+
+  it('says why a move cannot be played yet, so the typed move is kept', () => {
+    expect(typedMoveBlocked({ started: false, myTurn: false })).toBe(
+      'Start or choose a game first.',
+    );
+    expect(typedMoveBlocked({ started: true, thinking: true, myTurn: false })).toBe(
+      "Wait for the computer's move.",
+    );
+    expect(typedMoveBlocked({ started: true, myTurn: false })).toBe('Wait for your turn.');
   });
 });

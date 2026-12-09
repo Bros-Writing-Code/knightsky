@@ -12,7 +12,7 @@ import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
-import { parseTypedMove } from '../board/typedMove.js';
+import { parseTypedMove, typedMoveBlocked } from '../board/typedMove.js';
 import { ELO_STEP, clampElo, loadElo, opponentLabel, saveElo } from '../game/botStrength.js';
 import { clockText } from '../game/clock.js';
 import { hintLabel, showHintMove } from '../game/hint.js';
@@ -38,7 +38,8 @@ let gameVersion = 0;
 const boardElement = el('board');
 const ground = createBoard(boardElement, {
   viewOnly: false,
-  onMove,
+  // Only the squares: Chessground also passes its move metadata, which is not a promotion.
+  onMove: (from, to) => onMove(from, to),
   onSelect,
   onPremove: (from, to) => premoves.add(from, to),
 });
@@ -315,12 +316,19 @@ el('typed-move').addEventListener('submit', (event) => {
   event.preventDefault();
   const input = el('typed-move-input');
   const botState = isBot ? controller?.snapshot() : null;
+  const view = isBot ? null : onlinePage?.store?.get(onlinePage.selectedId);
   const fen = isBot ? botState?.active && botState.game.fen() : onlinePage?.currentGame?.fen();
-  if (!fen) {
-    el('typed-move-error').textContent = 'Start or choose a game first.';
+  // Checked before the input is cleared, so a move that can't be played yet stays typed.
+  const blocked = typedMoveBlocked({
+    started: Boolean(fen),
+    thinking: botState?.thinking,
+    myTurn: isBot ? botState?.game.turn() === botState?.humanColor : view?.phase === 'myTurn',
+  });
+  if (blocked) {
+    el('typed-move-error').textContent = blocked;
     return;
   }
-  const typed = parseTypedMove(fen, input.value);
+  const typed = parseTypedMove(/** @type {string} */ (fen), input.value);
   if (!typed.ok) {
     el('typed-move-error').textContent = typed.message;
     return;

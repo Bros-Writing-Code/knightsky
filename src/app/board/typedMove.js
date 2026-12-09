@@ -38,3 +38,20 @@ export function parseTypedMove(fen, text) {
       }
     : { ok: false, message: `${typed} is not a legal move here.` };
 }
+
+/**
+ * Why a typed move can't be played yet (#80), or '' when it can. The box keeps what was typed
+ * in that case, so nothing disappears without being played (#266 review).
+ *
+ * @param {{ started: boolean, thinking?: boolean, myTurn: boolean }} game
+ * @returns {string}
+ */
+export function typedMoveBlocked({ started, thinking = false, myTurn }) {
+  if (!started) {
+    return 'Start or choose a game first.';
+  }
+  if (thinking) {
+    return "Wait for the computer's move.";
+  }
+  return myTurn ? '' : 'Wait for your turn.';
+}

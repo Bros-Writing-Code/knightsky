@@ -917,6 +917,24 @@ describe('online clocks (#65)', () => {
     expect(premoves.clear).toHaveBeenCalled();
   });
 
+  it('stops my moves and premoves as soon as my clock reads 0:00, before the tolerance', async () => {
+    const premoves = { clear: vi.fn(), next: vi.fn(), fen: (fen) => fen, drawArrows: vi.fn() };
+    const page = await mounted({ premoves });
+    store.clock.mockReturnValue(times());
+    views.set('game-a', timed);
+    page.select('game-a');
+    premoves.clear.mockClear();
+
+    store.clock.mockReturnValue(times({ black: 0 })); // not flagged yet: no claim
+    page.tick();
+    expect(elements.get('game-status').textContent).toBe('You ran out of time.');
+    expect(ground.set).toHaveBeenLastCalledWith(
+      expect.objectContaining({ movable: expect.objectContaining({ color: undefined }) }),
+    );
+    expect(premoves.clear).toHaveBeenCalled();
+    expect(store.claimTimeout).not.toHaveBeenCalled();
+  });
+
   describe('online game QoL: sounds, game-over panel and Rematch (#179)', () => {
     const fakeSounds = () => ({ play: vi.fn() });
     const fakePanel = () => ({ show: vi.fn(), close: vi.fn() });

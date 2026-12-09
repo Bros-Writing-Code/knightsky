@@ -506,3 +506,40 @@ test.describe('online play: running out of time after a rejected move (fake cloc
       .toMatchObject({ pgn: '1. e4', status: 'ended', termination: 'timeout', result: 'loss' });
   });
 });
+
+// A premove at 0:00 (in the 2 s the opponent waits before claiming) could cross Bob's timeout
+// claim, and each side would reject the other's record.
+test.describe('online play: no moves at 0:00 (fake clock)', () => {
+  test('a premove queued for when my clock reads 0:00 is dropped, and I lose on time', async ({
+    page,
+  }) => {
+    // Steps: in a 1+0 game where I play White, play 1. e4 and queue 2. d4 as a premove. Bob
+    // answers 1... e5 a second later, but his move only reaches me a minute after it.
+    // Expect: my clock reads 0:00 when his move arrives, so the premove is dropped and never
+    // saved: the page says "You ran out of time.", then "You lost: timeout.", and my record ends
+    // by timeout as a loss at 1. e4 e5.
+    await page.clock.install({ time: NOW });
+    const { bob } = await openGame(page, { color: 'white', clock: BULLET });
+    const { status } = play(page);
+    await expect(status).toHaveText('Your move.');
+    await clickSquares(page, 'e2e4');
+    await expect(status).toHaveText('Waiting for the opponent to move.');
+    await clickSquares(page, 'd2d4');
+    await expect.poll(async () => (await boardPieces(page)).d4).toBe('white pawn');
+
+    await page.clock.fastForward('01:01');
+    bob.play('e7e5', {
+      clock: { ...BULLET, remainingMs: 59_000, movedAt: new Date(NOW + 1_000).toISOString() },
+    });
+
+    await expect(status).toHaveText('You ran out of time.');
+    await expect(page.locator('#player-status')).toHaveText('0:00');
+    expect(bob.mine.value.pgn).toBe('1. e4');
+
+    await page.clock.fastForward('00:03');
+    await expect(status).toHaveText('You lost: timeout.');
+    await expect
+      .poll(() => bob.mine.value)
+      .toMatchObject({ pgn: '1. e4 e5', termination: 'timeout', result: 'loss' });
+  });
+});

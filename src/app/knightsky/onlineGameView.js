@@ -19,7 +19,7 @@ const RESULTS = { win: 'You won', loss: 'You lost', draw: 'Draw' };
 export function onlineGameView(view, clock = null) {
   const game = loadGame(view.pgn);
   const messages = [];
-  const flagged = view.outcome ? null : (clock?.flagged ?? null);
+  const flagged = shownFlag(view, clock);
   if (view.outcome) {
     const reason = view.outcome.termination.replace(/([A-Z])/g, ' $1').toLowerCase();
     messages.push(`${RESULTS[view.outcome.result] ?? 'Game ended'}: ${reason}.`);
@@ -67,4 +67,22 @@ export function timeControlText(timeControl) {
     return 'Correspondence · no time limit';
   }
   return `Online · ${timeControl.initialMs / 60000}+${timeControl.incrementMs / 1000}`;
+}
+
+/**
+ * Who the page shows as out of time: a side past the tolerance (`flagged`), or me as soon as my
+ * own clock reaches 0:00. The tolerance is for the opponent's claim (device clocks and network
+ * delay), not extra time to move in: a move or premove made in it could cross the opponent's
+ * timeout claim, and each side would then reject the other's record.
+ *
+ * @param {import('../online/onlineGames.js').OnlineGame} view
+ * @param {import('../../atproto/clock.js').ClockState | null} [clock]
+ * @returns {import('../../atproto/records.js').PlayerColor | null}
+ */
+export function shownFlag(view, clock = null) {
+  if (view.outcome || !clock) {
+    return null;
+  }
+  const mineAtZero = clock.running === view.myColor && clock[view.myColor] === 0;
+  return clock.flagged ?? (mineAtZero ? view.myColor : null);
 }

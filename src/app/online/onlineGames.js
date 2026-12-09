@@ -345,7 +345,10 @@ async function playMove(store, gameId, uci) {
   const theirValue = entry.opponent?.value ?? null;
   // #178: from my record as agreed, so a rejected move of mine doesn't stop my clock.
   const mine = agreedMine(entry).value;
-  if (clockState(mine, theirValue, at)?.flagged === mine.color) {
+  // No move once my clock reads 0, though the opponent waits for the tolerance before claiming:
+  // a move made in it could cross their timeout claim, and each side would reject the other's.
+  const times = clockState(mine, theirValue, at);
+  if (times && times.running === mine.color && times[mine.color] === 0) {
     return { ok: false, error: 'You ran out of time' };
   }
   const next = appendMove(settled(entry).pgn, uci);

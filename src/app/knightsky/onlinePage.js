@@ -7,7 +7,7 @@ import { clockText } from '../game/clock.js';
 import { createOnlineGames } from '../online/onlineGames.js';
 import { loadAvatar } from './avatar.js';
 import { renderMoveList } from './moveList.js';
-import { onlineGameView, timeControlText } from './onlineGameView.js';
+import { onlineGameView, shownFlag, timeControlText } from './onlineGameView.js';
 import { createOnlineList } from './onlineList.js';
 
 const el = (id) => document.getElementById(id);
@@ -124,7 +124,7 @@ class OnlinePage {
     if (!view) {
       return;
     }
-    const flagged = this.renderClocks(view)?.flagged ?? null;
+    const flagged = shownFlag(view, this.renderClocks(view));
     if (flagged !== this.flagged) {
       this.renderGame(view);
     }

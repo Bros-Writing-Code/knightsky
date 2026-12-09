@@ -271,4 +271,32 @@ describe('two players on the clock (#178)', () => {
     });
     await saving;
   });
+
+  it("Bob can't move at 0:00 in the tolerance, so he loses on time (premove race)", async () => {
+    const net = twoPlayers();
+    await net.alice.store.move(GAME_ID, 'e2e4');
+    await net.deliver();
+    net.time.now = START + 1000;
+    await net.bob.store.move(GAME_ID, 'e7e5');
+    await net.deliver();
+    net.time.now = START + 2000;
+    await net.alice.store.move(GAME_ID, 'g1f3');
+    await net.deliver();
+
+    // Bob's 59 s ran out at 61 s. A move (or premove) of his a second later would cross Alice's
+    // claim at 63 s, so it is refused.
+    net.time.now = START + 62000;
+    expect(await net.bob.store.move(GAME_ID, 'd7d6')).toEqual({
+      ok: false,
+      error: 'You ran out of time',
+    });
+    net.time.now = START + 63000;
+    await net.tick();
+    await net.deliver();
+
+    expect(outcomeOf(net.alice)).toEqual({ termination: 'timeout', result: 'win' });
+    expect(outcomeOf(net.bob)).toEqual({ termination: 'timeout', result: 'loss' });
+    expect(net.rejects[ALICE]).toBeNull();
+    expect(net.rejects[BOB]).toBeNull();
+  });
 });

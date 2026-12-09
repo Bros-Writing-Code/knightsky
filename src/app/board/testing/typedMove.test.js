@@ -4,21 +4,48 @@ import { parseTypedMove } from '../typedMove.js';
 
 describe('parseTypedMove (#80)', () => {
   it('reads SAN and UCI', () => {
-    expect(parseTypedMove(START_FEN, 'e4')).toEqual({ ok: true, from: 'e2', to: 'e4' });
-    expect(parseTypedMove(START_FEN, 'Nf3')).toEqual({ ok: true, from: 'g1', to: 'f3' });
-    expect(parseTypedMove(START_FEN, ' e2e4 ')).toEqual({ ok: true, from: 'e2', to: 'e4' });
+    expect(parseTypedMove(START_FEN, 'e4')).toEqual({
+      ok: true,
+      from: 'e2',
+      to: 'e4',
+      promotion: '',
+    });
+    expect(parseTypedMove(START_FEN, 'Nf3')).toEqual({
+      ok: true,
+      from: 'g1',
+      to: 'f3',
+      promotion: '',
+    });
+    expect(parseTypedMove(START_FEN, ' e2e4 ')).toEqual({
+      ok: true,
+      from: 'e2',
+      to: 'e4',
+      promotion: '',
+    });
   });
 
   it('reads castling, also written with zeros', () => {
     const fen = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1';
-    expect(parseTypedMove(fen, 'O-O')).toEqual({ ok: true, from: 'e1', to: 'g1' });
-    expect(parseTypedMove(fen, '0-0-0')).toEqual({ ok: true, from: 'e1', to: 'c1' });
+    expect(parseTypedMove(fen, 'O-O')).toEqual({ ok: true, from: 'e1', to: 'g1', promotion: '' });
+    expect(parseTypedMove(fen, '0-0-0')).toEqual({ ok: true, from: 'e1', to: 'c1', promotion: '' });
   });
 
-  it('reads a promotion square, so the picker can ask for the piece', () => {
+  it('keeps the promotion piece that was typed (#266 review)', () => {
     const fen = '8/P6k/8/8/8/8/8/K7 w - - 0 1';
-    expect(parseTypedMove(fen, 'a7a8')).toEqual({ ok: true, from: 'a7', to: 'a8' });
-    expect(parseTypedMove(fen, 'a8=Q')).toEqual({ ok: true, from: 'a7', to: 'a8' });
+    expect(parseTypedMove(fen, 'a8=Q')).toEqual({ ok: true, from: 'a7', to: 'a8', promotion: 'q' });
+    expect(parseTypedMove(fen, 'a8=N')).toEqual({ ok: true, from: 'a7', to: 'a8', promotion: 'n' });
+    expect(parseTypedMove(fen, 'a7a8r')).toEqual({
+      ok: true,
+      from: 'a7',
+      to: 'a8',
+      promotion: 'r',
+    });
+  });
+
+  it('leaves the piece to the picker when none was typed', () => {
+    const fen = '8/P6k/8/8/8/8/8/K7 w - - 0 1';
+    expect(parseTypedMove(fen, 'a7a8')).toEqual({ ok: true, from: 'a7', to: 'a8', promotion: '' });
+    expect(parseTypedMove(fen, 'a8')).toEqual({ ok: true, from: 'a7', to: 'a8', promotion: '' });
   });
 
   it('says when a move is not legal, or nothing was typed', () => {

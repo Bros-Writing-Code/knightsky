@@ -333,12 +333,17 @@ el('typed-move').addEventListener('submit', (event) => {
   }
   el('typed-move-error').textContent = '';
   input.value = '';
-  void onMove(typed.from, typed.to);
+  void onMove(typed.from, typed.to, typed.promotion);
 });
 
-async function onMove(from, to) {
+/**
+ * @param {string} from
+ * @param {string} to
+ * @param {string} [typedPromotion] - A piece typed with the move (#80), so the picker doesn't ask.
+ */
+async function onMove(from, to, typedPromotion = '') {
   if (!isBot) {
-    await onlinePage?.move(from, to);
+    await onlinePage?.move(from, to, typedPromotion);
     return;
   }
   const state = controller.snapshot();
@@ -346,8 +351,8 @@ async function onMove(from, to) {
     render(state);
     return;
   }
-  let promotion = '';
-  if (state.game.isPromotion(from, to)) {
+  let promotion = state.game.isPromotion(from, to) ? typedPromotion : '';
+  if (state.game.isPromotion(from, to) && !promotion) {
     const version = gameVersion;
     el('flip-board').disabled = true; // the picker is drawn for this orientation
     const choice = await promotionPicker.ask({

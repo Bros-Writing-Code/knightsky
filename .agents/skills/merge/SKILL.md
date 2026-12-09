@@ -106,20 +106,17 @@ Repository commands and their sources:
 | --- | --- | --- |
 | Dependencies are absent or do not match the selected lockfile | `npm ci` | `package.json` and `package-lock.json`: npm manifest and committed dependency lock; install from the lock without updating it. |
 | Code, tests, schemas, dependencies, or executable configuration change | `npm run lint`, `npm run format:check` | `package.json`, `scripts.lint` and `scripts.format:check`; CI runs both as required checks. |
-| Code, tests, schemas, dependencies, or executable configuration change | `npm test` | `package.json`, `scripts.test`: `vitest run`; tests live under `src/engine/testing/`, `src/app/chessground-demo/testing/`, and `src/atproto/testing/` when present. |
+| Code, tests, schemas, dependencies, or executable configuration change | `npm test` | `package.json`, `scripts.test`: `vitest run`; tests live under `src/engine/testing/`, `src/app/game/testing/`, and `src/atproto/testing/` when present. |
 | Demo code, assets, relevant dependencies, or build behavior change | `npm run build` | `package.json`, `scripts.build`: `vite build`; the app folder is set in `vite.config.js`. |
-| A demo change requires browser verification | `npm run dev` | `package.json`, `scripts.dev`: `vite`; the app folder is set in `vite.config.js`; `docs/specs/chessground-demo.md`, Testing / Browser checklist. |
+| A Play screen change requires browser verification | `npm run dev` | `package.json`, `scripts.dev`: `vite`; the app folder is set in `vite.config.js`; `docs/specs/play-screen.md`, Browser checklist. |
 
 - Run the full non-watch `npm test`, plus `npm run lint` and `npm run format:check`,
   for the applicable changes above. The project has no typecheck script; do not invent one. Keep local checks
   proportional: documentation-only changes do not require runtime tests or a
   build unless they alter executable behavior or current policy says otherwise.
   Inspect their diff, links, and any applicable submission requirements instead.
-- For demo changes, complete the browser checklist in
-  `docs/specs/chessground-demo.md` and follow
-  `docs/adr/0004-chessground-demo-testing.md`. It covers initial position and
-  clocks, legal/illegal moves, turn handling, castling, en passant, promotion,
-  check, checkmate, repetition, timeout, background-tab timing, and New Game.
+- For Play screen changes, complete the browser checklist in
+  `docs/specs/play-screen.md`.
   Start the verified dev command as a background service, not an unbounded
   foreground terminal. Stop services you start when finished. Restore the
   checklist's temporary timeout edit before proceeding; never commit test-only

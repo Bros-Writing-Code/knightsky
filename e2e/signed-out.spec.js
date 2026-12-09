@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-/** The app version, which the demo's footer shows. package.json is the only place it lives. */
+/** The app version, which the sign-in page's footer shows. package.json is the only place it lives. */
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 test.beforeEach(async ({ context }) => {
@@ -121,12 +121,12 @@ test.describe('signed out: pages that need an account', () => {
 });
 
 test.describe('signed out: the app version', () => {
-  test("the demo's footer shows the version from package.json", async ({ page }) => {
-    // Steps: open the demo page.
-    // Expect: the footer reads "Knightsky v" and the version in package.json, so the version
+  test("the sign-in page's footer shows the version from package.json", async ({ page }) => {
+    // Steps: open the sign-in page.
+    // Expect: the footer has "Knightsky v" and the version in package.json, so the version
     // players see always matches the release, with no hand edit to the page.
-    await page.goto('/chessground-demo/');
+    await page.goto('/');
 
-    await expect(page.getByRole('contentinfo')).toHaveText(`Knightsky v${version}`);
+    await expect(page.getByRole('contentinfo')).toContainText(`Knightsky v${version}`);
   });
 });

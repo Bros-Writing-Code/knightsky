@@ -34,6 +34,7 @@ Automated tools only find part of the problem. pa11y-ci's README says passing it
 
 ### Plans moving forward
 
+- The checked screens are the sign-in page and the Play screen against the computer (#78). The board's coordinates are hidden from the check: axe can't see the board image under them and measures them against the page background, while their real contrast is 8.3:1 and 4.5:1 (`play.css`).
 - Add each new screen to `urls` in `.pa11yci.cjs` when it ships. Screens behind login need a test account, which is undecided (see open questions).
 - Before demos and milestones, check by hand what automation can't: the page at 200% zoom, and that colour is never the only way information is shown (check, last move, whose turn it is).
 - axe-core inside Playwright tests: full scripting (play moves, open dialogs, then check), but it adds a new test framework. Only worth revisiting if the app grows many interactive states.
@@ -54,5 +55,5 @@ Automated tools only find part of the problem. pa11y-ci's README says passing it
 
 ## Open questions
 
-- Ignore the duplicate-`id` rule? It checks WCAG 4.1.1 Parsing, which WCAG 2.2 removed, and the duplicate comes from chessground rather than our code.
+- ~~Ignore the duplicate-`id` rule?~~ **Answered (#78): yes.** It checks WCAG 4.1.1 Parsing, which WCAG 2.2 removed, and the duplicate (`cg-filter-blur`) comes from chessground's two SVG layers rather than our code. `.pa11yci.cjs` ignores `WCAG2AA.Principle4.Guideline4_1.4_1_1.F77` with a comment; axe still reports the duplicate ids that matter.
 - How should CI log in to check screens behind login, without putting real credentials in the repo?

@@ -159,7 +159,8 @@ jobs:
         with:
           path: dist
 
-  # Report only: not a required check and deploy doesn't wait for it. Will have it required once we fix the outstanding errors.
+  # Report only for now: not a required check, and deploy does not wait for it. #78 brought it to
+  # 0 errors; once it passes here, add it to deploy's needs and the required checks (ADR 0020).
   a11y:
     runs-on: ubuntu-latest
     env:

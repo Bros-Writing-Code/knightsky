@@ -12,6 +12,7 @@ import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
+import { parseTypedMove, typedMoveBlocked } from '../board/typedMove.js';
 import { ELO_STEP, clampElo, loadElo, opponentLabel, saveElo } from '../game/botStrength.js';
 import { clockText } from '../game/clock.js';
 import { hintLabel, showHintMove } from '../game/hint.js';
@@ -37,7 +38,8 @@ let gameVersion = 0;
 const boardElement = el('board');
 const ground = createBoard(boardElement, {
   viewOnly: false,
-  onMove,
+  // Only the squares: Chessground also passes its move metadata, which is not a promotion.
+  onMove: (from, to) => onMove(from, to),
   onSelect,
   onPremove: (from, to) => premoves.add(from, to),
 });
@@ -309,9 +311,41 @@ function onSelect(square) {
   sounds.play('refused');
   announcer.say(refusedMessage(reason));
 }
-async function onMove(from, to) {
+/** Plays a move typed in the box under the board (#80), as if it was made on the board. */
+el('typed-move').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = el('typed-move-input');
+  const botState = isBot ? controller?.snapshot() : null;
+  const view = isBot ? null : onlinePage?.store?.get(onlinePage.selectedId);
+  const fen = isBot ? botState?.active && botState.game.fen() : onlinePage?.currentGame?.fen();
+  // Checked before the input is cleared, so a move that can't be played yet stays typed.
+  const blocked = typedMoveBlocked({
+    started: Boolean(fen),
+    thinking: botState?.thinking,
+    myTurn: isBot ? botState?.game.turn() === botState?.humanColor : view?.phase === 'myTurn',
+  });
+  if (blocked) {
+    el('typed-move-error').textContent = blocked;
+    return;
+  }
+  const typed = parseTypedMove(/** @type {string} */ (fen), input.value);
+  if (!typed.ok) {
+    el('typed-move-error').textContent = typed.message;
+    return;
+  }
+  el('typed-move-error').textContent = '';
+  input.value = '';
+  void onMove(typed.from, typed.to, typed.promotion);
+});
+
+/**
+ * @param {string} from
+ * @param {string} to
+ * @param {string} [typedPromotion] - A piece typed with the move (#80), so the picker doesn't ask.
+ */
+async function onMove(from, to, typedPromotion = '') {
   if (!isBot) {
-    await onlinePage?.move(from, to);
+    await onlinePage?.move(from, to, typedPromotion);
     return;
   }
   const state = controller.snapshot();
@@ -319,8 +353,8 @@ async function onMove(from, to) {
     render(state);
     return;
   }
-  let promotion = '';
-  if (state.game.isPromotion(from, to)) {
+  let promotion = state.game.isPromotion(from, to) ? typedPromotion : '';
+  if (state.game.isPromotion(from, to) && !promotion) {
     const version = gameVersion;
     el('flip-board').disabled = true; // the picker is drawn for this orientation
     const choice = await promotionPicker.ask({

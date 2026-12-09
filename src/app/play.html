@@ -42,6 +42,19 @@
       <section class="board-section" aria-label="Chess board">
         <div id="board" role="group" aria-label="Chess board preview"></div>
         <p id="game-status" class="board-status" role="status">Choose an online game to play.</p>
+        <form id="typed-move" class="typed-move">
+          <label for="typed-move-input">Type a move</label>
+          <input
+            id="typed-move-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="e4, Nf3, O-O or e2e4"
+            aria-describedby="typed-move-error"
+          />
+          <button type="submit">Play</button>
+          <p id="typed-move-error" class="typed-move-error" role="status"></p>
+        </form>
       </section>
       <aside class="game-panel" aria-label="Game details">
         <section

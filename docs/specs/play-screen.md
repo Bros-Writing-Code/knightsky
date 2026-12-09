@@ -20,7 +20,7 @@ come over by reusing its modules, not by copying them.
 | Undo (my move and the reply, with both clocks), Hint | Not online by design: records only grow, and a hint would be cheating |
 | Premoves, several in a row (#139) | Premoves, several in a row, on the opponent's turn (#139) |
 | Resign (two clicks), New game (two clicks during a game) | Offer and accept a draw (#116); Resign, two clicks (#117) |
-| Game-over panel with Rematch and Copy PGN | Game-over panel online: #179 |
+| Game-over panel with Rematch and Copy PGN | Game-over panel with Rematch (same opponent, colours swapped, same clock) and Copy PGN (#179) |
 
 On both: the demo's board with readable coordinates, legal moves, the promotion picker, the
 can't-move feedback (king blink and tone), flip board (F), captured pieces and +N, move sounds,
@@ -156,9 +156,13 @@ line starts from a new game, at Easy and 10+0 unless it says otherwise.
 - [ ] Online: Cancel invite on an invite nobody accepted needs two clicks. The invite leaves the list
       without a reload, in other open tabs too, and its link shows `This invitation no longer
       exists.` After the opponent accepts an invite, its Cancel invite is gone (needs two accounts).
+- [ ] Online: the opponent's moves make the move, capture and check sounds; opening or switching
+      games makes none.
+- [ ] Online: when the game on screen ends, the game-over panel opens once in both browsers with the
+      result and Copy PGN. Rematch sends a new invite to the same opponent with the colours swapped
+      and opens it (needs two accounts).
 - [ ] Online: there is no Undo, Hint, Custom Elo or New game.
 
 ## What is left
 
-- QoL in online games: game-over panel, Rematch, sounds for the opponent's moves (#179). This is
-  the online half of #210.
+Nothing for now: the online QoL features (#179) and time control in invites (#181) are done.

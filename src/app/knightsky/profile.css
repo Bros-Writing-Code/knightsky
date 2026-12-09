@@ -283,6 +283,9 @@ dd {
 .sign-out {
   width: 100%;
   margin-top: 14px;
+  background: #c62f3f;
+  border-color: #c62f3f;
+  color: #fff;
 }
 main .preview-note {
   padding: 0;

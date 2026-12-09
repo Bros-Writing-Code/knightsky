@@ -441,6 +441,8 @@ if (isBot) {
     premoves,
     resignConfirm,
     announcer,
+    sounds,
+    gameOver: gameOverPanel,
     headerAvatar: el('nav-avatar'),
   });
 }

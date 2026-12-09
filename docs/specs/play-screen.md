@@ -55,7 +55,7 @@ online games** above the cards, and the buttons are Flip board, Offer draw and R
 | `src/app/knightsky/onlinePage.js` | Online mode: the game list (with Copy invite link and Cancel invite for open invites), the selected game, moves, premoves and draws through the online games store |
 | `src/app/knightsky/board.js` | The Chessground board with the Play screen's settings |
 | `src/app/board/` | Shared with the demo: premove queue, promotion picker, material, coordinates, sounds, announcer, game-over panel, confirm button, king alert, shortcuts |
-| `src/app/chessground-demo/` | Reused from the demo: the game adapter, clock, time controls, bot strength, hint, low-time warning, end-of-game text |
+| `src/app/game/` | Shared with the demo page: the game adapter, clock, time controls, bot strength, hint, low-time warning, end-of-game text |
 
 ## Premoves
 

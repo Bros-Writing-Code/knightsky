@@ -12,21 +12,16 @@ import { createPromotionPicker } from '../board/promotion.js';
 import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
-import {
-  ELO_STEP,
-  clampElo,
-  loadElo,
-  opponentLabel,
-  saveElo,
-} from '../chessground-demo/botStrength.js';
-import { hintLabel, showHintMove } from '../chessground-demo/hint.js';
-import { createLowTimeWarner } from '../chessground-demo/lowTime.js';
+import { ELO_STEP, clampElo, loadElo, opponentLabel, saveElo } from '../game/botStrength.js';
+import { clockText } from '../game/clock.js';
+import { hintLabel, showHintMove } from '../game/hint.js';
+import { createLowTimeWarner } from '../game/lowTime.js';
 import {
   TIME_CONTROLS,
   loadTimeControl,
   saveTimeControl,
   timeControl,
-} from '../chessground-demo/timeControl.js';
+} from '../game/timeControl.js';
 import { loadAvatar } from './avatar.js';
 import { createBoard } from './board.js';
 import { createBotGame } from './botGame.js';
@@ -104,8 +99,7 @@ function time(ms) {
   if (ms === Infinity) {
     return ''; // No clock
   }
-  const seconds = Math.ceil(ms / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return clockText(ms);
 }
 function render(state) {
   const { game, clock, active, thinking, humanColor, level, lastMove, pgn, result } = state;

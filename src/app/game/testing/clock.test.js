@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createClock } from '../clock.js';
+import { clockText, createClock } from '../clock.js';
 
 const INITIAL_SECONDS = 600;
 const INITIAL_MS = 600000;
@@ -127,5 +127,18 @@ describe('createClock', () => {
     time += 1000;
     expect(clock.remaining('white')).toBe(175000);
     expect(clock.remaining('black')).toBe(180000);
+  });
+});
+
+describe('clockText', () => {
+  it('shows minutes and seconds, rounded up to the next second', () => {
+    expect(clockText(251000)).toBe('4:11');
+    expect(clockText(100)).toBe('0:01');
+    expect(clockText(90 * 60 * 1000)).toBe('90:00');
+  });
+
+  it('never shows a negative time', () => {
+    expect(clockText(0)).toBe('0:00');
+    expect(clockText(-5000)).toBe('0:00');
   });
 });

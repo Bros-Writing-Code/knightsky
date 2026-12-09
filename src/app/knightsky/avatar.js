@@ -2,6 +2,8 @@
 // Draws a player's avatar: a letter, then their Bluesky picture if they have one.
 import { getProfile } from '../../atproto/auth.js';
 
+const AVATAR_COLORS = ['#6B4E9E', '#8A5A2B', '#436B28', '#2F6A7A', '#7A2F4F', '#3D5A99', '#8A3D6B'];
+
 /**
  * Shows a name initial until an HTTPS avatar image loads successfully.
  * @param {HTMLElement} node Avatar container.
@@ -32,4 +34,16 @@ export async function loadAvatar(node, did) {
   } catch (error) {
     console.warn('Could not load the avatar', error);
   }
+}
+
+/**
+ * Picks a stable avatar colour from a handle, so a player keeps their colour.
+ * @param {string} handle
+ */
+export function avatarColor(handle) {
+  let hash = 0;
+  for (const char of handle) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  }
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }

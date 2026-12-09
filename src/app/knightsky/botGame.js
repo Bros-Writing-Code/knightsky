@@ -2,11 +2,11 @@
 import { createStockfishBot } from '../../bot/stockfish.js';
 import { appendMove } from '../../engine/index.js';
 import { parseUci } from '../board/uci.js';
-import { botLevel } from '../chessground-demo/botStrength.js';
-import { createClock } from '../chessground-demo/clock.js';
-import { createGame } from '../chessground-demo/game.js';
-import { describeEnd, statusLine } from '../chessground-demo/gameEnd.js';
-import { HINT_LEVEL } from '../chessground-demo/hint.js';
+import { botLevel } from '../game/botStrength.js';
+import { createClock } from '../game/clock.js';
+import { createGame } from '../game/game.js';
+import { describeEnd, statusLine } from '../game/gameEnd.js';
+import { HINT_LEVEL } from '../game/hint.js';
 
 function snapshot(ctx) {
   const { game, clock, active, thinking, humanColor, level, elo, lastMove, pgn, result, end } = ctx;
@@ -182,7 +182,7 @@ export function createBotGame({ onChange, onError, onTick }) {
     lastMove: undefined,
     pgn: '',
     result: '',
-    /** @type {import('../chessground-demo/gameEnd.js').GameEnd | null} How it ended, for the panel. */
+    /** @type {import('../game/gameEnd.js').GameEnd | null} How it ended, for the panel. */
     end: null,
     /** @type {'white' | 'black' | null} */
     timeLoser: null,

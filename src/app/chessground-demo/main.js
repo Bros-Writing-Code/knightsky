@@ -16,19 +16,22 @@ import { browserSessionStorage } from '../board/sessionSetting.js';
 import { isShortcut } from '../board/shortcut.js';
 import { createSoundPlayer, soundForMove, unlockOnGesture } from '../board/sounds.js';
 import { parseUci } from '../board/uci.js';
-import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from './botStrength.js';
-import { COLORS, createClock } from './clock.js';
-import { createGame, loadGame } from './game.js';
-import { describeEnd, statusLine } from './gameEnd.js';
-import { HINT_LEVEL, hintLabel, showHintMove } from './hint.js';
-import { createLowTimeWarner } from './lowTime.js';
-import { TIME_CONTROLS, loadTimeControl, saveTimeControl, timeControl } from './timeControl.js';
+import { botLevel, clampElo, loadElo, opponentLabel, saveElo } from '../game/botStrength.js';
+import { COLORS, clockText, createClock } from '../game/clock.js';
+import { createGame, loadGame } from '../game/game.js';
+import { describeEnd, statusLine } from '../game/gameEnd.js';
+import { HINT_LEVEL, hintLabel, showHintMove } from '../game/hint.js';
+import { createLowTimeWarner } from '../game/lowTime.js';
+import {
+  TIME_CONTROLS,
+  loadTimeControl,
+  saveTimeControl,
+  timeControl,
+} from '../game/timeControl.js';
 
 const TICK_MS = 100;
-const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
 
-/** @typedef {import('./clock.js').ColorName} ColorName */
+/** @typedef {import('../game/clock.js').ColorName} ColorName */
 
 /** @typedef {import('@lichess-org/chessground/types').Key} Key */
 
@@ -119,7 +122,7 @@ const unread = new Set();
 const names = new Map();
 /** @type {ReturnType<typeof createStockfishBot> | null} */
 let bot = null;
-/** @type {import('./botStrength.js').StrengthChoice} */
+/** @type {import('../game/botStrength.js').StrengthChoice} */
 let botLvl = 'easy';
 /** The slider's Elo (#141), remembered for the session; `gameElo` is what this game uses. */
 let botElo = loadElo(storage);
@@ -245,24 +248,13 @@ function renderMaterialDifference() {
   }
 }
 
-/**
- * @param {number} ms
- * @returns {string} The time as m:ss, rounded up to the next second.
- */
-function formatTime(ms) {
-  const totalSeconds = Math.ceil(ms / MS_PER_SECOND);
-  const minutes = Math.floor(totalSeconds / SECONDS_PER_MINUTE);
-  const seconds = String(totalSeconds % SECONDS_PER_MINUTE).padStart(2, '0');
-  return `${minutes}:${seconds}`;
-}
-
 function renderClocks() {
   if (mode === 'online') {
     renderOnlineClocks();
     return;
   }
   for (const color of COLORS) {
-    clockElements[color].textContent = formatTime(clock.remaining(color));
+    clockElements[color].textContent = clockText(clock.remaining(color));
   }
 }
 
@@ -274,7 +266,7 @@ function renderOnlineClocks() {
   const times = online?.clock(onlineGameId) ?? null;
   for (const color of COLORS) {
     clockElements[color].hidden = !times;
-    clockElements[color].textContent = times ? formatTime(times[color]) : '';
+    clockElements[color].textContent = times ? clockText(times[color]) : '';
   }
   const flagged = times?.flagged ?? null;
   if (flagged !== onlineFlagged) {
@@ -309,7 +301,7 @@ function showGameOver() {
  * The White and Black names for Copy PGN's tags (#193): "You" and the bot against the bot,
  * "White" and "Black" otherwise. Online games will use the players' handles (#179).
  *
- * @returns {import('./game.js').PgnPlayers}
+ * @returns {import('../game/game.js').PgnPlayers}
  */
 function pgnPlayers() {
   if (mode !== 'bot') {

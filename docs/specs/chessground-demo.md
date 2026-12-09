@@ -83,9 +83,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 | `index.html` | The page |
 | `style.css` | Board size and layout |
 | `main.js` | Connects the board, the game, the clock, and the page |
-| `game.js` | The adapter. Knows the rules by using our own engine in `src/engine` |
-| `clock.js` | Tracks each side's time. Knows nothing about the page |
-| `testing/game.test.js`, `testing/clock.test.js` | Unit tests |
+| `src/app/game/` | Shared with the Play screen: `game.js` (the adapter, which knows the rules by using our own engine in `src/engine`), `clock.js` (each side's time, knows nothing about the page), time controls, bot strength, hint, low-time warning and end-of-game text, with their unit tests in `testing/` |
 | `src/atproto/auth.js` | AT Protocol sign in. See `src/atproto/README.md` |
 | `src/app/online/` | The online games store. It referees with `respondToOpponent()` from `src/atproto/respond.js`. See [ADR 0010](../adr/0010-online-games-store.md) |
 | `src/bot/stockfish.js` | The bot. Runs Stockfish in a Web Worker and returns a move for a FEN and level. See `src/bot/README.md` |
@@ -120,7 +118,7 @@ Chessground only draws the board and handles clicks and drags. It doesn't know t
 
 ### Which engine function backs each method
 
-`game.js` is the only file in this folder that imports `src/engine`.
+`game.js` (in `src/app/game/`) is the only file the demo page uses to reach `src/engine`.
 
 | Function | Engine function |
 | :--- | :--- |

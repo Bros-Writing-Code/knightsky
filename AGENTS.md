@@ -2,7 +2,7 @@
 
 ## Project
 - There is no game server. Each player's browser runs its own copy of the engine, and moves are records in each player's PDS that the opponent's client reads.
-- The chessground demo (`src/app/chessground-demo`) uses `src/engine` through the `game.js` adapter.
+- The chessground demo (`src/app/chessground-demo`) and the Play screen use `src/engine` through the `src/app/game/game.js` adapter.
 - Engine code is plain JS: plain objects with separate functions, no piece classes (ADR 0003), and a 0x88 board (ADR 0002).
 - See `docs/ubiquitous_language.md`.
 - Online play (invites, moves, rejects, draws, resign, game end, clocks, game list): read `docs/specs/online-games-integration.md` first.

@@ -4,10 +4,11 @@ import { opposite } from '../../shared/colors.js';
 import { createConfirmButton } from '../board/confirmButton.js';
 import { resultToken } from '../board/gameOver.js';
 import { soundForMove } from '../board/sounds.js';
+import { clockText } from '../game/clock.js';
 import { createOnlineGames } from '../online/onlineGames.js';
 import { loadAvatar } from './avatar.js';
 import { renderMoveList } from './moveList.js';
-import { clockText, onlineGameView, timeControlText } from './onlineGameView.js';
+import { onlineGameView, timeControlText } from './onlineGameView.js';
 
 const el = (id) => document.getElementById(id);
 /** What the page says while no game is selected. */

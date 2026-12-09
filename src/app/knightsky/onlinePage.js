@@ -67,17 +67,25 @@ class OnlinePage {
     this.timer = undefined;
   }
 
+  /** A player as the page shows them, e.g. "Bob (@bob.test)", or their DID until it loads. */
   nameOf(did) {
+    const { name, handle } = this.playerOf(did);
+    return handle && name !== `@${handle}` ? `${name} (@${handle})` : name;
+  }
+
+  /**
+   * A player's display name (else @handle) and handle, looked up once. Until the profile loads,
+   * the name is the DID and the handle is empty.
+   */
+  playerOf(did) {
     if (!this.names.has(did)) {
-      this.names.set(did, did);
+      this.names.set(did, { name: did, handle: '' });
       getProfile(did)
         .then((profile) => {
-          this.names.set(
-            did,
-            profile.displayName
-              ? `${profile.displayName} (@${profile.handle})`
-              : `@${profile.handle}`,
-          );
+          this.names.set(did, {
+            name: profile.displayName || `@${profile.handle}`,
+            handle: profile.handle,
+          });
           if (this.store) {
             this.list.render();
             this.renderPlayers(this.store.get(this.selectedId));
@@ -257,8 +265,12 @@ class OnlinePage {
       this.list.notify(`Could not send the rematch: ${result.error}.`);
       return;
     }
+    // #257: the list's invite card says the rematch is not sent yet and offers its link, so the
+    // keyboard focus goes to Copy invite link.
+    this.list.rematchId = result.gameId;
+    this.list.notice = '';
     this.open(result.gameId);
-    this.list.notify('Rematch invite sent. Use Copy invite link to send it to your opponent.');
+    this.list.focusCopy();
   }
 
   /** Resign (#117) is enabled while the game is going on and no resignation is being saved. */

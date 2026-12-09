@@ -341,21 +341,165 @@ button {
     max-width: 640px;
   }
 }
-/* An open invite's "Copy invite link" (#224) and "Cancel invite" (#225) sit under its game. */
-.online-games li {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px;
+/* #257: each game is a row with an avatar, the name and handle, and a status chip. */
+#online-message:empty {
+  margin: 0;
 }
-.online-games li > :first-child {
-  grid-column: 1 / -1;
+.online-games ul button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-color: var(--play-border);
+  border-radius: 10px;
+  background: transparent;
 }
-.online-games button.copy-invite,
-.online-games button.cancel-invite {
-  justify-self: start;
-  width: auto;
-  padding: 6px 10px;
+.online-games ul button[aria-current='true'] {
+  border-color: var(--play-accent);
+  background: var(--play-surface-raised);
+}
+.list-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--play-text);
+}
+.invite-head .list-avatar,
+.invite-icon {
+  width: 36px;
+  height: 36px;
+}
+.game-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.game-text strong {
+  font-size: 15px;
+}
+.game-text span {
+  color: var(--play-text-muted);
   font-size: 13px;
+}
+.game-chip {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--play-border);
+  border-radius: 999px;
+  color: var(--play-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.game-chip.myTurn,
+.game-chip.waiting {
+  border-color: #4a3d73;
+  color: var(--play-focus-ring);
+}
+.game-chip.not-sent {
+  border-color: #5a3a2c;
+  color: #ffb08a;
+}
+
+.online-games .list-label {
+  margin: 14px 0 8px;
+  color: var(--play-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.online-games .list-label[hidden] {
+  display: none;
+}
+
+/* #257: the selected open invite's card, with Copy invite link (#224) and Cancel invite (#225). */
+.invite-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 14px 0 18px;
+  padding: 14px;
+  border: 1px solid var(--play-accent);
+  border-radius: 12px;
+  background: var(--play-surface-raised);
+}
+.invite-card[hidden] {
+  display: none;
+}
+.invite-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.invite-icon {
+  flex: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(169 139 255 / 15%);
+  color: var(--play-accent);
+}
+.invite-icon svg {
+  display: block;
+  margin-top: 2px;
+}
+.invite-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.invite-actions.two {
+  flex-direction: row;
+  gap: 8px;
+}
+.online-games .invite-actions button {
+  min-height: 44px;
+  text-align: center;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.online-games .invite-actions.two button {
+  flex: 1;
+  background: transparent;
+  border-color: var(--play-border);
+}
+.online-games button.copy-invite.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  border: 0;
+  background: var(--play-accent);
+  color: #120a24;
+  font-size: 15px;
+  font-weight: 700;
+}
+.online-games button.copy-invite.primary:hover {
+  background: var(--play-focus-ring);
+}
+.button-icon {
+  display: flex;
+}
+.online-games .invite-actions:not(.two) button.cancel-invite {
+  width: auto;
+  border: 0;
+  background: transparent;
+  color: var(--play-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.online-games .invite-actions.two button.cancel-invite {
+  color: var(--play-text-muted);
 }
 .online-games button.confirming {
   background: #c62828;

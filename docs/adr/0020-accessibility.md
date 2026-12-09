@@ -16,7 +16,8 @@ Automated tools only find part of the problem. pa11y-ci's README says passing it
 ### Target
 
 - WCAG 2 level AA. WCAG's rules come in three levels, each including the one before. A is the bare minimum, without which some people can't use the page at all. AA adds common needs, like 4.5:1 text contrast and text that still works at 200% zoom, and is the level most laws and policies require. AAA is the strictest, and W3C doesn't recommend requiring it for whole sites because some content can't meet it.
-- Out of scope for this project: playing the game with only a keyboard or with a screen reader. Chessground's board is built for mouse and touch, and making it fully operable without them is a project of its own.
+- In scope: typing a move (#80). A box under the board takes SAN or UCI (`e4`, `Nf3`, `e2e4`), so a game can be played from the keyboard without touching the board.
+- Out of scope for this project: full keyboard or screen-reader control of the board itself (moving a cursor between squares, picking up pieces). Chessground's board is built for mouse and touch, and making it fully operable without them is a project of its own.
 
 ### Automated checks with pa11y-ci
 
